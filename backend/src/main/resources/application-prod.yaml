@@ -1,0 +1,14 @@
+# ============================================================================
+# prod 프로파일 — 운영. 모든 접속·시크릿은 환경변수(.env / compose)로만 주입.
+# compose backend 서비스가 SPRING_R2DBC_URL / SPRING_R2DBC_USERNAME /
+# SPRING_R2DBC_PASSWORD / SPRING_FLYWAY_URL 를 직접 주입한다(relaxed binding 으로 override).
+# 운영 더미 마이그레이션 미적재 — db/migration 만 사용.
+# ============================================================================
+spring:
+  flyway:
+    locations: classpath:db/migration
+
+logging:
+  level:
+    root: INFO
+    org.springframework.r2dbc: WARN

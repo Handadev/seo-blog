@@ -1,0 +1,541 @@
+# SEO · 렌더링 명세서 — 와우인포(WowInfo)
+
+> 상위 문서: [`../base_concept.md`](../base_concept.md) (7장 발행 플로우/조회수/캐시 재검증, 8장 SEO/JSON-LD, 9장 캐싱 전략, 5장 SEO 필드, 3장 렌더링, 10.7 Core Web Vitals)
+> 대상 프론트: **Next.js (App Router, TS)** / 캐시: **Cloudflare + Next.js ISR** (Redis 미사용) / 배포: Cloudflare→nginx→Next.js·WebFlux
+> 이 문서는 base_concept 7·8·9·10.7장을 **라우트별 렌더링 전략·메타데이터 매핑·JSON-LD 코드·캐시 무효화 시퀀스 수준**으로 구체화한다.
+
+| 항목 | 값 |
+|---|---|
+| 문서 버전 | v0.3 (X-32 반영) |
+| 최종 수정 | 2026-06-12 |
+| 상태 | Draft — 리뷰 필요 |
+| 연관 문서 | `data-model.md`(5장 SEO 필드·review_detail), `api-spec.md`(6장), `screen-spec.md`(3·12장), `infra.md`(9·11장) — *전 문서 Draft 완료* |
+
+---
+
+## 0. 개정 이력
+
+| 버전 | 일자 | 내용 | 작성 |
+|---|---|---|---|
+| v0.3 | 2026-06-12 | X-32(리뷰=타입): 리뷰 허브 `/reviews` 라우트 추가(매트릭스·메타·sitemap·구현 매핑) | — |
+| v0.2 | 2026-06-12 | 검수 보완 — 프리뷰 토큰 계약 포인터(X-16), 웹훅 내부망 전용 명시(I-9), 카테고리 서브탭 필터 렌더링 정책(X-23) | — |
+| v0.1 | 2026-06-12 | 초안 — base_concept 7·8·9·10.7장 기반 렌더링 전략·메타데이터·JSON-LD·사이트맵/robots/RSS·캐시 무효화·동적 섬·CWV | — |
+
+---
+
+## 1. 목적 & 범위
+
+- **목적**: 공개 사이트의 **렌더링 방식(SSG/ISR/동적/클라이언트)**, **페이지별 메타데이터·JSON-LD**, **사이트맵/robots/RSS 산출**, **3계층 캐시와 무효화 순서**, **조회수·랭킹 동적 섬**, **Core Web Vitals**를 구현 가능한 수준으로 확정한다.
+- **범위(In)**: 공개 라우트(`/`, `/category/[slug]`, `/posts/[slug]`, `/tag/[slug]`, `/search`), SEO 산출물(sitemap/robots/RSS), `/admin/*`의 렌더링·색인 차단 정책, 캐시 무효화 webhook·purge.
+- **범위 외(Out)**: 백엔드 API 스키마(→`api-spec.md`), 인증·HTML 살균 구현(→`security-spec.md`), nginx·Cloudflare 설정 실값(→`infra.md`). 본 문서는 **프론트 렌더링 계약**에 집중.
+- **SSOT**: base_concept이 단일 진실 원천. 충돌 시 base_concept 갱신 동반.
+
+---
+
+## 2. 렌더링 전략 매트릭스
+
+base_concept 3장(기사·목록=ISR, 관리·검색·조회수=동적) + 9장(캐시 계층)을 라우트 단위로 확정. **revalidate 트리거**는 `on-demand`(발행/수정/삭제·홈/테마 저장 webhook, 9.2)와 `시간기반`(ISR `revalidate` 초)으로 구분.
+
+| 라우트 | 렌더링 방식 | 데이터 소스(API) | revalidate 트리거 | Cloudflare 엣지 캐시 | robots |
+|---|---|---|---|---|---|
+| `/` (홈) | **ISR** | `/api/home-layout`, `/api/posts`(블록별), `/api/theme` | **on-demand**(글 발행·`home_layout`·`theme_config` 저장) **+ 시간기반 5~10분**(랭킹 블록) | ✅ 캐시 | index |
+| `/category/[slug]` | **ISR** | `/api/posts?category=` | on-demand(발행/수정/삭제) + 시간기반 fallback | ✅ 캐시 | index |
+| `/reviews` (리뷰 허브, X-32) | **ISR** | `/api/posts?type=REVIEW` | on-demand(리뷰 발행/수정/삭제) + 시간기반 fallback | ✅ 캐시 | index |
+| `/posts/[slug]` (STANDARD) | **ISR** | `/api/posts/{slug}`(+관련기사 서버렌더) | on-demand(해당 글 발행/수정/삭제) | ✅ 캐시 | `robots_index`(DRAFT=noindex) |
+| `/posts/[slug]` (SINGLE) | **ISR** | `/api/posts/{slug}` | 동상(STANDARD와 동일, 레이아웃만 분기) | ✅ 캐시 | `robots_index` |
+| └ **조회수 위젯**(동적 섬) | **클라이언트** | `POST /api/posts/{slug}/view` | 캐시 안 함(매 방문 fetch) | ❌ 제외 | — |
+| `/tag/[slug]` | **ISR** | `/api/posts?tag=` | on-demand(발행/수정/삭제) + 시간기반 fallback | ✅ 캐시 | **noindex**(thin content) |
+| `/search` | **동적**(SSR, `no-store`) | `/api/search?q=&tag=` | 캐시 안 함 | ❌ 제외 | noindex(권장, [D-3](#9-미결-결정-open-questions)) |
+| `/admin/*` | **동적**(클라이언트 라우트 그룹) | `/api/admin/**`(인증) | 캐시 안 함 | ❌ 제외 | **noindex** + robots.txt Disallow |
+| `/sitemap.xml` (또는 `/sitemap/[id].xml`) | **동적 route**(`sitemap.ts` 파일 규약, 시간기반 재생성) | `/api/posts`, `/api/categories`, 태그 | 시간기반(예: 1h) + 발행 webhook 시 purge | ✅ 짧게 캐시 | — |
+| `/robots.txt` | **정적 route**(`robots.ts` 파일 규약) | (고정 + sitemap URL) | 사실상 고정 | ✅ 캐시 | — |
+| `/rss.xml` | **동적 route handler**(시간기반) | `/api/posts?sort=latest` | 시간기반(예: 30~60분) + 발행 webhook purge | ✅ 짧게 캐시 | — |
+| `/ads.txt` | **정적/route**(`site_setting.ads_txt`, 14장) | `/api/...`(설정) | 설정 변경 시 | ✅ 캐시 | — |
+| 법적 페이지(개인정보·쿠키) | **SSG**(정적) | 정적 콘텐츠 | 빌드/배포 시 | ✅ 캐시 | index |
+
+> **요지**: 공개 읽기 페이지는 전부 ISR(SEO·속도) + 발행 webhook으로 즉시 갱신. **검색·조회수·관리자**만 동적/클라이언트. 홈·관련기사처럼 "발행 때만 변하는 것"은 캐시에 포함, "조회수처럼 매 방문 변하는 것"만 캐시에서 제외(7.5·9.3).
+
+> 카테고리 **서브탭 필터 뷰**(`/category/[slug]?tag=`, X-23)는 쿼리 조합이라 **동적 렌더**(기본 "전체" 뷰만 ISR). `canonical`은 기본 카테고리 URL로 지정해 쿼리 조합 색인을 방지한다.
+
+---
+
+## 3. 페이지별 메타데이터 (`generateMetadata`)
+
+base_concept 8.1을 구체화. 각 페이지는 App Router의 `generateMetadata`(또는 정적 `metadata`)로 출력. **폴백 규칙**: `meta_title → title`, `meta_description → dek`, `og_image → cover_image → 사이트 기본 OG(1200×630)`.
+
+### 3.1 페이지별 규칙
+
+| 페이지 | `<title>` | description | canonical | robots | OG/트위터 |
+|---|---|---|---|---|---|
+| 홈 `/` | `사이트명 — 슬로건` | 사이트 소개 | `https://도메인/` | index, follow | `og:type=website`, 기본 OG 이미지 |
+| 카테고리 `/category/[slug]` | `카테고리명 — 사이트명` | 카테고리 설명(없으면 기본문) | `.../category/[slug]` | index, follow | `website`, 기본 OG |
+| 리뷰 허브 `/reviews`(X-32) | `리뷰 — 사이트명` | 리뷰 소개 기본문 | `.../reviews`(`?category=` 필터 뷰도 동일) | index, follow | `website`, 기본 OG |
+| 기사 `/posts/[slug]`(ARTICLE) | `meta_title → title` | `meta_description → dek` | `canonical_url → 자기 URL` | `robots_index`(DRAFT=noindex) | `og:type=article` + article:* |
+| 리뷰 `/posts/[slug]`(REVIEW) | `meta_title → title` | `meta_description → dek` | `canonical_url → 자기 URL` | `robots_index` | `og:type=article` + article:* |
+| 태그 `/tag/[slug]` | `#태그명 — 사이트명` | —(또는 기본문) | `.../tag/[slug]` | **noindex, follow** | `website`, 기본 OG |
+| 검색 `/search` | `검색 — 사이트명` | — | `.../search` | **noindex, follow** | 기본 OG |
+| `/admin/*` | (관리자) | — | — | **noindex, nofollow** + robots.txt Disallow | — |
+
+- **robots 강제 규칙**(애플리케이션 레벨): `status=DRAFT`이면 `robots_index` 값과 무관하게 **noindex 강제**(data-model 4.3 발행 무결성). 프리뷰 라우트도 noindex.
+- **태그/검색 noindex + follow**: 색인은 막되 링크는 따라가게 해 크롤링 깊이는 유지(thin content 패널티 회피).
+
+### 3.2 OG / 트위터 카드 태그 (기사·리뷰 상세)
+
+| 태그 | 값 | 출처(data-model) |
+|---|---|---|
+| `og:type` | `article` | 고정 |
+| `og:title` | `meta_title → title` | `post.meta_title`/`title` |
+| `og:description` | `meta_description → dek` | `post.meta_description`/`dek` |
+| `og:image` | `og_image → cover_image → 기본 OG` | `post.og_image`/`cover_image` |
+| `og:image:width` / `height` | `1200` / `630` | 규격 고정 |
+| `og:url` | 자기 정규 URL | `canonical_url → 자기 URL` |
+| `og:site_name` | 사이트명 | 설정 |
+| `article:published_time` | ISO8601 | `post.published_at` |
+| `article:modified_time` | ISO8601 | `post.updated_at` |
+| `article:section` | 카테고리명 | `category.name` |
+| `article:tag` | 태그명들 | `post_tag → tag.name` |
+| `twitter:card` | `summary_large_image` | 고정 |
+| `twitter:title` / `description` / `image` | OG와 동일 | — |
+
+> **이미지 alt**: `og:image:alt`는 `cover_image_alt`(`post.cover_image_alt`)를 사용 — 접근성 + 이미지 SEO(5장).
+
+### 3.3 `generateMetadata` 매핑 예시 (기사·리뷰 상세)
+
+```ts
+// app/(public)/posts/[slug]/page.tsx
+export async function generateMetadata(
+  { params }: { params: { slug: string } }
+): Promise<Metadata> {
+  const post = await getPost(params.slug); // fetch + next: { tags: [`post:${params.slug}`] }
+  if (!post) return {};
+
+  const title = post.metaTitle ?? post.title;
+  const description = post.metaDescription ?? post.dek ?? undefined;
+  const ogImage = post.ogImage ?? post.coverImage ?? "/og-default.png"; // 1200×630
+  const canonical = post.canonicalUrl ?? `${SITE_URL}/posts/${post.slug}`;
+  const index = post.status === "PUBLISHED" && post.robotsIndex;
+
+  return {
+    title,
+    description,
+    alternates: { canonical },
+    robots: { index, follow: true },
+    openGraph: {
+      type: "article",
+      title, description, url: canonical, siteName: SITE_NAME,
+      images: [{ url: ogImage, width: 1200, height: 630, alt: post.coverImageAlt ?? title }],
+      publishedTime: post.publishedAt,
+      modifiedTime: post.updatedAt,
+      section: post.category?.name,
+      tags: post.tags?.map((t) => t.name),
+    },
+    twitter: { card: "summary_large_image", title, description, images: [ogImage] },
+  };
+}
+```
+
+> 메타데이터 `fetch`는 본문 fetch와 **같은 캐시 태그**(`post:{slug}`, `posts`)를 공유해 on-demand revalidate(9.2)로 함께 갱신된다.
+
+---
+
+## 4. JSON-LD 구조화 데이터 (schema.org)
+
+base_concept 8.2를 **실제 출력 코드**로 확정. 포스트 타입에 따라 `<script type="application/ld+json">`을 서버 렌더로 삽입(클라이언트 주입 금지 — 크롤러 가시성). 모든 상세에 `BreadcrumbList` 공통, 루트에 `WebSite`+`Organization` 공통.
+
+### 4.1 ARTICLE → `Article` / `NewsArticle`
+
+```json
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "mainEntityOfPage": { "@type": "WebPage", "@id": "https://wowinfo.example/posts/현대차-아이오닉-9-공개" },
+  "headline": "현대차, 대형 전기 SUV '아이오닉 9' 공개",
+  "image": ["https://wowinfo.example/uploads/ioniq9-cover.webp"],
+  "datePublished": "2026-06-10T10:00:00+09:00",
+  "dateModified": "2026-06-10T10:00:00+09:00",
+  "author": { "@type": "Person", "name": "홍길동" },
+  "publisher": {
+    "@type": "Organization",
+    "name": "와우인포",
+    "logo": { "@type": "ImageObject", "url": "https://wowinfo.example/icon.png" }
+  },
+  "articleSection": "자동차"
+}
+```
+
+| JSON-LD 필드 | 출처(data-model) |
+|---|---|
+| `headline` | `post.meta_title → title`(권장 ≤110자) |
+| `mainEntityOfPage.@id` | 정규 URL(`canonical_url → 자기 URL`) |
+| `image` | `og_image → cover_image`(절대 URL) |
+| `datePublished` | `post.published_at`(KST 오프셋) |
+| `dateModified` | `post.updated_at` |
+| `author.name` | `admin_user.display_name`(작성자=로그인 계정, 12.3) |
+| `publisher.logo` | `app/icon.png`(512×512, 11장 정적 파일) |
+| `articleSection` | `category.name` |
+
+> `@type`은 뉴스성 글이면 `NewsArticle`, 일반이면 `Article` — 둘 다 허용. 본 프로젝트는 매거진형이라 `NewsArticle` 기본([D-1](#9-미결-결정-open-questions)).
+
+### 4.2 REVIEW → `Review` + `aggregateRating` (★ 리치 스니펫)
+
+```json
+{
+  "@context": "https://schema.org",
+  "@type": "Review",
+  "itemReviewed": { "@type": "Product", "name": "테슬라 모델 Y 주니퍼" },
+  "reviewRating": {
+    "@type": "Rating",
+    "ratingValue": 4.5,
+    "bestRating": 5,
+    "worstRating": 0
+  },
+  "name": "완성도를 끌어올린 베스트셀러",
+  "reviewBody": "대대적 변화는 아니지만 가장 거슬리던 단점들을 정확히 손봤다.",
+  "author": { "@type": "Person", "name": "홍길동" },
+  "datePublished": "2026-06-09T09:00:00+09:00",
+  "publisher": { "@type": "Organization", "name": "와우인포" }
+}
+```
+
+| JSON-LD 필드 | 출처(data-model) |
+|---|---|
+| `itemReviewed.name` | `review_detail.subject_name`([D-2](#9-미결-결정-open-questions)/X-5 확정 — 전용 필드, 미입력 시 `title` 폴백) |
+| `reviewRating.ratingValue` | `review_detail.overall_score`(numeric(2,1), 0~5) |
+| `reviewRating.bestRating` | `5`(고정), `worstRating`=`0` |
+| `name` | `review_detail.verdict_title` |
+| `reviewBody` | `review_detail.verdict_summary` |
+| `author.name` | `admin_user.display_name` |
+| `datePublished` | `post.published_at` |
+
+> `overall_score → ratingValue`, `bestRating=5` 매핑으로 **구글 검색결과에 ★ 별점 리치 스니펫** 노출(8.2). `itemReviewed`는 별점 리치 결과의 필수 요건이므로 리뷰 대상명을 반드시 채울 것. 항목별 `score_bars`는 화면 표시용이며 JSON-LD엔 미반영(단일 `aggregateRating`/`reviewRating`만).
+
+### 4.3 공통(모든 상세) → `BreadcrumbList`
+
+```json
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "홈", "item": "https://wowinfo.example/" },
+    { "@type": "ListItem", "position": 2, "name": "자동차", "item": "https://wowinfo.example/category/car" },
+    { "@type": "ListItem", "position": 3, "name": "현대차, 아이오닉 9 공개", "item": "https://wowinfo.example/posts/현대차-아이오닉-9-공개" }
+  ]
+}
+```
+
+- 레퍼런스 `.crumb`(홈 › 카테고리 › 글)에 1:1 대응. `name`/`item`은 `category.name`·`category.slug`·`post.title`·`post.slug`에서 조립.
+
+### 4.4 사이트 루트 → `WebSite`(+`SearchAction`) · `Organization`
+
+```json
+[
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "와우인포",
+    "url": "https://wowinfo.example/",
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": { "@type": "EntryPoint", "urlTemplate": "https://wowinfo.example/search?q={query}" },
+      "query-input": "required name=query"
+    }
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "와우인포",
+    "url": "https://wowinfo.example/",
+    "logo": "https://wowinfo.example/icon.png"
+  }
+]
+```
+
+- `WebSite`+`SearchAction`은 **루트 레이아웃(홈)**에만 출력 → 사이트링크 검색창 후보. `urlTemplate`은 `/search?q=` 라우트와 정합. `Organization`은 발행처(publisher) 정보로 Article/Review의 `publisher`와 일치시킨다.
+
+> **구현 팁**: JSON-LD는 재사용 가능한 빌더(`buildArticleLd`/`buildReviewLd`/`buildBreadcrumbLd`)로 분리하고, 출력 시 XSS 방지를 위해 `<` 등을 이스케이프(`JSON.stringify` 후 `</` → `<\/`). 누락 필드는 키 자체를 생략(빈 값 출력 금지 — 리치 결과 검증 실패 방지).
+
+---
+
+## 5. 사이트맵 / robots / RSS
+
+base_concept 8.3. 산출 방식은 Next.js App Router **파일 규약**(`sitemap.ts`/`robots.ts`) 또는 **route handler**(`app/rss.xml/route.ts`).
+
+### 5.1 `sitemap.xml`
+
+- **대상**: 발행글(`status=PUBLISHED`) + 카테고리 + **리뷰 허브 `/reviews`(X-32)** + (정책상 태그는 noindex라 **제외 권장**, [D-4](#9-미결-결정-open-questions)) + 홈. **DRAFT·`/admin`·검색은 제외.**
+- **`lastmod`**: 글은 `post.updated_at`(없으면 `published_at`), 카테고리는 소속 글 최신 `updated_at`.
+- **산출**: 초기엔 단일 `app/sitemap.ts`(URL 5만/50MB 한도 내). 콘텐츠 증가 시 **`generateSitemaps()`로 분할** → `/sitemap/0.xml`, `/sitemap/1.xml` … + Next.js가 사이트맵 인덱스 자동 생성.
+
+```ts
+// app/sitemap.ts (단일 → 추후 generateSitemaps로 분할)
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const posts = await getPublishedPosts();      // status=PUBLISHED만
+  const categories = await getCategories();
+  return [
+    { url: `${SITE_URL}/`, changeFrequency: "hourly", priority: 1 },
+    ...categories.map((c) => ({
+      url: `${SITE_URL}/category/${c.slug}`,
+      lastModified: c.lastModified,
+      changeFrequency: "daily" as const, priority: 0.7,
+    })),
+    ...posts.map((p) => ({
+      url: `${SITE_URL}/posts/${p.slug}`,
+      lastModified: p.updatedAt ?? p.publishedAt,
+      changeFrequency: "weekly" as const, priority: 0.8,
+    })),
+  ];
+}
+// 분할 시:
+// export async function generateSitemaps() { return [{ id: 0 }, { id: 1 }, ...]; }
+// export default async function sitemap({ id }: { id: number }) { /* id*50000 슬라이스 */ }
+```
+
+### 5.2 `robots.txt`
+
+```ts
+// app/robots.ts
+export default function robots(): MetadataRoute.Robots {
+  return {
+    rules: [
+      { userAgent: "*", allow: "/", disallow: ["/admin", "/api/", "/search"] },
+    ],
+    sitemap: `${SITE_URL}/sitemap.xml`,
+    host: SITE_URL,
+  };
+}
+```
+
+- **`Disallow: /admin`**(관리자 크롤링 차단, 3장·8.3) + `/api/` + `/search`(thin). sitemap 위치 명시. `/admin`은 robots + 페이지 `noindex` **이중 차단**.
+
+### 5.3 RSS 피드
+
+- **대상**: 최신 발행글 N건(예: 20). route handler로 RSS 2.0 XML 생성.
+- **산출**: `app/rss.xml/route.ts`에서 `Content-Type: application/rss+xml` 응답. 시간기반 재생성 + 발행 webhook 시 Cloudflare purge 대상.
+
+```ts
+// app/rss.xml/route.ts
+export const revalidate = 1800; // 30분 시간기반
+export async function GET() {
+  const posts = await getLatestPublished(20);
+  const items = posts.map((p) => `
+    <item>
+      <title><![CDATA[${p.title}]]></title>
+      <link>${SITE_URL}/posts/${encodeURIComponent(p.slug)}</link>
+      <guid>${SITE_URL}/posts/${encodeURIComponent(p.slug)}</guid>
+      <pubDate>${new Date(p.publishedAt).toUTCString()}</pubDate>
+      <description><![CDATA[${p.dek ?? ""}]]></description>
+    </item>`).join("");
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>와우인포</title><link>${SITE_URL}</link>
+  <description>자동차·IT 뉴스 + 리뷰</description>${items}
+</channel></rss>`;
+  return new Response(xml, { headers: { "Content-Type": "application/rss+xml; charset=utf-8" } });
+}
+```
+
+> **한글 slug 주의**: RSS/sitemap의 `<link>`/`<loc>`는 **퍼센트 인코딩**(`encodeURIComponent`) 필요(10.5). 화면 표시는 디코딩 상태지만 XML 출력은 인코딩.
+
+---
+
+## 6. 캐시 계층 & 무효화
+
+base_concept 9장. **3계층(Cloudflare 엣지 / Next.js ISR / 데이터 패칭)**, Redis 미사용.
+
+### 6.1 계층별 정책
+
+| 계층 | 캐시 대상 | 캐시 제외 | 갱신 방식 |
+|---|---|---|---|
+| **① Cloudflare(엣지)** | 정적 자산, 공개 페이지 HTML | `/api/*`, `/admin/*`, `/search`, 조회수 | TTL + 발행 시 **purge API**(글단위 우선) |
+| **② Next.js ISR** | 기사·카테고리·태그·목록·홈 HTML | `/admin/*`, 검색, 조회수 위젯 | **on-demand revalidation**(`revalidateTag`/`revalidatePath`) + 시간기반 fallback |
+| **③ 데이터 패칭(fetch)** | 서버 컴포넌트 `fetch` 결과(태그 부여) | 조회수 등 동적(`no-store`) | `revalidateTag('posts')`, `post:{slug}` 등 |
+| **백엔드 API** | (자체 캐시 없음) | — | 공개 GET에 `Cache-Control` 부여해 상위 캐시 활용 |
+| **이미지** | nginx 정적 서빙 | — | 파일명 해시 캐시버스팅(10.2) |
+
+**fetch 태그 규약(권장)**: 목록계 `posts`, 글 단위 `post:{slug}`, 카테고리 `category:{slug}`, 태그 `tag:{slug}`, 홈 `home-layout`, 테마 `theme`. → 무효화 시 정밀 타깃팅.
+
+### 6.2 발행 시 무효화 순서 (9.2) — 시퀀스
+
+⚠️ **Cloudflare가 맨 앞이라 Next.js만 revalidate하면 엣지가 옛 HTML을 계속 서빙** → 발행/수정/삭제·홈/테마 저장 시 **두 단계 모두** 수행.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as 관리자(/admin)
+    participant BE as WebFlux 백엔드
+    participant N as Next.js revalidate webhook
+    participant CF as Cloudflare API
+    participant SM as sitemap/rss
+
+    A->>BE: 발행/수정/삭제 (PUT/POST/DELETE /api/admin/posts)
+    BE->>BE: DB 저장 (status=PUBLISHED, updated_at 갱신)
+    BE->>N: ① POST /api/revalidate (시크릿 토큰 헤더)
+    N->>N: revalidateTag('posts'), revalidateTag('post:{slug}')
+    N->>N: revalidatePath('/'), '/category/{slug}', '/posts/{slug}'
+    N-->>BE: 200 OK (revalidated)
+    BE->>CF: ② POST purge_cache (files: 해당 글 URL — 글단위 우선)
+    CF-->>BE: 200 OK
+    BE->>SM: ③ sitemap/rss 갱신 대상(신규 URL + lastmod) — 다음 재생성/purge
+    Note over BE,CF: 전체 purge 지양 · 글단위 URL 퍼지 우선(과도한 purge 방지)
+```
+
+- **① Next.js webhook**: `/api/revalidate`는 **시크릿 토큰**(헤더/쿼리)으로 보호 — 토큰 불일치 시 401. 본문에 `slug`/`categorySlug`/타입을 받아 정밀 태그 무효화. **외부 비노출(I-9)**: nginx가 외부 `/api/*`를 전부 WebFlux로 라우팅하므로(infra §3) 본 웹훅은 내부망(backend→frontend:3000) 전용 — 시크릿 토큰과 이중 방어.
+- **② Cloudflare purge**: 해당 글 URL(또는 캐시태그) **글단위 퍼지 우선**. 전체 purge는 테마 변경 등 사이트 전역 영향 시에만.
+- **③ sitemap/rss**: 신규 URL + lastmod 반영(시간기반 재생성 또는 purge).
+
+### 6.3 동적으로 남기는 것 / 캐시에 포함하는 것
+
+| 항목 | 정책 | 근거 |
+|---|---|---|
+| 조회수·랭킹 위젯(상세) | **캐시 금지** — 클라이언트 매 방문 `POST /api/posts/{slug}/view` | 7.5·9.3 |
+| `/admin/*` | Cloudflare·ISR 모두 제외 + noindex | 9.3 |
+| 검색 결과 | 동적 렌더(`no-store`) | 9.3 |
+| **관련 기사 섹션** | **ISR 캐시 포함(서버 렌더)** — 태그 겹침 계산, 발행/수정 때만 변함 → on-demand revalidate | 9.3, SEO 내부링크 유리 |
+| 홈 "많이 본" 랭킹 | **시간기반 revalidate 5~10분**(완전 실시간 원하면 위젯만 클라이언트 fetch) | 9.4 |
+
+> **안티패턴(금지)**: "조회수 바뀔 때마다 페이지 revalidate" → 매 방문 캐시 무효화로 ISR 의미 상실(7.5·9.3). 조회수는 **캐시 대상에서 빼서** 항상 최신을 보장한다.
+
+---
+
+## 7. 동적 섬 (조회수 · 랭킹)
+
+base_concept 7.5: **정적 페이지 + 동적 섬** 구조. ISR로 박힌 HTML 안에서 조회수만 클라이언트가 직접 fetch.
+
+```
+[글 페이지 /posts/[slug]]
+ ├─ 제목·본문·메타·관련기사  → ISR 캐시 (길게 OK) ✅ SEO·속도·서버렌더
+ └─ <ViewCount> (클라이언트)  → 캐시 안 함, 로드 시 POST /api/posts/{slug}/view 🔄
+```
+
+- **조회수 위젯**: 조회수 숫자만 **클라이언트 컴포넌트**(`<ViewCount slug>`)로 분리. 마운트 시 `POST /api/posts/{slug}/view`(증가 + 최신값 응답, 7.4 메모리 버퍼) 호출해 표시. ISR 캐시 시간과 **무관하게 항상 최신**.
+- **중복 디바운스**: 같은 방문자 단시간 재호출은 쿠키/세션으로 무시(7.5).
+- **레이아웃 안정성**: 위젯 자리에 **placeholder(고정 높이/스켈레톤)** 예약 → CLS 방지(10.7·8장).
+- **홈 랭킹**: `ranking` 블록은 조회수 기반이라 발행과 무관하게 변함 → 홈 ISR에 **시간기반 revalidate(5~10분)**로 주기 갱신(9.4). 완전 실시간이 필요하면 랭킹만 클라이언트 fetch로 전환.
+- **관련 기사(대비)**: 조회수와 반대로 **ISR 포함·서버 렌더** — 크롤링·내부링크 효과가 커서 클라이언트 fetch보다 유리(9.3).
+
+```tsx
+// app/(public)/posts/[slug]/_components/view-count.tsx
+"use client";
+export function ViewCount({ slug }: { slug: string }) {
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    fetch(`/api/posts/${encodeURIComponent(slug)}/view`, { method: "POST" })
+      .then((r) => r.json()).then((d) => setN(d.viewCount)).catch(() => {});
+  }, [slug]);
+  // 로드 전엔 고정폭 placeholder로 CLS 방지
+  return <span className="views" style={{ minWidth: "4ch", display: "inline-block" }}>
+    {n === null ? "—" : n.toLocaleString()}
+  </span>;
+}
+```
+
+---
+
+## 8. 홈 / 광고 배너 캐시 경계
+
+base_concept 9.4·12.7·12.8. 홈은 `home_layout`(블록 배열)대로 ISR 렌더 + 테마는 `theme_config` 파생 토큰.
+
+### 8.1 무효화 트리거
+
+| 변경 | 무효화 범위 | 방식 |
+|---|---|---|
+| 글 발행/수정/삭제 | 홈 + 해당 카테고리/태그/글 | on-demand(9.2) |
+| `home_layout` 저장(홈 빌더, `PUT /api/admin/home-layout`) | **홈만** | on-demand `revalidatePath('/')` + Cloudflare purge `/` |
+| `theme_config` 저장(테마 스튜디오, `PUT /api/admin/theme`) | **전 페이지**(토큰 전역 영향) | on-demand 사이트 전체 revalidate + Cloudflare **전체 purge** |
+| 랭킹(조회수 기반) | 홈 | 시간기반 revalidate 5~10분 |
+
+> 홈/테마 저장은 **발행과 동일하게 6.2 시퀀스**를 탄다(webhook → purge). 테마는 전 페이지 토큰에 영향이 가므로 변경 시 **사이트 전체** revalidate(예외적 전체 purge 허용).
+
+### 8.2 `ad` 블록 게재기간 ↔ ISR 시간경계 충돌 (12.7 주석)
+
+`ad` 블록 `opts.start`/`end`(YYYY-MM-DD, KST 경계, data-model 6.6)는 **발행 이벤트 없이 시각이 흐르며** 노출/미노출이 바뀜. 그러나 홈은 ISR 캐시라 경계 시각에 자동 반영되지 않는 **시간 경계 충돌**이 발생.
+
+**처리 옵션(택1 또는 조합)**:
+1. **홈 시간기반 revalidate(5~10분)에 기대기** — 분 단위 지연 허용 시 가장 단순(권장 기본).
+2. **예약 발행 스케줄러(12.5)가 경계 시각에 캐시 무효화** — 정확한 분 단위 시작/종료가 필요할 때.
+3. **배너 노출 판정만 요청 시점(서버) 또는 클라이언트에서 처리** — 블록 자리는 ISR로 두고 노출 여부만 동적 판정.
+
+> 대부분 **분 단위 지연 허용** → 옵션 1로 충분. 정확성이 중요한 캠페인만 옵션 2/3.
+
+### 8.3 광고·서드파티 스크립트 캐시 경계
+
+| 요소 | 캐시 | 비고 |
+|---|---|---|
+| 직접 판매 `ad` 배너 | ✅ ISR(서버 렌더) | 이미지·링크는 정적, 기간 판정만 8.2. `rel="sponsored nofollow"` 기본(12.7) |
+| AdSense 자동광고 | ❌ 클라이언트 JS | `<Script afterInteractive>`, 매 방문 로드(11장·14장) |
+| Taboola 추천 | ❌ 서드파티 위젯 | `lazyOnload`, 매 방문 로드 |
+| 애널리틱스(GA4/Clarity) | ❌ 클라이언트 JS | `site_setting` 동적 주입(11장) |
+
+---
+
+## 9 → 10. Core Web Vitals (10.7)
+
+매거진 + 광고는 **CLS·LCP** 위험이 큼 → SEO·UX 직결. 체크리스트로 관리하고 광고 도입 후 재측정 필수.
+
+### 10.1 CLS(레이아웃 이동) 방지
+
+| 항목 | 조치 |
+|---|---|
+| 광고 슬롯 | `.ad-*` 컨테이너에 `min-height`/`aspect-ratio`로 **공간 미리 예약**(leaderboard/inarticle/infeed/box/skyscraper 각 규격) |
+| 이미지 | `width`/`height` 또는 `aspect-ratio` 명시(`next/image` 자동). `cover_image` **폴백 자리표시자(.ph)**도 동일 비율 유지(정책 A) |
+| 동적 삽입 | 조회수·랭킹 위젯, Taboola에 **placeholder 높이 예약**(7장 위젯 minWidth/skeleton) |
+| 폰트 | `font-display: swap`로 텍스트 밀림 최소화(아래) |
+
+### 10.2 LCP(최대 콘텐츠 표시) 최적화
+
+| 항목 | 조치 |
+|---|---|
+| 히어로/커버 | `next/image priority`로 **우선 로딩**, 본문 하단 이미지는 lazy load |
+| 스크립트 | 광고·Taboola·애널리틱스는 **지연 로드**(`next/script` `afterInteractive`/`lazyOnload`)로 초기 렌더 방해 최소화 |
+| 이미지 포맷 | AVIF→WebP→원본 폴백(`next/image`/`<picture>`, 10.2) — 용량↓ → LCP↓ |
+| HTML | 상세는 ISR 정적 HTML이라 TTFB 유리(엣지 캐시) |
+
+### 10.3 폰트(Pretendard)
+
+- `font-display: swap` + **preload**로 FOUT·텍스트 밀림 최소화.
+- 레퍼런스의 Pretendard CDN → **셀프호스팅 / `next/font`** 검토(서브셋 + preload로 LCP·CLS 개선).
+
+### 10.4 측정
+
+- **Lighthouse / PageSpeed Insights(PSI)**로 CLS·LCP·INP 주기 점검.
+- **광고 도입 후 재측정 필수**(광고가 최대 변수). + **Search Console Core Web Vitals 리포트**(필드 데이터, GA4·Search Console 연동은 11장).
+
+---
+
+## 11. 미결 결정 (Open Questions)
+
+| ID | 항목 | 선택지 | 권장 |
+|---|---|---|---|
+| D-1 | 기사 JSON-LD 타입 | (a) `Article` / (b) `NewsArticle` | **(b)** 매거진·뉴스성 — 단, 평가성 글은 (a) 허용 |
+| D-2 | 리뷰 `itemReviewed.name` 출처 | (a) `post.title` 파싱 / (b) 전용 필드 추가 / (c) `quick_specs`에서 추출 | ✅ **확정 (b)** — `review_detail.subject_name` 추가 완료(data-model v0.3, X-5). 미입력 시 `title` 폴백 |
+| D-3 | `/search` robots | (a) noindex,follow / (b) 완전 차단(robots.txt Disallow) | **(b)** Disallow + noindex 이중(thin·무한 쿼리 조합 색인 방지) |
+| D-4 | 태그 페이지 sitemap 포함 | (a) 제외(noindex라) / (b) 포함하되 noindex | **(a)** noindex 페이지를 sitemap에 넣지 않음(혼선 방지). 단 내부링크로 크롤링은 유지 |
+| D-5 | Cloudflare purge 단위 | (a) URL 단위 / (b) Cache-Tag(Enterprise) | ✅ **확정 (a)** — Cloudflare **Free**, URL 단위 글 퍼지(X-12) |
+| D-6 | revalidate webhook 위치 | (a) Next.js route handler `/api/revalidate` / (b) 백엔드가 Next 내부 함수 직접 호출 | **(a)** 토큰 보호 route handler(프론트·백엔드 분리 토폴로지에 정합) |
+| D-7 | 예약 발행 경계 캐시 | (a) 시간기반 5~10분 / (b) 스케줄러가 정시 무효화 | **(b)** 예약 발행은 스케줄러(12.5)가 도래 시각에 9.2 무효화 — 분 단위 정확 |
+
+> ✅ **2026-06-12 일괄 확정**: D-1·D-3·D-4·D-6·D-7 권장안 확정(D-2=X-5, D-5=X-12). 변경 시 [README 결정 로그](./README.md#결정-로그-decision-log) 동기화.
+
+> 결정되면 본 문서 + base_concept(7·8·9장) + data-model.md 동기화.
+
+---
+
+## 부록 A. 라우트별 Next.js 구현 매핑 (요약)
+
+| 라우트/산출물 | 구현 위치 | 핵심 옵션 |
+|---|---|---|
+| 홈 | `app/(public)/page.tsx` | ISR, `revalidate=300~600`(랭킹), fetch 태그 `home-layout`/`posts`/`theme` |
+| 카테고리 | `app/(public)/category/[slug]/page.tsx` | ISR, `generateStaticParams`(카테고리), fetch 태그 `category:{slug}` |
+| 리뷰 허브 | `app/(public)/reviews/page.tsx` | ISR, fetch 태그 `posts`(type=REVIEW), X-32 |
+| 상세 | `app/(public)/posts/[slug]/page.tsx` | ISR, `generateMetadata` + JSON-LD, `<ViewCount>` 클라이언트 섬 |
+| 태그 | `app/(public)/tag/[slug]/page.tsx` | ISR, robots noindex |
+| 검색 | `app/(public)/search/page.tsx` | 동적(`dynamic = "force-dynamic"` 또는 `no-store`), noindex |
+| 관리자 | `app/(admin)/admin/**` | 동적, middleware 인증 가드, noindex |
+| sitemap | `app/sitemap.ts`(+`generateSitemaps()`) | 발행글+카테고리, lastmod |
+| robots | `app/robots.ts` | Disallow /admin, sitemap URL |
+| rss | `app/rss.xml/route.ts` | `revalidate=1800`, RSS 2.0 |
+| revalidate webhook | `app/api/revalidate/route.ts` | 시크릿 토큰, `revalidateTag`/`revalidatePath` |
+| 기본 OG 이미지 | `app/og-default.png`(또는 `opengraph-image`) | 1200×630 |
+| favicon 세트 | `app/favicon.ico`/`icon.png`/`apple-icon.png` | App Router 자동 link |
+
+> **추가 제안**: ① 상세에 `app/(public)/posts/[slug]/opengraph-image.tsx`로 **동적 OG 이미지 생성**(`og_image` 미지정 글의 폴백 자동화) 검토. ② `/preview/[token]` 프리뷰 라우트는 `no-store`+noindex로 명시(7.1.6) — 토큰 발급=`POST /api/admin/posts/{id}/preview-token`, DRAFT 조회=`GET /api/posts/preview/{token}`(X-16, api-spec v0.2). ③ JSON-LD는 **리치 결과 테스트(search.google.com/test/rich-results)**로 발행 시 검증 권장.

@@ -1,0 +1,51 @@
+# ── 비밀/환경 (infra §5.6: .env는 절대 커밋 금지, .env.example만 형상관리) ──
+.env
+.env.*
+!.env.example
+*.pem
+backend/.env
+frontend/.env.local
+frontend/.env*.local
+
+# ── OS ──
+.DS_Store
+Thumbs.db
+
+# ── IDE ──
+.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
+
+# ── 도구 런타임 상태 ──
+# OMC 세션/상태 (런타임 산출물)
+.omc/
+# 로컬 전용 설정
+.claude/settings.local.json
+
+# ── Java / Gradle (backend) ──
+backend/.gradle/
+backend/build/
+backend/out/
+backend/bin/
+backend/HELP.md
+!backend/gradle/wrapper/gradle-wrapper.jar
+
+# ── Node / Next.js (frontend) ──
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.turbo/
+frontend/next-env.d.ts
+npm-debug.log*
+yarn-error.log*
+
+# ── 업로드/런타임 데이터 (infra §6: 로컬 디스크 스토리지) ──
+/data/uploads/
+uploads/
+
+# ── 로그 ──
+*.log
+logs/

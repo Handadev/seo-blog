@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로그인 — 와우인포 Admin</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body>
+<div class="login-screen">
+
+  <!-- step switcher (demo) -->
+  <div style="position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:100px;padding:4px;box-shadow:var(--shadow-sm);z-index:10">
+    <button class="btn sm ghost step-tab on" onclick="showStep(1,this)">1. 로그인</button>
+    <button class="btn sm ghost step-tab" onclick="showStep(2,this)">2. OTP 입력</button>
+    <button class="btn sm ghost step-tab" onclick="showStep(3,this)">최초 OTP 등록</button>
+  </div>
+  <button class="icon-btn theme-btn" data-theme-toggle aria-label="테마 전환" style="position:fixed;top:16px;right:16px">
+    <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
+    <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.5A8.5 8.5 0 1 1 11.5 3a6.5 6.5 0 0 0 9.5 9.5z"/></svg>
+  </button>
+
+  <!-- STEP 1 -->
+  <div class="login-card step" id="step1">
+    <div class="login-brand">
+      <span class="mark">W</span>
+      <div style="text-align:center"><div class="ttl">와우<b>인포</b> Admin</div><div class="sub">운영자 로그인</div></div>
+    </div>
+    <div class="field">
+      <label class="label">아이디</label>
+      <input class="input" placeholder="admin" autocomplete="username">
+    </div>
+    <div class="field">
+      <label class="label">비밀번호</label>
+      <input class="input" type="password" placeholder="••••••••" autocomplete="current-password" value="wronginput">
+    </div>
+    <div class="alert err" style="display:none" id="step1-err"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg> 아이디 또는 비밀번호가 올바르지 않습니다.</div>
+    <button class="btn primary block lg" onclick="showStep(2)">다음</button>
+    <p class="hint" style="text-align:center;margin-top:16px">2단계 인증(OTP)이 활성화된 계정입니다.</p>
+  </div>
+
+  <!-- STEP 2 -->
+  <div class="login-card step hide" id="step2">
+    <div class="login-brand"><span class="mark">W</span></div>
+    <div class="login-step-ttl"><h2>2단계 인증</h2><p>인증 앱에 표시된 6자리 코드를 입력하세요.</p></div>
+    <div class="otp-inputs split" style="margin-bottom:18px">
+      <div class="grp"><input class="otp-box" inputmode="numeric"><input class="otp-box" inputmode="numeric"><input class="otp-box" inputmode="numeric"></div>
+      <div class="grp"><input class="otp-box" inputmode="numeric"><input class="otp-box" inputmode="numeric"><input class="otp-box" inputmode="numeric"></div>
+    </div>
+    <div class="alert warn" style="margin-bottom:16px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 시도 초과 시 계정이 일시 잠깁니다. (남은 시도 5회)</div>
+    <a class="btn primary block lg" href="dashboard.html">로그인</a>
+    <button class="btn ghost block" style="margin-top:8px" onclick="showStep(1)">← 처음으로</button>
+  </div>
+
+  <!-- STEP 3 — OTP 최초 등록 -->
+  <div class="login-card step hide" id="step3">
+    <div class="login-brand"><span class="mark">W</span></div>
+    <div class="login-step-ttl"><h2>2단계 인증 등록</h2><p>인증 앱(Google Authenticator 등)으로<br>QR 코드를 스캔하세요.</p></div>
+    <div class="qr-box">
+      <svg viewBox="0 0 100 100" width="150" height="150" shape-rendering="crispEdges">
+        <rect width="100" height="100" fill="#fff"/>
+        <g fill="#1c1404">
+          <rect x="6" y="6" width="22" height="22"/><rect x="12" y="12" width="10" height="10" fill="#fff"/>
+          <rect x="72" y="6" width="22" height="22"/><rect x="78" y="12" width="10" height="10" fill="#fff"/>
+          <rect x="6" y="72" width="22" height="22"/><rect x="12" y="78" width="10" height="10" fill="#fff"/>
+          <rect x="36" y="6" width="6" height="6"/><rect x="48" y="6" width="6" height="6"/><rect x="60" y="12" width="6" height="6"/>
+          <rect x="36" y="18" width="6" height="6"/><rect x="54" y="18" width="6" height="6"/>
+          <rect x="6" y="36" width="6" height="6"/><rect x="18" y="36" width="6" height="6"/><rect x="36" y="36" width="6" height="6"/><rect x="48" y="42" width="6" height="6"/><rect x="60" y="36" width="6" height="6"/><rect x="78" y="36" width="6" height="6"/>
+          <rect x="12" y="48" width="6" height="6"/><rect x="30" y="48" width="6" height="6"/><rect x="42" y="54" width="6" height="6"/><rect x="66" y="48" width="6" height="6"/><rect x="84" y="48" width="6" height="6"/>
+          <rect x="36" y="60" width="6" height="6"/><rect x="54" y="66" width="6" height="6"/><rect x="72" y="60" width="6" height="6"/><rect x="42" y="72" width="6" height="6"/><rect x="60" y="78" width="6" height="6"/><rect x="78" y="78" width="6" height="6"/>
+          <rect x="48" y="84" width="6" height="6"/><rect x="66" y="84" width="6" height="6"/><rect x="84" y="84" width="6" height="6"/><rect x="36" y="84" width="6" height="6"/>
+        </g>
+      </svg>
+    </div>
+    <p class="hint" style="text-align:center;margin-bottom:8px">QR 스캔이 어렵다면 아래 키를 직접 입력하세요.</p>
+    <div class="secret-str" style="margin-bottom:18px">K5JX 9Q2M 7HRA 4WBN</div>
+    <div class="field">
+      <label class="label" style="justify-content:center">앱에 표시된 6자리 코드</label>
+      <div class="otp-inputs" style="margin-top:4px">
+        <input class="otp-box" inputmode="numeric"><input class="otp-box" inputmode="numeric"><input class="otp-box" inputmode="numeric"><input class="otp-box" inputmode="numeric"><input class="otp-box" inputmode="numeric"><input class="otp-box" inputmode="numeric">
+      </div>
+    </div>
+    <button class="btn primary block lg" style="margin-top:6px" data-toast="2단계 인증이 등록되었습니다" onclick="setTimeout(()=>showStep(2),400)">등록 완료</button>
+  </div>
+</div>
+
+<script src="assets/admin.js"></script>
+<script>
+  function showStep(n, btn) {
+    document.querySelectorAll('.step').forEach(s => s.classList.add('hide'));
+    document.getElementById('step' + n).classList.remove('hide');
+    document.querySelectorAll('.step-tab').forEach((t, i) => t.classList.toggle('on', i === n - 1));
+  }
+</script>
+</body>
+</html>

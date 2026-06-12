@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>검색 — 와우인포</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<!-- ============ HEADER ============ -->
+<header class="site-header">
+  <div class="wrap header-inner">
+    <button class="icon-btn menu-btn" aria-label="메뉴">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <a class="brand" href="index.html">
+      <span class="mark">W</span>
+      <span class="name">와우<b>인포</b></span>
+    </a>
+    <nav class="main-nav">
+      <a href="index.html">홈</a>
+      <a href="category.html">자동차</a>
+      <a href="category.html">IT·테크</a>
+      <a href="review.html">리뷰</a>
+      <a href="article.html">뉴스</a>
+    </nav>
+    <div class="header-tools">
+      <form class="header-search" role="search" action="search.html" method="get">
+        <input class="hs-input" type="search" name="q" placeholder="자동차, 리뷰, 기사 검색…" aria-label="검색어" autocomplete="off">
+        <button type="button" class="icon-btn hs-toggle" aria-label="검색">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        </button>
+      </form>
+      <button class="icon-btn theme-btn" aria-label="테마 전환">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.5A8.5 8.5 0 1 1 11.5 3a6.5 6.5 0 0 0 9.5 9.5z"/></svg>
+      </button>
+    </div>
+  </div>
+  <nav class="cat-bar">
+    <a href="index.html">홈</a>
+    <a href="category.html">자동차</a>
+    <a href="category.html">IT·테크</a>
+    <a href="review.html">리뷰</a>
+    <a href="article.html">뉴스</a>
+    <a href="category.html">전기차</a>
+    <a href="category.html">모빌리티</a>
+  </nav>
+</header>
+
+<div class="mobile-menu">
+  <a href="index.html">홈</a>
+  <a href="category.html">자동차</a>
+  <a href="category.html">IT·테크</a>
+  <a href="review.html">리뷰</a>
+  <a href="article.html">뉴스</a>
+</div>
+
+<!-- ============ SEARCH HERO ============ -->
+<div class="wrap search-hero">
+  <span class="eyebrow">검색 결과</span>
+  <h1>‘<span class="q" data-search-q>아이오닉</span>’ 검색 결과</h1>
+  <form class="search-form-lg" role="search" action="search.html" method="get">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    <input type="search" name="q" value="아이오닉" placeholder="검색어를 입력하세요" aria-label="검색어" autocomplete="off">
+    <button class="btn" type="submit">검색</button>
+  </form>
+</div>
+
+<!-- ============ MAIN ============ -->
+<main class="wrap layout">
+  <!-- left ad rail (PC) -->
+  <aside class="ad-rail">
+    <div class="ad ad-skyscraper" data-label="Advertisement">
+      <div class="ad-inner"><div class="ad-net">Google AdSense</div><div class="ad-size">스카이스크래퍼 · 160×600</div></div>
+    </div>
+  </aside>
+
+  <div>
+    <div class="results-bar">
+      <span class="count">총 <b>18</b>건의 결과</span>
+      <select class="sort-select" aria-label="정렬">
+        <option>관련도순</option>
+        <option>최신순</option>
+        <option>인기순</option>
+      </select>
+    </div>
+
+    <div class="results">
+      <article class="result">
+        <div class="ph auto ratio-16-9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 11l1.5-4A2 2 0 0 1 8.4 5.6h7.2a2 2 0 0 1 1.9 1.4L19 11M4 11h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-1M4 11a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h1m0 0a2 2 0 1 0 4 0m-4 0h4m10 0a2 2 0 1 0 4 0m-4 0h4"/></svg></div>
+        <div class="result-body">
+          <span class="chip auto"><span class="dot"></span><span>전기차</span></span>
+          <h3><a href="article.html">현대차, 차세대 전기 SUV ‘<mark>아이오닉</mark> 9’ 공개… 1회 충전 540km</a></h3>
+          <p class="excerpt">800V 초고속 충전 플랫폼을 새롭게 다듬고 3열 공간을 대폭 키웠다. 국내 출시가와 사전계약 일정까지 한눈에 정리했다.</p>
+          <div class="card-meta"><span class="src">와우인포</span><span class="sep">·</span><span>2시간 전</span><span class="sep">·</span><span>읽는 데 6분</span></div>
+        </div>
+      </article>
+
+      <article class="result">
+        <div class="ph review ratio-16-9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/></svg></div>
+        <div class="result-body">
+          <span class="chip review"><span class="dot"></span><span>리뷰</span></span>
+          <h3><a href="review.html">‘<mark>아이오닉</mark> 6’ 1년 장기 시승기 — 효율은 여전히 최강일까</a></h3>
+          <p class="excerpt">공인 연비를 실제로 검증했다. 겨울 주행거리와 충전 습관까지, 1년간 2만km를 달리며 느낀 장단점을 정리했다.</p>
+          <div class="card-meta"><span style="color:var(--accent-strong);font-weight:700">★ 4.6</span><span class="sep">·</span><span class="src">와우인포</span><span class="sep">·</span><span>1일 전</span></div>
+        </div>
+      </article>
+
+      <article class="result">
+        <div class="ph auto ratio-16-9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <div class="result-body">
+          <span class="chip auto"><span class="dot"></span><span>신차</span></span>
+          <h3><a href="article.html">‘<mark>아이오닉</mark> 9’ 사전계약 첫날 1만대 돌파… 인기 트림은</a></h3>
+          <p class="excerpt">출시 전부터 뜨거운 관심이 이어지고 있다. 색상·옵션별 선택 비중과 예상 출고 시점을 짚었다.</p>
+          <div class="card-meta"><span class="src">와우인포</span><span class="sep">·</span><span>6시간 전</span><span class="sep">·</span><span>읽는 데 4분</span></div>
+        </div>
+      </article>
+
+      <!-- in-list ad -->
+      <div class="ad ad-inline" data-label="Advertisement" style="margin:8px 0">
+        <div class="ad-inner"><div class="ad-net">Google AdSense</div><div class="ad-size">검색 결과 중간 디스플레이 · 반응형</div></div>
+      </div>
+
+      <article class="result">
+        <div class="ph auto ratio-16-9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 8h10M7 12h6M5 20l2-3h10l2 3M6 3h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg></div>
+        <div class="result-body">
+          <span class="chip auto"><span class="dot"></span><span>전기차</span></span>
+          <h3><a href="article.html"><mark>아이오닉</mark> 5 N, 트랙에서 증명한 ‘전기 고성능’의 미래</a></h3>
+          <p class="excerpt">650마력의 폭발적인 가속과 가상 변속 시스템. 서킷에서 직접 몰아본 고성능 전기차의 가능성을 확인했다.</p>
+          <div class="card-meta"><span class="src">와우인포</span><span class="sep">·</span><span>3일 전</span><span class="sep">·</span><span>읽는 데 7분</span></div>
+        </div>
+      </article>
+
+      <article class="result">
+        <div class="ph it ratio-16-9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 1v3M12 1v3M15 1v3M9 20v3M12 20v3M15 20v3M1 9h3M1 12h3M1 15h3M20 9h3M20 12h3M20 15h3"/></svg></div>
+        <div class="result-body">
+          <span class="chip it"><span class="dot"></span><span>IT·테크</span></span>
+          <h3><a href="article.html">현대차 ‘<mark>아이오닉</mark>’에 들어간 차세대 인포테인먼트 칩 분석</a></h3>
+          <p class="excerpt">반응 속도와 전력 효율을 동시에 잡은 새 SoC. 경쟁 모델과 비교해 무엇이 달라졌는지 뜯어봤다.</p>
+          <div class="card-meta"><span class="src">와우인포</span><span class="sep">·</span><span>4일 전</span><span class="sep">·</span><span>읽는 데 5분</span></div>
+        </div>
+      </article>
+
+      <article class="result">
+        <div class="ph auto ratio-16-9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 8h10M7 12h6M5 20l2-3h10l2 3M6 3h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg></div>
+        <div class="result-body">
+          <span class="chip auto"><span class="dot"></span><span>전기차</span></span>
+          <h3><a href="article.html"><mark>아이오닉</mark> vs EV6, 같은 플랫폼 다른 매력… 무엇을 살까</a></h3>
+          <p class="excerpt">E-GMP 형제차를 정면 비교했다. 디자인·주행감·실내 공간·가격까지 항목별로 우열을 가렸다.</p>
+          <div class="card-meta"><span class="src">와우인포</span><span class="sep">·</span><span>5일 전</span><span class="sep">·</span><span>읽는 데 8분</span></div>
+        </div>
+      </article>
+    </div>
+
+    <button class="btn ghost" style="width:100%;height:48px;margin-top:30px">검색 결과 더 보기</button>
+  </div>
+
+  <!-- sidebar -->
+  <aside class="sidebar">
+    <div class="ad ad-box" data-label="Advertisement">
+      <div class="ad-inner"><div class="ad-net">Google AdSense</div><div class="ad-size">사이드바 · 300×250</div></div>
+    </div>
+    <div class="box">
+      <p class="box-title">인기 검색어</p>
+      <div class="rank-list">
+        <div class="mini"><span class="rank-num">1</span><div><h4><a href="search.html?q=아이오닉+9">아이오닉 9</a></h4></div></div>
+        <div class="mini"><span class="rank-num">2</span><div><h4><a href="search.html?q=모델+Y">테슬라 모델 Y</a></h4></div></div>
+        <div class="mini"><span class="rank-num">3</span><div><h4><a href="search.html?q=갤럭시+S26">갤럭시 S26</a></h4></div></div>
+        <div class="mini"><span class="rank-num">4</span><div><h4><a href="search.html?q=전기차+보조금">전기차 보조금</a></h4></div></div>
+        <div class="mini"><span class="rank-num">5</span><div><h4><a href="search.html?q=자율주행">자율주행 레벨3</a></h4></div></div>
+      </div>
+    </div>
+    <div class="box">
+      <p class="box-title">추천 태그</p>
+      <div class="tag-cloud">
+        <a href="search.html?q=전기차">#전기차</a>
+        <a href="search.html?q=현대차">#현대차</a>
+        <a href="search.html?q=테슬라">#테슬라</a>
+        <a href="search.html?q=충전인프라">#충전인프라</a>
+        <a href="search.html?q=신차">#신차</a>
+        <a href="search.html?q=리뷰">#리뷰</a>
+      </div>
+    </div>
+    <div class="ad ad-halfpage" data-label="Advertisement">
+      <div class="ad-inner"><div class="ad-net">Google AdSense</div><div class="ad-size">하프페이지 · 300×600</div></div>
+    </div>
+  </aside>
+</main>
+
+<!-- ============ FOOTER ============ -->
+<footer class="site-footer">
+  <div class="wrap footer-top">
+    <div class="footer-brand">
+      <a class="brand" href="index.html"><span class="mark">W</span><span class="name">와우<b>인포</b></span></a>
+      <p>자동차와 IT 기기의 새로운 소식, 그리고 솔직한 리뷰. 와우인포는 매일 가장 빠르고 깊이 있는 이야기를 전합니다.</p>
+      <div class="footer-social">
+        <a class="icon-btn" href="#" aria-label="X"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.9 2H22l-7.2 8.3L23.3 22h-6.6l-5.2-6.8L5.6 22H2.4l7.7-8.8L1 2h6.8l4.7 6.2L18.9 2zm-1.2 18h1.8L7.4 3.8H5.5L17.7 20z"/></svg></a>
+        <a class="icon-btn" href="#" aria-label="YouTube"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M23 12s0-3.2-.4-4.7a2.5 2.5 0 0 0-1.7-1.8C19.3 5 12 5 12 5s-7.3 0-8.9.5A2.5 2.5 0 0 0 1.4 7.3C1 8.8 1 12 1 12s0 3.2.4 4.7a2.5 2.5 0 0 0 1.7 1.8C4.7 19 12 19 12 19s7.3 0 8.9-.5a2.5 2.5 0 0 0 1.7-1.8C23 15.2 23 12 23 12zM9.8 15.3V8.7l5.7 3.3-5.7 3.3z"/></svg></a>
+        <a class="icon-btn" href="#" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/></svg></a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h4>콘텐츠</h4>
+      <ul>
+        <li><a href="category.html">자동차</a></li>
+        <li><a href="category.html">IT·테크</a></li>
+        <li><a href="review.html">리뷰</a></li>
+        <li><a href="article.html">속보·뉴스</a></li>
+        <li><a href="category.html">전기차·모빌리티</a></li>
+      </ul>
+    </div>
+    <div class="footer-col">
+      <h4>회사</h4>
+      <ul>
+        <li><a href="#">사이트 소개</a></li>
+        <li><a href="#">편집 원칙</a></li>
+        <li><a href="#">광고·제휴 문의</a></li>
+        <li><a href="#">보도자료 보내기</a></li>
+        <li><a href="#">문의하기</a></li>
+      </ul>
+    </div>
+    <div class="footer-col">
+      <h4>이용 안내</h4>
+      <ul>
+        <li><a href="#">이용약관</a></li>
+        <li><a href="#" style="font-weight:700;color:var(--text)">개인정보처리방침</a></li>
+        <li><a href="#">청소년보호정책</a></li>
+        <li><a href="#">쿠키 설정</a></li>
+        <li><a href="#">제휴 표시 안내</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="footer-bottom">
+      <div class="legal">
+        <a href="#">이용약관</a>
+        <a href="#">개인정보처리방침</a>
+        <a href="#">문의하기</a>
+      </div>
+      <span style="margin-left:auto">© 2026 와우인포. All rights reserved.</span>
+      <div class="footer-biz">와우인포 | 대표 홍길동 | 사업자등록번호 000-00-00000 | 통신판매업신고 2026-서울강남-00000 | 청소년보호책임자 김편집 | 서울특별시 강남구 테헤란로 000, 00층 | 본 사이트의 콘텐츠는 저작권법의 보호를 받습니다.</div>
+    </div>
+  </div>
+</footer>
+
+<div class="ad ad-sticky-foot" data-label="Advertisement">
+  <div class="ad-inner" style="padding:10px"><div class="ad-net" style="font-size:12px">Google AdSense · 모바일 앵커 320×50</div></div>
+</div>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

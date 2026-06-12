@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>와우인포 — 자동차 · IT 소식과 리뷰</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<!-- ============ HEADER ============ -->
+<header class="site-header">
+  <div class="wrap header-inner">
+    <button class="icon-btn menu-btn" aria-label="메뉴">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <a class="brand" href="index.html">
+      <span class="mark">W</span>
+      <span class="name" data-html data-ko="와우<b>인포</b>" data-en="Wow<b>Info</b>">와우<b>인포</b></span>
+    </a>
+    <nav class="main-nav">
+      <a href="category.html" class="active" data-ko="홈" data-en="Home">홈</a>
+      <a href="category.html" data-ko="자동차" data-en="Cars">자동차</a>
+      <a href="category.html" data-ko="IT·테크" data-en="IT·Tech">IT·테크</a>
+      <a href="review.html" data-ko="리뷰" data-en="Reviews">리뷰</a>
+      <a href="article.html" data-ko="뉴스" data-en="News">뉴스</a>
+    </nav>
+    <div class="header-tools">
+      <form class="header-search" role="search" action="search.html" method="get">
+        <input class="hs-input" type="search" name="q" placeholder="자동차, 리뷰, 기사 검색…" aria-label="검색어" autocomplete="off">
+        <button type="button" class="icon-btn hs-toggle" aria-label="검색">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        </button>
+      </form>
+      <button class="icon-btn theme-btn" aria-label="테마 전환">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.5A8.5 8.5 0 1 1 11.5 3a6.5 6.5 0 0 0 9.5 9.5z"/></svg>
+      </button>
+    </div>
+  </div>
+  <!-- mobile category scroll bar -->
+  <nav class="cat-bar">
+    <a href="category.html" class="active" data-ko="홈" data-en="Home">홈</a>
+    <a href="category.html" data-ko="자동차" data-en="Cars">자동차</a>
+    <a href="category.html" data-ko="IT·테크" data-en="IT·Tech">IT·테크</a>
+    <a href="review.html" data-ko="리뷰" data-en="Reviews">리뷰</a>
+    <a href="article.html" data-ko="뉴스" data-en="News">뉴스</a>
+    <a href="category.html" data-ko="전기차" data-en="EV">전기차</a>
+    <a href="category.html" data-ko="모빌리티" data-en="Mobility">모빌리티</a>
+  </nav>
+</header>
+
+<!-- mobile slide-down menu -->
+<div class="mobile-menu">
+  <a href="index.html" data-ko="홈" data-en="Home">홈</a>
+  <a href="category.html" data-ko="자동차" data-en="Cars">자동차</a>
+  <a href="category.html" data-ko="IT·테크" data-en="IT·Tech">IT·테크</a>
+  <a href="review.html" data-ko="리뷰" data-en="Reviews">리뷰</a>
+  <a href="article.html" data-ko="뉴스" data-en="News">뉴스</a>
+</div>
+
+<!-- ============ LEADERBOARD AD ============ -->
+<div class="wrap" style="padding-top:18px">
+  <div class="ad ad-leaderboard" data-label="Advertisement">
+    <div class="ad-inner">
+      <div class="ad-net">Google AdSense</div>
+      <div class="ad-size">반응형 디스플레이 광고 · 970×90 / 728×90 / 320×100</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MAIN ============ -->
+<main class="wrap layout">
+  <!-- left ad rail (PC) -->
+  <aside class="ad-rail">
+    <div class="ad ad-skyscraper" data-label="Advertisement">
+      <div class="ad-inner"><div class="ad-net">Google AdSense</div><div class="ad-size" data-ko="스카이스크래퍼 · 160×600" data-en="Skyscraper · 160×600">스카이스크래퍼 · 160×600</div></div>
+    </div>
+  </aside>
+  <!-- ---- primary column ---- -->
+  <div>
+    <!-- HERO -->
+    <article class="hero">
+      <div class="ph auto ratio-4-3">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 11l1.5-4A2 2 0 0 1 8.4 5.6h7.2a2 2 0 0 1 1.9 1.4L19 11M4 11h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-1M4 11a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h1m0 0a2 2 0 1 0 4 0m-4 0h4m10 0a2 2 0 1 0 4 0m-4 0h4"/></svg>
+      </div>
+      <div class="hero-body">
+        <span class="eyebrow" data-ko="오늘의 헤드라인" data-en="Today's Headline">오늘의 헤드라인</span>
+        <h2><a href="article.html" data-ko="현대차, 차세대 전기 SUV '아이오닉 9' 공개… 1회 충전 540km 주행" data-en="Hyundai unveils next-gen electric SUV 'Ioniq 9' — 540km on a single charge">현대차, 차세대 전기 SUV '아이오닉 9' 공개… 1회 충전 540km 주행</a></h2>
+        <p data-ko="800V 초고속 충전 플랫폼을 새롭게 다듬고 3열 공간을 대폭 키웠다. 국내 출시가와 사전계약 일정까지 한눈에 정리했다." data-en="A refreshed 800V ultra-fast charging platform and a vastly roomier third row. Here's everything on Korean pricing and pre-order timing.">800V 초고속 충전 플랫폼을 새롭게 다듬고 3열 공간을 대폭 키웠다. 국내 출시가와 사전계약 일정까지 한눈에 정리했다.</p>
+        <div class="card-meta">
+          <span class="chip auto"><span class="dot"></span><span data-ko="자동차" data-en="Cars">자동차</span></span>
+          <span data-ko="2시간 전" data-en="2 hours ago">2시간 전</span>
+        </div>
+      </div>
+    </article>
+
+    <!-- LATEST FEED -->
+    <div class="section-head">
+      <h2 data-ko="최신 소식" data-en="Latest">최신 소식</h2>
+      <a class="more" href="category.html" data-ko="전체 보기 →" data-en="View all →">전체 보기 →</a>
+    </div>
+
+    <div class="feed">
+      <article class="post">
+        <div class="ph it ratio-4-3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 1v3M12 1v3M15 1v3M9 20v3M12 20v3M15 20v3M1 9h3M1 12h3M1 15h3M20 9h3M20 12h3M20 15h3"/></svg>
+        </div>
+        <div class="post-body">
+          <span class="chip it"><span class="dot"></span><span data-ko="IT·테크" data-en="IT·Tech">IT·테크</span></span>
+          <h3><a href="article.html" data-ko="갤럭시 S26 울트라 유출… 2억 화소 카메라·가변 조리개 탑재설" data-en="Galaxy S26 Ultra leak — 200MP camera and variable aperture rumored">갤럭시 S26 울트라 유출… 2억 화소 카메라·가변 조리개 탑재설</a></h3>
+          <p class="excerpt" data-ko="새 이미지 센서와 함께 발열을 잡는 베이퍼 챔버가 커진다는 소식이다. 공개 일정과 예상 스펙을 정리했다." data-en="A new image sensor alongside a larger vapor chamber to tame heat. We round up the expected specs and launch window.">새 이미지 센서와 함께 발열을 잡는 베이퍼 챔버가 커진다는 소식이다. 공개 일정과 예상 스펙을 정리했다.</p>
+          <div class="card-meta">
+            
+            <span data-ko="4시간 전" data-en="4 hours ago">4시간 전</span><span class="sep">·</span>
+            <span data-ko="읽는 데 5분" data-en="5 min read">읽는 데 5분</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="post">
+        <div class="ph review ratio-4-3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/></svg>
+        </div>
+        <div class="post-body">
+          <span class="chip review"><span class="dot"></span><span data-ko="리뷰" data-en="Review">리뷰</span></span>
+          <h3><a href="review.html" data-ko="테슬라 모델 Y '주니퍼' 2주 실사용기 — 무엇이 달라졌나" data-en="Tesla Model Y 'Juniper' after two weeks — what actually changed">테슬라 모델 Y '주니퍼' 2주 실사용기 — 무엇이 달라졌나</a></h3>
+          <p class="excerpt" data-ko="조용해진 실내와 개선된 승차감은 분명한 진보. 다만 사라진 계기판과 방향지시등 버튼은 호불호가 갈린다." data-en="A quieter cabin and improved ride are clear wins — but the missing instrument cluster and stalk-less indicators divide opinion.">조용해진 실내와 개선된 승차감은 분명한 진보. 다만 사라진 계기판과 방향지시등 버튼은 호불호가 갈린다.</p>
+          <div class="card-meta">
+            
+            <span style="color:var(--accent-strong);font-weight:700">★ 4.5</span><span class="sep">·</span>
+            <span data-ko="어제" data-en="Yesterday">어제</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- in-feed AD -->
+      <div class="ad ad-inline" data-label="Sponsored" style="margin:14px 0">
+        <div class="ad-inner">
+          <div class="ad-net">Google AdSense · In-feed</div>
+          <div class="ad-size" data-ko="피드 인입형 네이티브 광고" data-en="In-feed native ad unit">피드 인입형 네이티브 광고</div>
+        </div>
+      </div>
+
+      <article class="post">
+        <div class="ph auto ratio-4-3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </div>
+        <div class="post-body">
+          <span class="chip auto"><span class="dot"></span><span data-ko="자동차" data-en="Cars">자동차</span></span>
+          <h3><a href="article.html" data-ko="기아 EV5 국내 출시 임박… 보조금 받으면 3천만원대 진입" data-en="Kia EV5 nears Korean launch — under ₩40M after subsidies">기아 EV5 국내 출시 임박… 보조금 받으면 3천만원대 진입</a></h3>
+          <p class="excerpt" data-ko="중형 전기 SUV 시장에 또 하나의 강력한 후보가 등장했다. 주행거리와 트림별 가격을 따져봤다." data-en="Another strong contender enters the midsize electric SUV race. We break down range and trim pricing.">중형 전기 SUV 시장에 또 하나의 강력한 후보가 등장했다. 주행거리와 트림별 가격을 따져봤다.</p>
+          <div class="card-meta">
+            
+            <span data-ko="6시간 전" data-en="6 hours ago">6시간 전</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="post">
+        <div class="ph it ratio-4-3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 17V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10M2 17h20M9 21h6"/></svg>
+        </div>
+        <div class="post-body">
+          <span class="chip it"><span class="dot"></span><span data-ko="IT·테크" data-en="IT·Tech">IT·테크</span></span>
+          <h3><a href="article.html" data-ko="온디바이스 AI 노트북 대전… NPU 성능, 어디까지 왔나" data-en="The on-device AI laptop war — how far has NPU performance come">온디바이스 AI 노트북 대전… NPU 성능, 어디까지 왔나</a></h3>
+          <p class="excerpt" data-ko="퀄컴·인텔·애플의 최신 칩을 같은 작업으로 비교했다. 배터리와 발열, 실제 체감 차이를 정리했다." data-en="We ran the latest Qualcomm, Intel and Apple chips through the same tasks — battery, heat, and real-world feel.">퀄컴·인텔·애플의 최신 칩을 같은 작업으로 비교했다. 배터리와 발열, 실제 체감 차이를 정리했다.</p>
+          <div class="card-meta">
+            
+            <span data-ko="8시간 전" data-en="8 hours ago">8시간 전</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="post">
+        <div class="ph review ratio-4-3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M10 18h4"/></svg>
+        </div>
+        <div class="post-body">
+          <span class="chip review"><span class="dot"></span><span data-ko="리뷰" data-en="Review">리뷰</span></span>
+          <h3><a href="review.html" data-ko="애플 비전 프로 2, 한 달 쓰고 내린 결론" data-en="Apple Vision Pro 2 — our verdict after a month">애플 비전 프로 2, 한 달 쓰고 내린 결론</a></h3>
+          <p class="excerpt" data-ko="가벼워진 무게와 선명해진 디스플레이는 인상적이지만, '매일 쓸 이유'를 묻는다면 여전히 고민이 남는다." data-en="Lighter and sharper, undeniably — but ask whether it earns daily use, and the doubts remain.">가벼워진 무게와 선명해진 디스플레이는 인상적이지만, '매일 쓸 이유'를 묻는다면 여전히 고민이 남는다.</p>
+          <div class="card-meta">
+            
+            <span style="color:var(--accent-strong);font-weight:700">★ 3.5</span><span class="sep">·</span>
+            <span data-ko="2일 전" data-en="2 days ago">2일 전</span>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <!-- mid-content inline ad -->
+    <div class="ad ad-inline" data-label="Advertisement">
+      <div class="ad-inner">
+        <div class="ad-net">Google AdSense</div>
+        <div class="ad-size">인아티클 디스플레이 · 336×280</div>
+      </div>
+    </div>
+
+    <button class="btn ghost" style="width:100%;height:48px;margin-top:8px" data-ko="더 많은 소식 불러오기" data-en="Load more stories">더 많은 소식 불러오기</button>
+  </div>
+
+  <!-- ---- sidebar ---- -->
+  <aside class="sidebar">
+    <div class="ad ad-box" data-label="Advertisement">
+      <div class="ad-inner">
+        <div class="ad-net">Google AdSense</div>
+        <div class="ad-size">사이드바 사각형 · 300×250</div>
+      </div>
+    </div>
+
+    <div class="box">
+      <p class="box-title" data-ko="지금 가장 많이 본" data-en="Most read now">지금 가장 많이 본</p>
+      <div class="rank-list">
+        <div class="mini"><span class="rank-num">1</span>
+          <div><h4><a href="article.html" data-ko="포르쉐, 마칸 EV 가격 인하 단행… 경쟁 본격화" data-en="Porsche cuts Macan EV price as competition heats up">포르쉐, 마칸 EV 가격 인하 단행… 경쟁 본격화</a></h4>
+            <div class="card-meta"><span class="chip auto"><span data-ko="자동차" data-en="Cars">자동차</span></span></div></div>
+        </div>
+        <div class="mini"><span class="rank-num">2</span>
+          <div><h4><a href="article.html" data-ko="아이폰 17 프로 발열 논란, 실측으로 확인해보니" data-en="iPhone 17 Pro heat controversy — we measured it">아이폰 17 프로 발열 논란, 실측으로 확인해보니</a></h4>
+            <div class="card-meta"><span class="chip it"><span data-ko="IT·테크" data-en="IT·Tech">IT·테크</span></span></div></div>
+        </div>
+        <div class="mini"><span class="rank-num">3</span>
+          <div><h4><a href="review.html" data-ko="BYD 씰, 직접 몰아본 가성비 전기 세단의 실력" data-en="BYD Seal — we drove the value-EV sedan">BYD 씰, 직접 몰아본 가성비 전기 세단의 실력</a></h4>
+            <div class="card-meta"><span class="chip review"><span data-ko="리뷰" data-en="Review">리뷰</span></span></div></div>
+        </div>
+        <div class="mini"><span class="rank-num">4</span>
+          <div><h4><a href="article.html" data-ko="삼성·LG, 차량용 디스플레이 시장서 격돌" data-en="Samsung and LG clash in automotive displays">삼성·LG, 차량용 디스플레이 시장서 격돌</a></h4>
+            <div class="card-meta"><span class="chip it"><span data-ko="IT·테크" data-en="IT·Tech">IT·테크</span></span></div></div>
+        </div>
+        <div class="mini"><span class="rank-num">5</span>
+          <div><h4><a href="article.html" data-ko="자율주행 레벨3, 국내 도로에서 정말 가능할까" data-en="Level 3 autonomy — is it really viable on Korean roads?">자율주행 레벨3, 국내 도로에서 정말 가능할까</a></h4>
+            <div class="card-meta"><span class="chip auto"><span data-ko="자동차" data-en="Cars">자동차</span></span></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="box newsletter-box">
+      <p class="box-title" data-ko="뉴스레터 구독" data-en="Newsletter">뉴스레터 구독</p>
+      <p data-ko="매주 화·금, 자동차와 테크 핵심 소식을 메일함으로. 광고 없이 깔끔하게." data-en="Every Tue & Fri — the essential car and tech news in your inbox. Clean, no clutter.">매주 화·금, 자동차와 테크 핵심 소식을 메일함으로. 광고 없이 깔끔하게.</p>
+      <div class="row">
+        <input type="email" data-i18n-attr="placeholder" data-ko="이메일 주소" data-en="Your email" placeholder="이메일 주소">
+        <button class="btn" data-ko="구독" data-en="Join">구독</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <p class="box-title" data-ko="인기 태그" data-en="Popular tags">인기 태그</p>
+      <div class="tag-cloud">
+        <a href="category.html" data-ko="#전기차" data-en="#EV">#전기차</a>
+        <a href="category.html" data-ko="#아이폰" data-en="#iPhone">#아이폰</a>
+        <a href="category.html" data-ko="#자율주행" data-en="#Autonomy">#자율주행</a>
+        <a href="category.html" data-ko="#갤럭시" data-en="#Galaxy">#갤럭시</a>
+        <a href="category.html" data-ko="#현대차" data-en="#Hyundai">#현대차</a>
+        <a href="category.html" data-ko="#테슬라" data-en="#Tesla">#테슬라</a>
+        <a href="category.html" data-ko="#AI노트북" data-en="#AILaptop">#AI노트북</a>
+        <a href="category.html" data-ko="#충전인프라" data-en="#Charging">#충전인프라</a>
+      </div>
+    </div>
+
+    <!-- sticky half-page ad -->
+    <div class="ad ad-halfpage" data-label="Advertisement">
+      <div class="ad-inner">
+        <div class="ad-net">Google AdSense</div>
+        <div class="ad-size">하프페이지 · 300×600</div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<!-- ============ TABOOLA RECOMMENDATIONS ============ -->
+<div class="wrap">
+  <section class="taboola">
+    <div class="tb-head">
+      <h2 data-ko="당신이 좋아할 만한 콘텐츠" data-en="Content you may like">당신이 좋아할 만한 콘텐츠</h2>
+      <span class="tb-by">by <b>Taboola</b></span>
+    </div>
+    <div class="tb-grid">
+      <div class="tb-item">
+        <div class="ph auto ratio-16-9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 11l1.5-4A2 2 0 0 1 8.4 5.6h7.2a2 2 0 0 1 1.9 1.4L19 11M4 11h16v6H4z"/></svg></div>
+        <div class="tb-spon" data-ko="광고 · 카라이프" data-en="Sponsored · CarLife">광고 · 카라이프</div>
+        <h4><a href="article.html" data-ko="중고차 살 때 90%가 놓치는 체크포인트 7" data-en="7 checks 90% of used-car buyers miss">중고차 살 때 90%가 놓치는 체크포인트 7</a></h4>
+      </div>
+      <div class="tb-item">
+        <div class="ph it ratio-16-9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></div>
+        <div class="tb-spon" data-ko="광고 · 테크딜" data-en="Sponsored · TechDeal">광고 · 테크딜</div>
+        <h4><a href="article.html" data-ko="개발자가 추천하는 가성비 모니터 TOP5" data-en="Top 5 value monitors devs recommend">개발자가 추천하는 가성비 모니터 TOP5</a></h4>
+      </div>
+      <div class="tb-item">
+        <div class="ph review ratio-16-9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4z"/></svg></div>
+        <div class="tb-spon" data-ko="광고 · 보험비교" data-en="Sponsored · InsureCompare">광고 · 보험비교</div>
+        <h4><a href="article.html" data-ko="자동차 보험료, 이렇게 비교하면 연 30만원 아낀다" data-en="Compare car insurance and save ₩300k a year">자동차 보험료, 이렇게 비교하면 연 30만원 아낀다</a></h4>
+      </div>
+      <div class="tb-item">
+        <div class="ph it ratio-16-9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="2" width="14" height="20" rx="2.5"/></svg></div>
+        <div class="tb-spon" data-ko="광고 · 스마트라이프" data-en="Sponsored · SmartLife">광고 · 스마트라이프</div>
+        <h4><a href="article.html" data-ko="구형 스마트폰, 버리지 말고 이렇게 활용하세요" data-en="Don't toss your old phone — repurpose it like this">구형 스마트폰, 버리지 말고 이렇게 활용하세요</a></h4>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ============ FOOTER ============ -->
+<footer class="site-footer">
+  <div class="wrap footer-top">
+    <div class="footer-brand">
+      <a class="brand" href="index.html"><span class="mark">W</span><span class="name" data-html data-ko="와우<b>인포</b>" data-en="Wow<b>Info</b>">와우<b>인포</b></span></a>
+      <p data-ko="자동차와 IT 기기의 새로운 소식, 그리고 솔직한 리뷰. 와우인포는 매일 가장 빠르고 깊이 있는 이야기를 전합니다." data-en="Fresh news on cars and tech gadgets — plus honest reviews. WowInfo brings you the fastest, deepest stories every day.">자동차와 IT 기기의 새로운 소식, 그리고 솔직한 리뷰. 와우인포는 매일 가장 빠르고 깊이 있는 이야기를 전합니다.</p>
+      <div class="footer-social">
+        <a class="icon-btn" href="#" aria-label="X"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.9 2H22l-7.2 8.3L23.3 22h-6.6l-5.2-6.8L5.6 22H2.4l7.7-8.8L1 2h6.8l4.7 6.2L18.9 2zm-1.2 18h1.8L7.4 3.8H5.5L17.7 20z"/></svg></a>
+        <a class="icon-btn" href="#" aria-label="YouTube"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M23 12s0-3.2-.4-4.7a2.5 2.5 0 0 0-1.7-1.8C19.3 5 12 5 12 5s-7.3 0-8.9.5A2.5 2.5 0 0 0 1.4 7.3C1 8.8 1 12 1 12s0 3.2.4 4.7a2.5 2.5 0 0 0 1.7 1.8C4.7 19 12 19 12 19s7.3 0 8.9-.5a2.5 2.5 0 0 0 1.7-1.8C23 15.2 23 12 23 12zM9.8 15.3V8.7l5.7 3.3-5.7 3.3z"/></svg></a>
+        <a class="icon-btn" href="#" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/></svg></a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h4 data-ko="콘텐츠" data-en="Content">콘텐츠</h4>
+      <ul>
+        <li><a href="category.html" data-ko="자동차" data-en="Cars">자동차</a></li>
+        <li><a href="category.html" data-ko="IT·테크" data-en="IT·Tech">IT·테크</a></li>
+        <li><a href="review.html" data-ko="리뷰" data-en="Reviews">리뷰</a></li>
+        <li><a href="article.html" data-ko="속보·뉴스" data-en="Breaking·News">속보·뉴스</a></li>
+        <li><a href="category.html" data-ko="전기차·모빌리티" data-en="EV·Mobility">전기차·모빌리티</a></li>
+      </ul>
+    </div>
+    <div class="footer-col">
+      <h4 data-ko="회사" data-en="Company">회사</h4>
+      <ul>
+        <li><a href="about.html" data-ko="사이트 소개" data-en="About us">사이트 소개</a></li>
+        <li><a href="contact.html" data-ko="문의하기" data-en="Contact">문의하기</a></li>
+      </ul>
+    </div>
+    <div class="footer-col">
+      <h4 data-ko="이용 안내" data-en="Legal">이용 안내</h4>
+      <ul>
+        <li><a href="terms.html" data-ko="이용약관" data-en="Terms of Service">이용약관</a></li>
+        <li><a href="privacy.html" style="font-weight:700;color:var(--text)" data-ko="개인정보처리방침" data-en="Privacy Policy">개인정보처리방침</a></li>
+        <li><a href="affiliate.html" data-ko="제휴 표시 안내" data-en="Affiliate disclosure">제휴 표시 안내</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="footer-bottom">
+      <div class="legal">
+        <a href="terms.html" data-ko="이용약관" data-en="Terms">이용약관</a>
+        <a href="privacy.html" data-ko="개인정보처리방침" data-en="Privacy">개인정보처리방침</a>
+        <a href="contact.html" data-ko="문의하기" data-en="Contact">문의하기</a>
+      </div>
+      <span style="margin-left:auto" data-ko="© 2026 와우인포. All rights reserved." data-en="© 2026 WowInfo. All rights reserved.">© 2026 와우인포. All rights reserved.</span>
+      <div class="footer-biz" data-ko="와우인포 | 대표 홍길동 | 사업자등록번호 000-00-00000 | 통신판매업신고 2026-서울강남-00000 | 청소년보호책임자 김편집 | 서울특별시 강남구 테헤란로 000, 00층 | 본 사이트의 콘텐츠는 저작권법의 보호를 받습니다." data-en="WowInfo | CEO Gildong Hong | Biz Reg. 000-00-00000 | Seoul, Korea | All content protected under copyright law.">와우인포 | 대표 홍길동 | 사업자등록번호 000-00-00000 | 통신판매업신고 2026-서울강남-00000 | 청소년보호책임자 김편집 | 서울특별시 강남구 테헤란로 000, 00층 | 본 사이트의 콘텐츠는 저작권법의 보호를 받습니다.</div>
+    </div>
+  </div>
+</footer>
+
+<!-- mobile sticky bottom ad -->
+<div class="ad ad-sticky-foot" data-label="Advertisement">
+  <div class="ad-inner" style="padding:10px">
+    <div class="ad-net" style="font-size:12px">Google AdSense · <span data-ko="모바일 앵커" data-en="Mobile anchor">모바일 앵커</span> 320×50</div>
+  </div>
+</div>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

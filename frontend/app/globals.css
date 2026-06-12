@@ -1,0 +1,31 @@
+/*
+ * 공개 영역 전역 스타일 (M0 임시 최소본).
+ * M3(T3.1)에서 레퍼런스 assets/style.css(oklch 토큰 체계)를 이곳으로 이식한다.
+ * 공개 영역은 Tailwind 미도입 — Tailwind preflight 가 이 파일을 오염하지 않도록
+ * admin 한정 스코프로 격리한다(doc/frontend-tailwind-scope.md, T0.3).
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family:
+    Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
