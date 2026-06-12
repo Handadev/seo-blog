@@ -1,0 +1,10 @@
+# ============================================================================
+# 통합테스트 프로파일 — Testcontainers PostgreSQL 16
+# R2DBC URL / Flyway URL 은 AbstractIntegrationTest 의 @DynamicPropertySource 가 주입한다.
+# Flyway locations 는 db/migration 만(운영 V1/V2). dev 더미(db/migration-dev, V100)는 제외.
+# ============================================================================
+spring:
+  flyway:
+    enabled: true
+    locations: classpath:db/migration       # migration-dev 제외 — 운영 스키마/시드만 검증
+    baseline-on-migrate: false
