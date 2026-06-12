@@ -88,31 +88,32 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
-## M1 — DB 스키마 · Flyway · 시드
+## M1 — DB 스키마 · Flyway · 시드  ✅ 완료(2026-06-13, `feat/m1-db-flyway-seed` 2228db9)
 
 > 목표: data-model의 DDL·시드가 마이그레이션으로 적용되고, R2DBC 매핑 계층이 준비된다.
+> 검증: 독립 verifier·code-reviewer 통과, `./gradlew clean test` 11 green(Testcontainers PG16).
 
 ### T1.1 `V1__init_schema.sql` 작성 — M
 - **작업**: data-model 부록 B 스켈레톤 기반으로 전체 DDL 작성 — `pg_trgm` extension, 테이블 9종(category·admin_user·post·review_detail·tag·post_tag·post_redirect·admin_refresh_token·site_setting), CHECK(enum 대체), 인덱스 전부(`post_pub_idx`·`post_category_idx`·`post_type_idx`·`post_rank_idx` 부분 인덱스·`post_title_trgm_idx`·`post_tag_tag_id_idx`). body trigram 인덱스는 보류(콘텐츠 증가 시 — data-model §8.2).
 - **참조**: data-model §4(컬럼 상세)·§8(인덱스)·부록 B(DDL)·부록 D(FK ON DELETE 표).
 - **AC**:
-  - [ ] Flyway V1 적용 성공, 재기동 시 스킵
-  - [ ] FK 정책이 부록 D와 일치(category RESTRICT, review_detail CASCADE 등)
-  - [ ] `review_detail.overall_score` CHECK(0~5), JSONB 컬럼 `NOT NULL DEFAULT '[]'`
+  - [x] Flyway V1 적용 성공, 재기동 시 스킵
+  - [x] FK 정책이 부록 D와 일치(category RESTRICT, review_detail CASCADE 등)
+  - [x] `review_detail.overall_score` CHECK(0~5), JSONB 컬럼 `NOT NULL DEFAULT '[]'`
 
 ### T1.2 `V2__seed.sql` 작성 — S
 - **작업**: ① 첫 SUPER_ADMIN(BCrypt 해시로 시드, `otp_enabled=false`·`otp_secret=NULL` → 첫 로그인 시 등록) ② 기본 카테고리 **3종 `car`/`it`/`news`**(X-32 — '리뷰' 카테고리 없음. 레퍼런스 5종 구성 무시) ③ `site_setting` 기본값: `home_layout`(hero+feed+ranking+grid, newsletter는 `enabled=false`), `theme_config`(`preset=classic-amber`).
 - **참조**: data-model §10(시드)·§6.6~6.7(JSON 구조).
 - **AC**:
-  - [ ] 시드 적재 후 카테고리 3행·admin 1행·site_setting 2행 확인
-  - [ ] 비밀번호 평문이 SQL에 없음(해시만)
+  - [x] 시드 적재 후 카테고리 3행·admin 1행·site_setting 2행 확인
+  - [x] 비밀번호 평문이 SQL에 없음(해시만)
 
 ### T1.3 개발용 더미 마이그레이션 분리 — S
 - **작업**: `db/migration-dev` 별도 위치(프로파일 분기)로 레퍼런스 기사·리뷰 더미 작성. data-model 부록 F 샘플(ARTICLE 1 + REVIEW 1 + review_detail) 포함, 목록·페이징 확인용으로 발행글 20건 이상 + DRAFT·예약 케이스 포함.
 - **참조**: data-model §9(운영 분리 규칙)·부록 F.
 - **AC**:
-  - [ ] `local` 프로파일에서만 적재, `prod`에서 미적재
-  - [ ] REVIEW 더미에 score_bars·pros·cons·quick_specs·spec_table 전 필드 채워짐
+  - [x] `local` 프로파일에서만 적재, `prod`에서 미적재
+  - [x] REVIEW 더미에 score_bars·pros·cons·quick_specs·spec_table 전 필드 채워짐
 
 ### T1.4 R2DBC 엔티티 + 컨버터 계층 — L
 - **작업**: 엔티티 9종 매핑. 핵심 처리:
@@ -123,14 +124,15 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
   - enum은 `VARCHAR` ↔ 도메인 enum 변환.
 - **참조**: data-model 부록 E 전체, §2 공통 규약.
 - **AC**:
-  - [ ] 통합 테스트(Testcontainers 권장): post+review_detail 저장/조회 라운드트립, JSONB 직렬화 일치
-  - [ ] post_tag 재설정(추가·삭제) 동작
-  - [ ] 민감 필드(`password_hash`·`otp_secret`)가 엔티티 → DTO 변환 경계에서 차단되는 구조 마련
+  - [x] 통합 테스트(Testcontainers 권장): post+review_detail 저장/조회 라운드트립, JSONB 직렬화 일치
+  - [x] post_tag 재설정(추가·삭제) 동작
+  - [x] 민감 필드(`password_hash`·`otp_secret`)가 엔티티 → DTO 변환 경계에서 차단되는 구조 마련
+  - 참고: REVIEW→ARTICLE 타입전환 시 review_detail 삭제 오케스트레이션(X-33)은 M5 글 CRUD에서 구현·검증(현재는 delete primitive만 존재).
 
 ### T1.5 [검증] M1 완료 점검 — S
 - **AC**:
-  - [ ] 빈 DB에서 V1→V2(→dev 더미)까지 1회 부팅으로 완료
-  - [ ] `psql`로 인덱스·CHECK·FK 존재 확인 스크립트(또는 테스트) 통과
+  - [x] 빈 DB에서 V1→V2(→dev 더미)까지 1회 부팅으로 완료
+  - [x] `psql`로 인덱스·CHECK·FK 존재 확인 스크립트(또는 테스트) 통과
 
 ---
 
