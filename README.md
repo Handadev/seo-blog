@@ -65,7 +65,7 @@ docker compose down -v         # 볼륨(pgdata)까지 삭제 — DB 초기화
 | MS | 내용 | 상태 |
 |---|---|---|
 | M0 | 스캐폴딩(모노레포 + compose Postgres + 양 앱 부팅) | ✅ 완료 |
-| M1 | DB 스키마·Flyway(V1/V2)·시드·R2DBC 매핑 | 예정 |
+| M1 | DB 스키마·Flyway(V1/V2)·시드·R2DBC 매핑 | ✅ 완료 |
 | M2 | 공개 읽기 API | 예정 |
 | M3~M8 | 프론트 이식·SEO·검색/조회수·관리자·운영 | 예정 |
 

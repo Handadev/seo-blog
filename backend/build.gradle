@@ -39,8 +39,10 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
 
-    // ── 드라이버: R2DBC(런타임) + JDBC(Flyway) 공존 ──
-    runtimeOnly 'org.postgresql:r2dbc-postgresql'
+    // ── 드라이버: R2DBC + JDBC(Flyway) 공존 ──
+    // r2dbc-postgresql 은 implementation — JSONB 매핑에 io.r2dbc.postgresql.codec.Json 을
+    // 컴파일 타임에 직접 참조한다(JsonbConverters·SiteSetting). JDBC 는 Flyway 런타임용.
+    implementation 'org.postgresql:r2dbc-postgresql'
     runtimeOnly 'org.postgresql:postgresql'
 
     // ── Lombok ──
@@ -55,6 +57,13 @@ dependencies {
     testCompileOnly 'org.projectlombok:lombok'
     testAnnotationProcessor 'org.projectlombok:lombok'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // ── Testcontainers (통합테스트: 실제 PostgreSQL 16 컨테이너) ──
+    // 테스트는 classpath 의 Flyway V1/V2(db/migration)를 적용한 뒤 R2DBC 매핑을 검증한다.
+    testImplementation platform('org.testcontainers:testcontainers-bom:1.21.3')
+    testImplementation 'org.testcontainers:postgresql'        // JDBC 컨테이너(Flyway 마이그레이션용 URL)
+    testImplementation 'org.testcontainers:r2dbc'             // r2dbc:tc:... URL → R2DBC ConnectionFactory
+    testImplementation 'org.testcontainers:junit-jupiter'     // @Testcontainers / @Container
 }
 
 tasks.named('test') {
