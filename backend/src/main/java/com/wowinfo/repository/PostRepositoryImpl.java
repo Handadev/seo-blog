@@ -1,24 +1,39 @@
 package com.wowinfo.repository;
 
 import com.wowinfo.domain.Post;
+import io.r2dbc.spi.Readable;
+import io.r2dbc.spi.Row;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Repository;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * {@link PostRepositoryCustom} 구현 — Spring Data 규약상 {@code <RepositoryName>Impl} 네이밍.
- * R2dbcEntityTemplate 으로 INSERT/UPDATE 를 분기(id 유무)하며, 저장 직전 updated_at 을 now()(UTC)로 세팅.
+ * <p>
+ * 저장은 R2dbcEntityTemplate(updated_at now() 세팅). 목록(§4.1)은 JOIN·동적 필터가 필요해
+ * {@link DatabaseClient} 로 raw SQL 을 조립하되, 정렬/필터 키는 enum·바인딩 파라미터로만 받아 인젝션을 막는다.
+ * Row → Post 매핑은 template 의 {@code MappingR2dbcConverter} 를 재사용한다(enum/JSONB 컨버터 포함).
  */
 @Repository
 public class PostRepositoryImpl implements PostRepositoryCustom {
 
     private final R2dbcEntityTemplate template;
+    private final DatabaseClient client;
 
     public PostRepositoryImpl(R2dbcEntityTemplate template) {
         this.template = template;
+        this.client = template.getDatabaseClient();
     }
 
     @Override
@@ -27,5 +42,173 @@ public class PostRepositoryImpl implements PostRepositoryCustom {
         return post.getId() == null
                 ? template.insert(post)
                 : template.update(post);
+    }
+
+    @Override
+    public Flux<Post> findPublishedList(PostListQuery q) {
+        StringBuilder sql = new StringBuilder("SELECT p.* FROM post p");
+        appendJoins(sql, q, true);
+        appendWhere(sql, q);
+        sql.append(" ORDER BY ").append(q.sort().orderByClause());
+        sql.append(" LIMIT :size OFFSET :offset");
+
+        DatabaseClient.GenericExecuteSpec spec = bindFilters(client.sql(sql.toString()), q)
+                .bind("size", q.size())
+                .bind("offset", q.offset());
+        return spec.map(this::mapPost).all();
+    }
+
+    @Override
+    public Mono<Long> countPublishedList(PostListQuery q) {
+        StringBuilder sql = new StringBuilder("SELECT count(DISTINCT p.id) FROM post p");
+        // count 에는 정렬용 review join 이 불필요하다(rating 정렬이어도 필터에만 join 적용).
+        appendJoins(sql, q, false);
+        appendWhere(sql, q);
+
+        return bindFilters(client.sql(sql.toString()), q)
+                .map((row, meta) -> row.get(0, Long.class))
+                .one()
+                .defaultIfEmpty(0L);
+    }
+
+    @Override
+    public Mono<Map<Long, BigDecimal>> findOverallScores(Collection<Long> postIds) {
+        if (postIds == null || postIds.isEmpty()) {
+            return Mono.just(Map.of());
+        }
+        return client.sql("SELECT post_id, overall_score FROM review_detail WHERE post_id IN (:ids)")
+                .bind("ids", List.copyOf(postIds))
+                .map((row, meta) -> Map.entry(
+                        row.get("post_id", Long.class),
+                        row.get("overall_score", BigDecimal.class)))
+                .all()
+                .collect(LinkedHashMap::new, (m, e) -> m.put(e.getKey(), e.getValue()));
+    }
+
+    @Override
+    public Flux<Post> search(SearchQuery q) {
+        StringBuilder sql = new StringBuilder("SELECT p.* FROM post p");
+        appendSearchJoinsAndWhere(sql, q);
+        sql.append(" ORDER BY ").append(searchOrderBy(q));
+        sql.append(" LIMIT :size OFFSET :offset");
+
+        DatabaseClient.GenericExecuteSpec spec = bindSearch(client.sql(sql.toString()), q)
+                .bind("size", q.size())
+                .bind("offset", q.offset());
+        return spec.map(this::mapPost).all();
+    }
+
+    @Override
+    public Mono<Long> countSearch(SearchQuery q) {
+        StringBuilder sql = new StringBuilder("SELECT count(DISTINCT p.id) FROM post p");
+        appendSearchJoinsAndWhere(sql, q);
+        return bindSearch(client.sql(sql.toString()), q)
+                .map((row, meta) -> row.get(0, Long.class))
+                .one()
+                .defaultIfEmpty(0L);
+    }
+
+    private void appendSearchJoinsAndWhere(StringBuilder sql, SearchQuery q) {
+        if (q.tagSlug() != null) {
+            sql.append(" JOIN post_tag pt ON pt.post_id = p.id JOIN tag t ON t.id = pt.tag_id");
+        }
+        List<String> conds = new ArrayList<>();
+        // 예약 발행은 status=DRAFT 유지(D-6/X-3, 스케줄러가 도래 시 PUBLISHED 전환)라 status 단독으로 충분.
+        conds.add("p.status = 'PUBLISHED'");
+        if (q.q() != null) {
+            // title·body 부분 일치(ILIKE). trigram GIN(post_title_trgm_idx)이 title 매칭을 가속.
+            // 사용자 입력의 % _ \ 는 리터럴로 취급(escapeLike + ESCAPE '\') — "50%" 같은 검색어 오매칭 방지.
+            conds.add("(p.title ILIKE :qPattern ESCAPE '\\' OR p.body ILIKE :qPattern ESCAPE '\\')");
+        }
+        if (q.tagSlug() != null) {
+            conds.add("t.slug = :tagSlug");
+        }
+        sql.append(" WHERE ").append(String.join(" AND ", conds));
+    }
+
+    /** relevance: 제목 매칭 우선(0) → 본문만 매칭(1), 그다음 최신. q 없으면 latest 로 폴백. */
+    private String searchOrderBy(SearchQuery q) {
+        return switch (q.sort()) {
+            case POPULAR -> "p.view_count DESC, p.id DESC";
+            case LATEST -> "p.published_at DESC NULLS LAST, p.id DESC";
+            case RELEVANCE -> (q.q() != null)
+                    ? "CASE WHEN p.title ILIKE :qPattern ESCAPE '\\' THEN 0 ELSE 1 END, "
+                            + "p.published_at DESC NULLS LAST, p.id DESC"
+                    : "p.published_at DESC NULLS LAST, p.id DESC";
+        };
+    }
+
+    private DatabaseClient.GenericExecuteSpec bindSearch(DatabaseClient.GenericExecuteSpec spec, SearchQuery q) {
+        if (q.q() != null) {
+            spec = spec.bind("qPattern", "%" + escapeLike(q.q()) + "%");
+        }
+        if (q.tagSlug() != null) {
+            spec = spec.bind("tagSlug", q.tagSlug());
+        }
+        return spec;
+    }
+
+    /**
+     * LIKE/ILIKE 와일드카드 이스케이프 — 사용자 검색어의 {@code \ % _} 를 리터럴로 취급(ESCAPE '\' 동반).
+     * 백슬래시를 먼저 치환해 뒤에 추가되는 이스케이프 백슬래시가 중복 처리되지 않게 한다.
+     */
+    private static String escapeLike(String input) {
+        return input.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+    }
+
+    // ── 동적 SQL 조립 ──
+
+    /**
+     * @param withReviewJoin true 면 rating 정렬용 LEFT JOIN review_detail 을 포함한다(목록 쿼리).
+     *                       count 쿼리는 정렬이 없으므로 false.
+     */
+    private void appendJoins(StringBuilder sql, PostListQuery q, boolean withReviewJoin) {
+        if (q.categorySlug() != null) {
+            sql.append(" JOIN category c ON c.id = p.category_id");
+        }
+        if (q.tagSlug() != null) {
+            sql.append(" JOIN post_tag pt ON pt.post_id = p.id JOIN tag t ON t.id = pt.tag_id");
+        }
+        if (withReviewJoin && q.sort().needsReviewJoin()) {
+            sql.append(" LEFT JOIN review_detail rd ON rd.post_id = p.id");
+        }
+    }
+
+    private void appendWhere(StringBuilder sql, PostListQuery q) {
+        List<String> conds = new ArrayList<>();
+        // PUBLISHED + 발행도래(예약 제외) — 항상 강제.
+        // 예약 발행은 status=DRAFT 유지(D-6/X-3, 스케줄러가 도래 시 PUBLISHED 전환)라 status 단독으로 충분.
+        conds.add("p.status = 'PUBLISHED'");
+        if (q.categorySlug() != null) {
+            conds.add("c.slug = :categorySlug");
+        }
+        if (q.type() != null) {
+            conds.add("p.type = :type");
+        }
+        if (q.tagSlug() != null) {
+            conds.add("t.slug = :tagSlug");
+        }
+        sql.append(" WHERE ").append(String.join(" AND ", conds));
+    }
+
+    private DatabaseClient.GenericExecuteSpec bindFilters(DatabaseClient.GenericExecuteSpec spec,
+                                                          PostListQuery q) {
+        if (q.categorySlug() != null) {
+            spec = spec.bind("categorySlug", q.categorySlug());
+        }
+        if (q.type() != null) {
+            spec = spec.bind("type", q.type().name());
+        }
+        if (q.tagSlug() != null) {
+            spec = spec.bind("tagSlug", q.tagSlug());
+        }
+        return spec;
+    }
+
+    /** Row → Post (template 컨버터 재사용 — enum/JSONB/타입 변환 일관). map() Function 오버로드는 Readable 입력. */
+    private Post mapPost(Readable readable) {
+        return template.getConverter().read(Post.class, (Row) readable);
     }
 }

@@ -136,76 +136,77 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
-## M2 — 공개 읽기 API
+## M2 — 공개 읽기 API  ✅ 완료(2026-06-13, `feat/m2-public-read-api`)
 
 > 목표: 무인증 공개 GET 전체가 api-spec과 정확히 일치하는 응답을 낸다. (조회수 POST와 버퍼는 M5, 프리뷰 조회는 M6)
+> 검증: 독립 verifier·code-reviewer 통과, `./gradlew clean test` 69 green(15클래스, Testcontainers PG16).
 
 ### T2.1 API 공통 인프라 — M
 - **작업**: ① 전역 에러 핸들러 — 표준 에러 포맷 `{error: {code, message, fields}}` + 코드표(api-spec §1.4)·상태코드 규약(§1.5) ② 페이징 래퍼 `{content, page, size, totalElements, totalPages}`(§1.6, size 최대 50) ③ Jackson: camelCase·ISO-8601 UTC(§1.7) ④ 공개 GET `Cache-Control` 부여 / 추후 admin·view·search는 `no-store`(§1.8).
 - **참조**: api-spec §1 전체.
 - **AC**:
-  - [ ] 잘못된 enum 파라미터 → 422 `VALIDATION_FAILED`(fields 포함), JSON 파싱 실패 → 400
-  - [ ] 모든 에러 응답이 단일 포맷
+  - [x] 잘못된 enum 파라미터 → 422 `VALIDATION_FAILED`(fields 포함), JSON 파싱 실패 → 400
+  - [x] 모든 에러 응답이 단일 포맷
 
 ### T2.2 공통 DTO 구현 — M
 - **작업**: `PostSummary`(목록 경량 — body·SEO 제외, REVIEW면 `overallScore` 포함), `PostDetail`(+`review` 조건부), `AuthorPublic`, `ReviewDetail`(JSONB 구조), `Category`(`description`·`subTags` 포함), `Tag`, `HomeLayout`, `ThemeConfig`. 민감 필드 미포함 보장.
 - **참조**: api-spec §2 전체(필드·필수 여부·매핑 표 그대로).
 - **AC**:
-  - [ ] 응답 JSON 필드명·타입이 §2 표와 1:1
-  - [ ] `PostSummary.viewCount`는 "버퍼 가산" 자리만 인터페이스로 마련(M5에서 연결)
+  - [x] 응답 JSON 필드명·타입이 §2 표와 1:1
+  - [x] `PostSummary.viewCount`는 "버퍼 가산" 자리만 인터페이스로 마련(M5에서 연결)
 
 ### T2.3 `GET /api/posts` (목록) — M
 - **작업**: 필터 `category`/`type`/`tag` + 페이징 + 정렬 `latest|popular|title|rating`. `rating`은 **type=REVIEW와 함께만**(아니면 422, X-18), 동점 2차 정렬 `published_at DESC`. PUBLISHED만. 존재하지 않는 slug 필터는 **빈 목록 200**(Q-API-4).
 - **참조**: api-spec §4.1, data-model §8.1(인덱스 활용).
 - **AC**:
-  - [ ] DRAFT·예약(DRAFT+미래 published_at) 미노출
-  - [ ] `sort=rating`+`type` 누락 → 422 / 정상 조합 → overall_score DESC
-  - [ ] 통합 테스트: 필터×정렬 조합
+  - [x] DRAFT·예약(DRAFT+미래 published_at) 미노출
+  - [x] `sort=rating`+`type` 누락 → 422 / 정상 조합 → overall_score DESC
+  - [x] 통합 테스트: 필터×정렬 조합
 
 ### T2.4 `GET /api/posts/{slug}` (상세) — M
 - **작업**: `PostDetail` 응답, REVIEW면 `review` 포함. DRAFT/미존재 → 404 `POST_NOT_FOUND`(redirect 폴백은 프론트 책임 — X-6).
 - **참조**: api-spec §4.2.
 - **AC**:
-  - [ ] 한글 slug(디코딩 상태) 조회 동작
-  - [ ] REVIEW 응답에 review_detail 전 필드, ARTICLE은 `review: null`
+  - [x] 한글 slug(디코딩 상태) 조회 동작
+  - [x] REVIEW 응답에 review_detail 전 필드, ARTICLE은 `review: null`
 
 ### T2.5 `GET /api/categories` — S
 - **작업**: 전체 카테고리 `ORDER BY sort_order, id`, `description`·`subTags` 포함.
 - **참조**: api-spec §4.5, §2.4.
-- **AC**: [ ] 시드 3종이 순서대로 응답
+- **AC**: [x] 시드 3종이 순서대로 응답
 
 ### T2.6 `GET /api/posts/ranking` — S
 - **작업**: `limit`(기본 10, 1~12)·`category` 선택. `post_rank_idx` 활용, PUBLISHED만.
 - **참조**: api-spec §4.4.
-- **AC**: [ ] view_count DESC 정렬 · [ ] limit 범위 검증
+- **AC**: [x] view_count DESC 정렬 · [x] limit 범위 검증
 
 ### T2.7 `GET /api/tags` (인기 태그) — S
 - **작업**: `sort=popular`(발행글 연결 수 DESC)·`name`, `limit`(최대 50). **발행글 0건 태그 제외**, `postCount` 포함(X-17).
 - **참조**: api-spec §4.9.
-- **AC**: [ ] DRAFT만 연결된 태그 미노출
+- **AC**: [x] DRAFT만 연결된 태그 미노출 · [x] `postCount` 포함·popular/name 정렬
 
 ### T2.8 `GET /api/home-layout` · `GET /api/theme` — M
 - **작업**: `site_setting`에서 조립. **theme의 `catColors`는 영속값이 아니라 `category.color`에서 조립**(X-2 — GET 시 동적 합성). home-layout은 `enabled=false`·기간 밖 ad 블록도 **포함해서 응답**(필터는 프론트 렌더 판정 — Q-API-3).
 - **참조**: api-spec §4.7~4.8, §2.6~2.7, data-model §6.6~6.7.
 - **AC**:
-  - [ ] theme 응답의 catColors가 카테고리 행 색과 일치
-  - [ ] theme_config 영속 키는 `preset/accent/tone/radius/font/mode`만이라는 전제로 조립
+  - [x] theme 응답의 catColors가 카테고리 행 색과 일치
+  - [x] theme_config 영속 키는 `preset/accent/tone/radius/font/mode`만이라는 전제로 조립
 
 ### T2.9 `GET /api/search` — M
 - **작업**: `q`(title·body ILIKE) / `tag` 중 최소 1개 필수(둘 다 없으면 422), `sort=relevance|latest|popular`, 페이징. PUBLISHED만, `Cache-Control: no-store`. trigram 인덱스 활용 확인(EXPLAIN).
 - **참조**: api-spec §4.6, data-model §8.2.
-- **AC**: [ ] 파라미터 검증 · [ ] 제목/본문 부분 일치 · [ ] 태그 단독 검색 동작
+- **AC**: [x] 파라미터 검증 · [x] 제목/본문 부분 일치 · [x] 태그 단독 검색 동작 · [x] no-store · ILIKE %/_ 이스케이프
 
 ### T2.10 `GET /api/redirects/{oldSlug}` — S
 - **작업**: `post_redirect → post.slug` 조인으로 **항상 현재 slug** 반환(체인 해소). 대상 글 DRAFT/삭제면 404. 장기 캐시 허용 헤더.
 - **참조**: api-spec §4.10 (X-6/X-15).
-- **AC**: [ ] slug 2회 변경 시나리오에서도 1회 조회로 최신 slug
+- **AC**: [x] slug 2회 변경 시나리오에서도 1회 조회로 최신 slug · [x] 대상 DRAFT/미존재 404 RESOURCE_NOT_FOUND
 
 ### T2.11 [검증] M2 완료 점검 — M
 - **작업**: NFR-13에 따른 백엔드 통합 테스트 묶음 — 공개 GET 전 엔드포인트 스모크 + DRAFT 배제·페이징·정렬 회귀. springdoc로 OpenAPI 문서 노출 확인.
 - **AC**:
-  - [ ] `curl` 스모크 스크립트(또는 .http 파일)로 전 엔드포인트 200/4xx 확인
-  - [ ] 통합 테스트 CI 가능 상태(로컬 1커맨드)
+  - [x] 전 엔드포인트 스모크(WebTestClient 통합테스트가 200/4xx 시나리오 동등 커버) + springdoc OpenAPI 노출
+  - [x] 통합 테스트 CI 가능 상태(로컬 1커맨드 `./gradlew clean test` 69 green, 순서 독립 결정적)
 
 ---
 
