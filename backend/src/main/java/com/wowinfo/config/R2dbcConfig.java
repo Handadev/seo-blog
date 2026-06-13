@@ -16,6 +16,9 @@ import io.r2dbc.spi.ConnectionFactory;
 import org.springframework.data.r2dbc.convert.R2dbcCustomConversions;
 import org.springframework.data.r2dbc.dialect.DialectResolver;
 import org.springframework.data.r2dbc.dialect.R2dbcDialect;
+import org.springframework.r2dbc.connection.R2dbcTransactionManager;
+import org.springframework.transaction.ReactiveTransactionManager;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,6 +43,24 @@ public class R2dbcConfig {
     public ObjectMapper r2dbcObjectMapper() {
         // 기본 매퍼면 충분 — record + 표준 타입만 직렬화. (Jackson 이 record 를 기본 지원)
         return new ObjectMapper();
+    }
+
+    /**
+     * 조회수 배치 플러시({@code incrementViewCounts})의 행별 UPDATE 묶음을 단일 reactive 트랜잭션으로
+     * 원자화하기 위한 트랜잭션 매니저. R2DBC 는 트랜잭션 경계가 없으면 statement 마다 auto-commit 하므로,
+     * 중간 행 실패 시 앞선 행이 이미 커밋돼 다음 주기에 재반영(이중카운트)되는 것을 막는다(H-1).
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public ReactiveTransactionManager r2dbcTransactionManager(ConnectionFactory connectionFactory) {
+        return new R2dbcTransactionManager(connectionFactory);
+    }
+
+    /** {@link #r2dbcTransactionManager} 기반 reactive 트랜잭션 연산자 — 플러시 UPDATE 묶음 래핑용. */
+    @Bean
+    @ConditionalOnMissingBean
+    public TransactionalOperator transactionalOperator(ReactiveTransactionManager r2dbcTransactionManager) {
+        return TransactionalOperator.create(r2dbcTransactionManager);
     }
 
     @Bean

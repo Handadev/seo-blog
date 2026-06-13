@@ -19,6 +19,7 @@ import type {
   PostDetail,
   PostSummary,
   RedirectResultDto,
+  SearchParams,
   TagWithCountDto,
   ThemeConfigDto,
 } from "./types";
@@ -254,4 +255,21 @@ export async function getRedirect(
     }
     throw err;
   }
+}
+
+// ── 검색 (§4.6) ────────────────────────────────────────────────
+
+/**
+ * 검색 — title·body ILIKE + tag 필터. q·tag 중 최소 하나 필수(둘 다 없으면 백엔드 422).
+ * **동적 렌더**(캐시 제외, api-spec §4.6·9.3) — no-store 강제, 캐시 태그 미부여.
+ * /search 라우트가 force-dynamic 으로 호출하므로 서버 SSR 경로(INTERNAL_API_BASE)다.
+ */
+export function getSearch(
+  params: SearchParams = {},
+  opts: ApiFetchOptions = {},
+): Promise<PageResponse<PostSummary>> {
+  return apiGet<PageResponse<PostSummary>>(`/api/search${buildQuery(params)}`, {
+    noStore: true,
+    ...opts,
+  });
 }

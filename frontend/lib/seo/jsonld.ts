@@ -170,17 +170,29 @@ export function buildBreadcrumbLd(items: BreadcrumbItem[]): LdNode {
 // ── WebSite · Organization (§4.4, 루트 공통) ───────────────────
 
 /**
- * WebSite 노드(name/url)만 방출.
- * SearchAction(potentialAction)은 /search 라우트가 아직 없고(M5) robots.ts 가
- * /search 를 Disallow 하므로 제거 — 크롤 차단 URL 을 sitelinks 타깃으로 광고하는 모순 방지.
+ * WebSite 노드 + SearchAction(sitelinks 검색창, §4.4).
+ *
+ * M4-2 에서는 /search 라우트가 없어 SearchAction 을 뺐으나(크롤 차단 URL 광고 모순),
+ * M5 에서 /search 라우트가 구현되며 재추가한다. target.urlTemplate 은 헤더 검색폼
+ * action=/search 와 동일 경로다. /search 자체는 noindex,follow(thin content)지만,
+ * SearchAction 은 사용자가 입력한 쿼리로 결과 페이지를 여는 '동작'을 기술할 뿐
+ * 해당 URL 의 색인을 요구하지 않으므로 모순이 아니다(Google sitelinks searchbox).
  */
-// M5: /search 구현 후 SearchAction 재추가
 export function buildWebsiteLd(): LdNode {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: SITE_NAME,
     url: `${SITE_URL}/`,
+    // M5: /search 구현으로 재추가 — query-input 의 {query} 가 urlTemplate 에 치환된다.
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: `${SITE_URL}/search?q={query}`,
+      },
+      "query-input": "required name=query",
+    },
   };
 }
 

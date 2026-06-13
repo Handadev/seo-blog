@@ -21,6 +21,13 @@ import {
 import { HomeSidebar } from "@/components/public/blocks/HomeSidebar";
 import { EmptyState } from "@/components/public/blocks/EmptyState";
 
+/*
+ * 홈 ISR — 시간기반 revalidate(seo-rendering §7·§8.2, T5.5).
+ * ranking 블록은 조회수 기반이라 발행과 무관하게 변하므로 5분 주기로 갱신,
+ * ad 블록 기간 경계도 이 주기에 편승. 조회수 변동으로 홈 전체를 on-demand 무효화하지 않음(안티패턴 회피).
+ */
+export const revalidate = 300;
+
 // 홈 메타(§3.1) — title="사이트명 — 슬로건"(absolute, 템플릿 미적용), canonical=기본 URL,
 // index,follow. OG/Twitter 기본값은 루트 layout 에서 상속.
 export const metadata: Metadata = {

@@ -201,3 +201,23 @@ export interface PageResponse<T> {
 export interface ContentResponse<T> {
   content: T[];
 }
+
+/** 검색 정렬(api-spec §4.6) — relevance(ILIKE 매칭도)·latest·popular. */
+export type SearchSort = "relevance" | "latest" | "popular";
+
+/**
+ * 검색 파라미터 (api-spec §4.6 / GET /api/search).
+ * `q`·`tag` 중 최소 하나 필수(둘 다 없으면 백엔드 422). 응답은 PageResponse<PostSummary>.
+ */
+export interface SearchParams {
+  /** 검색어(title·body ILIKE). */
+  q?: string;
+  /** 태그 slug 필터. */
+  tag?: string;
+  /** 정렬, 기본 relevance. */
+  sort?: SearchSort;
+  /** 0-base. */
+  page?: number;
+  /** 기본 20, 최대 50(서버 클램프). */
+  size?: number;
+}

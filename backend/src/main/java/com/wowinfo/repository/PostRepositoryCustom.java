@@ -44,4 +44,13 @@ public interface PostRepositoryCustom {
 
     /** {@link #search} 와 동일 조건의 총 건수(페이징). */
     Mono<Long> countSearch(SearchQuery query);
+
+    /**
+     * 조회수 버퍼 배치 반영 (api-spec §4.3, base_concept 7.4) — {@code post.view_count += delta}.
+     * <p>
+     * 키=postId, 값=누적 증가분. 카운팅 서비스의 플러시 주기마다 호출돼 hot row UPDATE 를 N초당 1회로 모은다.
+     * 한 행씩 {@code UPDATE post SET view_count = view_count + :delta WHERE id = :id} 를 순차 실행하고,
+     * 실제 갱신된 행 수의 합을 반환한다(삭제된 post 의 delta 는 무시). 빈 맵이면 즉시 0.
+     */
+    Mono<Long> incrementViewCounts(Map<Long, Long> deltas);
 }

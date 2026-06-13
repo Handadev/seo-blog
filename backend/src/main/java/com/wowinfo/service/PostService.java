@@ -15,9 +15,11 @@ import com.wowinfo.repository.PostTagRepository;
 import com.wowinfo.repository.ReviewDetailRepository;
 import com.wowinfo.repository.TagRepository;
 import com.wowinfo.repository.AdminUserRepository;
+import com.wowinfo.service.counting.CountingService;
 import com.wowinfo.web.dto.PageResponse;
 import com.wowinfo.web.dto.PostDetail;
 import com.wowinfo.web.dto.PostSummary;
+import com.wowinfo.web.dto.PostViewResponse;
 import com.wowinfo.web.error.ApiException;
 import com.wowinfo.web.error.ErrorCode;
 import com.wowinfo.web.mapper.PostMapper;
@@ -48,6 +50,7 @@ public class PostService {
     private final AdminUserRepository adminUserRepository;
     private final ReviewDetailRepository reviewDetailRepository;
     private final PostSummaryAssembler summaryAssembler;
+    private final CountingService countingService;
 
     public PostService(PostRepository postRepository,
                        CategoryRepository categoryRepository,
@@ -55,7 +58,8 @@ public class PostService {
                        TagRepository tagRepository,
                        AdminUserRepository adminUserRepository,
                        ReviewDetailRepository reviewDetailRepository,
-                       PostSummaryAssembler summaryAssembler) {
+                       PostSummaryAssembler summaryAssembler,
+                       CountingService countingService) {
         this.postRepository = postRepository;
         this.categoryRepository = categoryRepository;
         this.postTagRepository = postTagRepository;
@@ -63,6 +67,7 @@ public class PostService {
         this.adminUserRepository = adminUserRepository;
         this.reviewDetailRepository = reviewDetailRepository;
         this.summaryAssembler = summaryAssembler;
+        this.countingService = countingService;
     }
 
     /**
@@ -132,6 +137,29 @@ public class PostService {
                 .filter(this::isPublic)
                 .switchIfEmpty(Mono.error(ApiException.postNotFound()))
                 .flatMap(this::assembleDetail);
+    }
+
+    /**
+     * 조회수 +1 기록 (api-spec §4.3) — slug 로 PUBLISHED 글을 찾아 카운팅 버퍼를 올리고 표시값을 반환한다.
+     * <p>
+     * DRAFT·예약·미존재는 404 POST_NOT_FOUND. 실제 DB UPDATE 는 카운팅 서비스의 플러시 주기에만 발생하고,
+     * 여기서는 메모리 버퍼만 올린다(hot row 회피). 응답의 {@code viewCount} = DB {@code view_count} +
+     * 버퍼 잔량(방금 올린 +1 포함).
+     *
+     * @param debounced 컨트롤러가 동일 방문자 디바운스로 판단한 재호출이면 true → 증가 없이 현재 표시값만 반환.
+     */
+    public Mono<PostViewResponse> recordView(String slug, boolean debounced) {
+        return postRepository.findBySlug(slug)
+                .filter(this::isPublic)
+                .switchIfEmpty(Mono.error(ApiException.postNotFound()))
+                .map(post -> {
+                    if (!debounced) {
+                        countingService.increment(post.getId());
+                    }
+                    long dbCount = post.getViewCount() == null ? 0L : post.getViewCount();
+                    long display = dbCount + countingService.getBuffered(post.getId());
+                    return new PostViewResponse(post.getSlug(), display);
+                });
     }
 
     /** 공개 가시성 — status='PUBLISHED' 단독. 예약은 status=DRAFT 유지(D-6/X-3)라 자동 제외된다. */
