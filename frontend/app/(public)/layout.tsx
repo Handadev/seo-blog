@@ -17,6 +17,8 @@ import {
   AdStickyFoot,
   TaboolaWidget,
 } from "@/components/public/ads/AdSlot";
+import { JsonLd } from "@/lib/seo/LdScript";
+import { buildOrganizationLd, buildWebsiteLd } from "@/lib/seo/jsonld";
 
 export default async function PublicLayout({
   children,
@@ -30,6 +32,9 @@ export default async function PublicLayout({
 
   return (
     <>
+      {/* 루트 공통 JSON-LD — WebSite(+SearchAction)·Organization (§4.4, 배열 1 script). */}
+      <JsonLd data={[buildWebsiteLd(), buildOrganizationLd()]} />
+
       <ThemeScript defaultMode={theme?.defaultMode ?? "light"} />
       {theme && <ThemeStyle theme={theme} />}
 

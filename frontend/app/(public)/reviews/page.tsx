@@ -8,9 +8,12 @@
  * 모든 fetch 는 .catch 폴백 — 백엔드 down 에도 throw 금지(NFR-8).
  */
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { getCategories, getPosts, getTags } from "@/lib/api";
 import type { CategoryDto, PageResponse, PostSummary } from "@/lib/types";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { buildListMetadata } from "@/lib/seo/metadata";
 import {
   GCard,
   Box,
@@ -35,6 +38,14 @@ const emptyPage: PageResponse<PostSummary> = {
   totalElements: 0,
   totalPages: 0,
 };
+
+// 리뷰 허브 메타(§3.1) — title="리뷰 — 사이트명", canonical=/reviews(?category= 필터 뷰도
+// 동일), index,follow. searchParams 비의존이라 정적 metadata 로 충분.
+export const metadata: Metadata = buildListMetadata({
+  title: `리뷰 — ${SITE_NAME}`,
+  description: REVIEW_INTRO,
+  canonical: `${SITE_URL}/reviews`,
+});
 
 export default async function ReviewsPage({
   searchParams,

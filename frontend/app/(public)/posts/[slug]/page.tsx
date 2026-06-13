@@ -7,10 +7,21 @@
  * ISR: getPost 가 revalidate/캐시태그를 부여하므로 페이지는 정적 셸로 프리렌더된다(seo §6.3).
  * SEO 메타·JSON-LD 는 M4 — 여기선 다루지 않는다.
  */
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getPost, getPosts, getRedirect, getRanking } from "@/lib/api";
 import type { PostDetail, PostSummary } from "@/lib/types";
+import { SITE_URL, absoluteUrl } from "@/lib/site";
+import { buildPostMetadata } from "@/lib/seo/metadata";
+import { JsonLd } from "@/lib/seo/LdScript";
+import { decodeSlugParam } from "@/lib/seo/slug";
+import {
+  buildArticleLd,
+  buildBreadcrumbLd,
+  buildReviewLd,
+  type BreadcrumbItem,
+} from "@/lib/seo/jsonld";
 import {
   PostChips,
   CoverFallback,
@@ -31,6 +42,84 @@ export const revalidate = 300;
 
 interface PageParams {
   params: Promise<{ slug: string }>;
+}
+
+/**
+ * 글 상세 메타(§3.1·3.2·3.3) — getPost 본문과 동일 함수 재사용(캐시 태그 공유).
+ * 404 면 빈 메타({}) — 본체에서 301/notFound 처리. robots index 는
+ * PUBLISHED && robotsIndex 일 때만 true(DRAFT 면 강제 noindex — 공개 라우트는 PUBLISHED 만).
+ */
+export async function generateMetadata({
+  params,
+}: PageParams): Promise<Metadata> {
+  const { slug: rawSlug } = await params;
+  const slug = decodeSlugParam(rawSlug);
+  const post = await getPost(slug);
+  if (!post) return {};
+
+  return buildPostMetadata({
+    slug: post.slug,
+    title: post.title,
+    dek: post.dek,
+    metaTitle: post.metaTitle,
+    metaDescription: post.metaDescription,
+    ogImage: post.ogImage,
+    coverImage: post.coverImage,
+    coverImageAlt: post.coverImageAlt,
+    canonicalUrl: post.canonicalUrl,
+    index: post.status === "PUBLISHED" && post.robotsIndex,
+    publishedAt: post.publishedAt,
+    updatedAt: post.updatedAt,
+    sectionName: post.category?.name,
+    tagNames: post.tags?.map((t) => t.name),
+  });
+}
+
+/**
+ * 글 상세 JSON-LD(§4) — ARTICLE→NewsArticle / REVIEW→Review + 공통 BreadcrumbList.
+ * 서버 렌더 <script> 1개로 배열 삽입(이미지·점수 절대화·string→Number 변환은 빌더가 처리).
+ */
+function PostJsonLd({ post }: { post: PostDetail }) {
+  const isReview = post.type === "REVIEW";
+  const canonical = post.canonicalUrl || `${SITE_URL}/posts/${post.slug}`;
+
+  const primary =
+    isReview && post.review
+      ? buildReviewLd({
+          title: post.title,
+          subjectName: post.review.subjectName ?? "",
+          overallScore: post.review.overallScore,
+          verdictTitle: post.review.verdictTitle,
+          verdictSummary: post.review.verdictSummary,
+          authorName: post.author.displayName,
+          publishedAt: post.publishedAt,
+        })
+      : buildArticleLd({
+          slug: post.slug,
+          title: post.title,
+          metaTitle: post.metaTitle,
+          ogImage: post.ogImage,
+          coverImage: post.coverImage,
+          publishedAt: post.publishedAt,
+          updatedAt: post.updatedAt,
+          authorName: post.author.displayName,
+          categoryName: post.category.name,
+          canonicalUrl: canonical,
+        });
+
+  // breadcrumb: 홈 › (리뷰허브 | 카테고리) › 글제목 (X-32).
+  const crumbs: BreadcrumbItem[] = [
+    { name: "홈", item: `${SITE_URL}/` },
+    isReview
+      ? { name: "리뷰", item: `${SITE_URL}/reviews` }
+      : {
+          name: post.category.name,
+          item: absoluteUrl(`/category/${encodeURIComponent(post.category.slug)}`),
+        },
+    { name: post.title, item: canonical },
+  ];
+
+  return <JsonLd data={[primary, buildBreadcrumbLd(crumbs)]} />;
 }
 
 /** breadcrumb: 홈 › 카테고리(REVIEW면 리뷰허브) › 글제목 (X-32). */
@@ -161,7 +250,8 @@ function Sidebar({
 }
 
 export default async function PostDetailPage({ params }: PageParams) {
-  const { slug } = await params;
+  const { slug: rawSlug } = await params;
+  const slug = decodeSlugParam(rawSlug);
 
   const post = await getPost(slug);
 
@@ -206,6 +296,7 @@ export default async function PostDetailPage({ params }: PageParams) {
   if (isSingle) {
     return (
       <main className="wrap" style={{ paddingBlock: "36px 60px" }}>
+        <PostJsonLd post={post} />
         <ArticleColumn post={post} related={[]} />
       </main>
     );
@@ -214,6 +305,7 @@ export default async function PostDetailPage({ params }: PageParams) {
   // STANDARD: 3컬럼(ad-rail · article-wrap · sidebar).
   return (
     <main className="wrap layout">
+      <PostJsonLd post={post} />
       <aside className="ad-rail">
         <AdSkyscraper />
       </aside>

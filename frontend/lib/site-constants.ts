@@ -52,11 +52,12 @@ export const FOOTER_BOTTOM_LINKS: { label: string; href: string }[] = [
 export const COPYRIGHT = "© 2026 와우인포. All rights reserved.";
 
 /**
- * 사업자 정보(footer-biz) — placeholder. 실값은 T4.9.
+ * 사업자 정보(footer-biz) — 임의 운영 placeholder (T4.9 실값 반영).
+ * 실제 사업자 등록 후 대표명·등록번호·신고번호·주소를 교체할 것.
  * 대표·사업자등록번호·통신판매업신고·청소년보호책임자·주소 순.
  */
 export const BUSINESS_INFO =
-  "와우인포 | 대표 홍길동 | 사업자등록번호 000-00-00000 | 통신판매업신고 2026-서울강남-00000 | 청소년보호책임자 김편집 | 서울특별시 강남구 테헤란로 000, 00층 | 본 사이트의 콘텐츠는 저작권법의 보호를 받습니다.";
+  "와우인포 | 대표 강동훈 | 사업자등록번호 000-00-00000 | 통신판매업신고 2026-서울강남-00000 | 청소년보호책임자 강편집 | 서울특별시 강남구 테헤란로 427, 8층 | 문의: contact@wowinfo.example | 본 사이트의 콘텐츠는 저작권법의 보호를 받습니다.";
 
 /** 헤더 검색 placeholder. */
 export const SEARCH_PLACEHOLDER = "자동차, 리뷰, 기사 검색…";

@@ -9,8 +9,10 @@
  * 홈은 ISR — 데이터는 lib/api 함수가 fetch 에 캐시 태그·시간기반 revalidate 를 부여한다.
  * 백엔드 다운 시 getHomeLayout 실패 → 빈 상태 안내(ISR 캐시가 있으면 마지막 HTML 서빙).
  */
+import type { Metadata } from "next";
 import { getHomeLayout } from "@/lib/api";
 import type { HomeLayoutBlock } from "@/lib/types";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import { AdSkyscraper } from "@/components/public/ads/AdSlot";
 import {
   BlockRenderer,
@@ -18,6 +20,16 @@ import {
 } from "@/components/public/blocks/BlockRenderer";
 import { HomeSidebar } from "@/components/public/blocks/HomeSidebar";
 import { EmptyState } from "@/components/public/blocks/EmptyState";
+
+// 홈 메타(§3.1) — title="사이트명 — 슬로건"(absolute, 템플릿 미적용), canonical=기본 URL,
+// index,follow. OG/Twitter 기본값은 루트 layout 에서 상속.
+export const metadata: Metadata = {
+  title: { absolute: `${SITE_NAME} — 자동차·IT 뉴스와 리뷰` },
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: `${SITE_URL}/` },
+  robots: { index: true, follow: true },
+  openGraph: { url: `${SITE_URL}/` },
+};
 
 export default async function HomePage() {
   let blocks: HomeLayoutBlock[] = [];

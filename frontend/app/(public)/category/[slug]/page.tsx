@@ -8,6 +8,7 @@
  * 모든 fetch 는 .catch 폴백 — 백엔드 down 에도 throw 금지(NFR-8). 미존재 slug → notFound().
  */
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import {
@@ -17,6 +18,9 @@ import {
   getTags,
 } from "@/lib/api";
 import type { CategoryDto, PageResponse, PostSummary } from "@/lib/types";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { buildListMetadata } from "@/lib/seo/metadata";
+import { decodeSlugParam } from "@/lib/seo/slug";
 import {
   GCard,
   Box,
@@ -56,6 +60,33 @@ export async function generateStaticParams() {
   }
 }
 
+/**
+ * 카테고리 메타(§3.1) — title="카테고리명 — 와우인포", description=설명||폴백,
+ * canonical=기본 카테고리 URL(?tag= 쿼리 뷰도 동일 → 쿼리 조합 색인 방지, §2 노트).
+ * getCategories 는 본문과 동일 함수 재사용(캐시 태그 'category:all' 공유).
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug: rawSlug } = await params;
+  const slug = decodeSlugParam(rawSlug);
+  const { content: categories } = await getCategories().catch(() => ({
+    content: [] as CategoryDto[],
+  }));
+  const category = categories.find((c) => c.slug === slug);
+  const name = category?.name ?? slug;
+
+  return buildListMetadata({
+    title: `${name} — ${SITE_NAME}`,
+    description: category
+      ? categoryDescription(category)
+      : `${slug} 카테고리의 최신 소식과 깊이 있는 이야기를 전합니다.`,
+    canonical: `${SITE_URL}/category/${encodeURIComponent(slug)}`,
+  });
+}
+
 export default async function CategoryPage({
   params,
   searchParams,
@@ -63,7 +94,8 @@ export default async function CategoryPage({
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ tag?: string; page?: string }>;
 }) {
-  const { slug } = await params;
+  const { slug: rawSlug } = await params;
+  const slug = decodeSlugParam(rawSlug);
 
   // 카테고리 메타(히어로·서브탭) — searchParams 비의존이라 정적 쉘에서 읽는다.
   const { content: categories } = await getCategories().catch(() => ({
