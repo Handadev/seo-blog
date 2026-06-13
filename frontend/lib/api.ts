@@ -1,12 +1,27 @@
 /*
- * 서버 컴포넌트용 백엔드 API 클라이언트 (M0 스캐폴딩).
+ * 서버 컴포넌트용 백엔드 API 클라이언트 (M3 — T3.5).
  *
  * - 베이스 URL: INTERNAL_API_BASE (compose 네트워크에선 http://backend:8080,
  *   호스트 직접 실행 시 http://localhost:8080). 서버 전용 — 브라우저 번들 노출 금지.
- * - 캐시 태그 규약(seo-rendering §6.1)은 Next 의 "이전 캐싱 모델"(next.tags/revalidate)을
- *   사용한다. 태그별 무효화(revalidateTag)는 M6(T6.12)의 전제. 실제 태그 부여·화면 연동은
- *   M3(T3.5)에서 본격화한다. 여기서는 헬퍼 골격만 마련한다.
+ * - 캐시 태그 규약(seo-rendering §6.1): 목록계 'posts', 글 'post:{slug}',
+ *   카테고리 'category:{slug}', 태그 'tag:{slug}', 홈 'home-layout', 테마 'theme'.
+ *   on-demand 무효화(revalidateTag)는 M6(webhook)에서 활성화되고, 여기서는 fetch 에
+ *   태그를 부여해 그 전제를 마련한다.
+ * - 에러: 비-2xx 는 ApiError 로 던진다. 글 상세만 404 를 null 로 구분(상세 라우트의
+ *   301 폴백 분기용, T3.12).
  */
+
+import type {
+  CategoryDto,
+  ContentResponse,
+  HomeLayoutDto,
+  PageResponse,
+  PostDetail,
+  PostSummary,
+  RedirectResultDto,
+  TagWithCountDto,
+  ThemeConfigDto,
+} from "./types";
 
 const API_BASE = process.env.INTERNAL_API_BASE ?? "http://localhost:8080";
 
@@ -55,4 +70,188 @@ export async function apiGet<T>(
     throw new ApiError(res.status, path, `GET ${path} → ${res.status}`);
   }
   return (await res.json()) as T;
+}
+
+/** 시간 기반 fallback revalidate(초) — on-demand 무효화 누락 대비 안전망(seo-rendering §6.3). */
+const REVALIDATE_DEFAULT = 300; // 5분 — 목록·카테고리·태그·홈·테마
+const REVALIDATE_RANKING = 300; // 랭킹 5분
+
+/** 빈 값/undefined 를 떨궈 쿼리스트링을 만든다. 값은 String() 변환. */
+function buildQuery(params: object): string {
+  const sp = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue;
+    sp.set(key, String(value));
+  }
+  const qs = sp.toString();
+  return qs ? `?${qs}` : "";
+}
+
+// ── 글 목록 (§4.1) ─────────────────────────────────────────────
+
+/** GET /api/posts 필터·정렬·페이징 파라미터. (백엔드 PostController.list) */
+export interface PostListParams {
+  category?: string;
+  type?: "ARTICLE" | "REVIEW";
+  tag?: string;
+  sort?: "latest" | "popular" | "title" | "rating";
+  /** 0-base. */
+  page?: number;
+  /** 기본 20, 최대 50(서버 클램프). */
+  size?: number;
+}
+
+/**
+ * 글 목록 — 페이징 래퍼 반환. 태그 'posts'(목록계 공통).
+ * 미존재 category/tag 필터는 빈 목록 200(에러 아님).
+ */
+export function getPosts(
+  params: PostListParams = {},
+  opts: ApiFetchOptions = {},
+): Promise<PageResponse<PostSummary>> {
+  return apiGet<PageResponse<PostSummary>>(`/api/posts${buildQuery(params)}`, {
+    tags: ["posts"],
+    revalidate: REVALIDATE_DEFAULT,
+    ...opts,
+  });
+}
+
+// ── 글 상세 (§4.2) ─────────────────────────────────────────────
+
+/**
+ * 글 상세 — PUBLISHED 만. 404(POST_NOT_FOUND)는 null 로 반환해 호출측이
+ * 옛 slug 리다이렉트 폴백(T3.12)으로 분기할 수 있게 한다. 그 외 비-2xx 는 throw.
+ * 태그 'post:{slug}' + 'posts'(목록 무효화에 함께 묶임).
+ */
+export async function getPost(
+  slug: string,
+  opts: ApiFetchOptions = {},
+): Promise<PostDetail | null> {
+  try {
+    return await apiGet<PostDetail>(`/api/posts/${encodeURIComponent(slug)}`, {
+      tags: [`post:${slug}`, "posts"],
+      revalidate: REVALIDATE_DEFAULT,
+      ...opts,
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+// ── 인기 랭킹 (§4.4) ───────────────────────────────────────────
+
+export interface RankingParams {
+  /** 1~12(범위 밖 422). */
+  limit?: number;
+  /** 카테고리 slug 필터(선택). */
+  category?: string;
+}
+
+/**
+ * 인기 랭킹 — view_count DESC, PUBLISHED 만. 비페이징 래퍼.
+ * 태그 'posts'(목록계) + 시간기반 5분 fallback.
+ */
+export function getRanking(
+  params: RankingParams = {},
+  opts: ApiFetchOptions = {},
+): Promise<ContentResponse<PostSummary>> {
+  return apiGet<ContentResponse<PostSummary>>(
+    `/api/posts/ranking${buildQuery(params)}`,
+    {
+      tags: ["posts"],
+      revalidate: REVALIDATE_RANKING,
+      ...opts,
+    },
+  );
+}
+
+// ── 카테고리 (§4.5) ────────────────────────────────────────────
+
+/** 전체 카테고리 — sort_order·id 정렬, 비페이징 래퍼. 태그 'category:all'. */
+export function getCategories(
+  opts: ApiFetchOptions = {},
+): Promise<ContentResponse<CategoryDto>> {
+  return apiGet<ContentResponse<CategoryDto>>(`/api/categories`, {
+    tags: ["category:all"],
+    revalidate: REVALIDATE_DEFAULT,
+    ...opts,
+  });
+}
+
+// ── 인기 태그 (§4.9) ───────────────────────────────────────────
+
+export interface TagListParams {
+  /** popular(기본, postCount DESC) | name. */
+  sort?: "popular" | "name";
+  /** 기본 20, 최대 50. */
+  limit?: number;
+}
+
+/** 인기 태그 — 발행글 0건 태그 제외. 비페이징 래퍼. 태그 'tag:all'. */
+export function getTags(
+  params: TagListParams = {},
+  opts: ApiFetchOptions = {},
+): Promise<ContentResponse<TagWithCountDto>> {
+  return apiGet<ContentResponse<TagWithCountDto>>(
+    `/api/tags${buildQuery(params)}`,
+    {
+      tags: ["tag:all"],
+      revalidate: REVALIDATE_DEFAULT,
+      ...opts,
+    },
+  );
+}
+
+// ── 홈 레이아웃 (§4.7) ─────────────────────────────────────────
+
+/** 홈 블록 구성 — enabled=false·기간 밖 ad 블록도 포함(필터는 프론트). 태그 'home-layout'. */
+export function getHomeLayout(
+  opts: ApiFetchOptions = {},
+): Promise<HomeLayoutDto> {
+  return apiGet<HomeLayoutDto>(`/api/home-layout`, {
+    tags: ["home-layout"],
+    revalidate: REVALIDATE_DEFAULT,
+    ...opts,
+  });
+}
+
+// ── 테마 (§4.8) ────────────────────────────────────────────────
+
+/** 사이트 테마 토큰 — catColors 는 category.color 파생(X-2). 태그 'theme'. */
+export function getTheme(opts: ApiFetchOptions = {}): Promise<ThemeConfigDto> {
+  return apiGet<ThemeConfigDto>(`/api/theme`, {
+    tags: ["theme"],
+    revalidate: REVALIDATE_DEFAULT,
+    ...opts,
+  });
+}
+
+// ── slug 리다이렉트 (§4.10) ────────────────────────────────────
+
+/**
+ * 옛 slug → 현재 slug. 매핑 없음·대상 비공개는 404 → null 반환(상세 404 폴백 시에만 호출).
+ * 매핑은 사실상 불변이라 장기 캐시. 태그 'post:{oldSlug}'(해당 글 무효화에 묶임).
+ */
+export async function getRedirect(
+  oldSlug: string,
+  opts: ApiFetchOptions = {},
+): Promise<RedirectResultDto | null> {
+  try {
+    return await apiGet<RedirectResultDto>(
+      `/api/redirects/${encodeURIComponent(oldSlug)}`,
+      {
+        tags: [`post:${oldSlug}`],
+        revalidate: REVALIDATE_DEFAULT,
+        ...opts,
+      },
+    );
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
 }

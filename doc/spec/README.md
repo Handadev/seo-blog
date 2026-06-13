@@ -138,3 +138,9 @@ prd  ── 전체 범위·우선순위 (전 문서 상위)
 | I-10 | 서버 **NTP 시간 동기화(chrony) 필수** — TOTP ±30초 윈도우·예약 발행 KST 의존(검수 D항, infra 8.4) |
 
 > **모든 설계 결정 확정 완료.** 남은 것은 외부 연동/스케일 시점에 값만 채우는 항목뿐(위 표).
+
+### 🛠 구현 단계 결정 (스펙-프레임워크 공백 보완)
+
+| # | 결정 | 근거·이연 |
+|---|---|---|
+| M3-1 | **목록 페이지(카테고리·리뷰허브·태그) 렌더 = 동적 + graceful fallback** (홈·글상세는 ISR 유지) | 페이지네이션·필터가 `searchParams`를 읽어, Next 16에서 정적 프리렌더하려면 PPR `cacheComponents`가 필요. 그러나 PPR은 `lib/api.ts`의 `next:{revalidate,tags}` 캐싱 모델·M6 `revalidateTag` 무효화와 충돌(회귀 위험). 따라서 **Suspense 격리(PPR-ready) + `.catch` 폴백**으로 NFR-8(읽기 가용성: 백엔드 down→500 아닌 200 빈 상태, 실측 확인)을 충족하고 데이터 fetch는 5분 캐싱. **진짜 정적 쉘(PPR) 전환은 별도 캐싱 아키텍처 마일스톤으로 이연**. seo-rendering §2 보완·tasks.md M3 헤더. |

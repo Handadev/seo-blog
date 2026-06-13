@@ -1,15 +1,54 @@
 /*
- * 공개 홈 임시 페이지 (M0 스캐폴딩).
- * M3(T3.6)에서 GET /api/home-layout 블록 렌더러로 교체된다.
+ * 공개 홈 (/) — 블록 렌더러 (T3.6, screen-spec §4.1).
+ *
+ * GET /api/home-layout 의 블록 배열을 순서대로 렌더한다. 레이아웃은 레퍼런스 index.html 대응:
+ *   3컬럼 <main className="wrap layout"> = ad-rail(좌, AdSkyscraper) + 본문(블록 순차) + 사이드바.
+ * (리더보드·Taboola·푸터·sticky 하단광고는 (public)/layout.tsx 가 전역 렌더 — 여기서 중복 금지.)
+ *
+ * 노출 판정(enabled=false·ad 기간 밖)은 BlockRenderer 가 렌더 시점에 한다(Q-API-3).
+ * 홈은 ISR — 데이터는 lib/api 함수가 fetch 에 캐시 태그·시간기반 revalidate 를 부여한다.
+ * 백엔드 다운 시 getHomeLayout 실패 → 빈 상태 안내(ISR 캐시가 있으면 마지막 HTML 서빙).
  */
-export default function HomePage() {
+import { getHomeLayout } from "@/lib/api";
+import type { HomeLayoutBlock } from "@/lib/types";
+import { AdSkyscraper } from "@/components/public/ads/AdSlot";
+import {
+  BlockRenderer,
+  isBlockVisible,
+} from "@/components/public/blocks/BlockRenderer";
+import { HomeSidebar } from "@/components/public/blocks/HomeSidebar";
+import { EmptyState } from "@/components/public/blocks/EmptyState";
+
+export default async function HomePage() {
+  let blocks: HomeLayoutBlock[] = [];
+  try {
+    const layout = await getHomeLayout();
+    blocks = layout.blocks;
+  } catch {
+    // 백엔드 다운 — ISR 캐시 폴백(있으면 마지막 HTML). 없으면 빈 상태로.
+  }
+
+  // 렌더 시점 노출 판정(enabled + ad 기간)을 통과한 블록만.
+  const visible = blocks.filter(isBlockVisible);
+
   return (
-    <main style={{ maxWidth: 720, margin: "0 auto", padding: "48px 24px" }}>
-      <h1>와우인포</h1>
-      <p>공개 영역 스캐폴딩(M0). 화면 이식은 M3에서 진행됩니다.</p>
-      <p>
-        <a href="/admin">→ 관리자 영역</a>
-      </p>
+    <main className="wrap layout">
+      <aside className="ad-rail">
+        <AdSkyscraper />
+      </aside>
+
+      {/* 본문 블록 세로 스택 — 블록 간 일정 간격(globals.css 는 hero/section-head 마진만 가짐). */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 40 }}>
+        {visible.length === 0 ? (
+          <EmptyState />
+        ) : (
+          visible.map((block, i) => (
+            <BlockRenderer key={`${block.type}-${i}`} block={block} />
+          ))
+        )}
+      </div>
+
+      <HomeSidebar />
     </main>
   );
 }
