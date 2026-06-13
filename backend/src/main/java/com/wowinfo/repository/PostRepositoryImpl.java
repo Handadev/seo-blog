@@ -6,6 +6,7 @@ import io.r2dbc.spi.Row;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -30,10 +31,12 @@ public class PostRepositoryImpl implements PostRepositoryCustom {
 
     private final R2dbcEntityTemplate template;
     private final DatabaseClient client;
+    private final TransactionalOperator txOperator;
 
-    public PostRepositoryImpl(R2dbcEntityTemplate template) {
+    public PostRepositoryImpl(R2dbcEntityTemplate template, TransactionalOperator txOperator) {
         this.template = template;
         this.client = template.getDatabaseClient();
+        this.txOperator = txOperator;
     }
 
     @Override
@@ -106,6 +109,26 @@ public class PostRepositoryImpl implements PostRepositoryCustom {
                 .map((row, meta) -> row.get(0, Long.class))
                 .one()
                 .defaultIfEmpty(0L);
+    }
+
+    @Override
+    public Mono<Long> incrementViewCounts(Map<Long, Long> deltas) {
+        if (deltas == null || deltas.isEmpty()) {
+            return Mono.just(0L);
+        }
+        // 행별 UPDATE 를 순차(concatMap)로 실행 — 플러시 주기당 호출이라 건수가 작고, 단일 인스턴스 전제(D-5).
+        // 단일 reactive 트랜잭션으로 원자화한다(H-1): 트랜잭션 경계가 없으면 R2DBC 가 statement 마다
+        // auto-commit 해 중간 행 실패 시 앞선 행이 이미 커밋(→ 다음 주기 재반영=이중카운트)된다. 트랜잭션으로
+        // 묶으면 부분 실패가 전체 롤백돼 flush 의 subtract 건너뛰기(재시도)가 안전해진다.
+        Flux<Long> updates = Flux.fromIterable(deltas.entrySet())
+                .filter(e -> e.getValue() != null && e.getValue() != 0L)
+                .concatMap(e -> client.sql("UPDATE post SET view_count = view_count + :delta WHERE id = :id")
+                        .bind("delta", e.getValue())
+                        .bind("id", e.getKey())
+                        .fetch()
+                        .rowsUpdated());
+        return updates.as(txOperator::transactional)
+                .reduce(0L, Long::sum);
     }
 
     private void appendSearchJoinsAndWhere(StringBuilder sql, SearchQuery q) {

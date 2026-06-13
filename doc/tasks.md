@@ -381,41 +381,44 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
-## M5 — 검색 화면 · 조회수 · 랭킹
+## M5 — 검색 화면 · 조회수 · 랭킹  ✅ 완료(2026-06-13, `feat/m5-search-views`)
 
 > 목표: 조회수 파이프라인(버퍼→플러시→표시)과 검색 UX 완성. hot row 미발생.
+> 검증: 독립 verifier·code-reviewer 통과(HIGH 2건 독립 지목), 백엔드 `gradle clean test` green(view 6테스트)·프론트 tsc/eslint/build clean + 라이브 실측(view 5→6·디바운스 미증가·404·검색). 3워커 파일소유 레인 병렬 + bounded fix 1회.
+> **결정 M5-1**(view 버퍼 hot-row 회피): 앱 메모리 버퍼(ConcurrentHashMap)+1 즉시응답(DB 무접근) → @Scheduled 60초 배치 `UPDATE view_count+=delta`(**단일 reactive 트랜잭션**으로 원자화 — 부분실패 재시도 안전) → 표시값=DB+버퍼. SIGTERM 종료훅 flushAll 1회(X-28). 디바운스=HttpOnly 쿠키(쿠키명 SHA-256 절단·충돌 회피). 단일 인스턴스 전제(D-5), CountingService 인터페이스(NFR-11 Redis 대비).
+> **결정 M5-2**(ViewCount 섬 fetch 경로 I-9): 클라이언트가 same-origin `${NEXT_PUBLIC_API_BASE ?? ''}/api/posts/{slug}/view` POST(`credentials:include`) — prod nginx 라우팅·dev는 NEXT_PUBLIC_API_BASE+백엔드 CORS(local 한정). Next route handler를 `/api/*`에 두지 않음(nginx에 가려짐). **M4-2 SearchAction은 /search 신설로 재연결 완료**.
 
 ### T5.1 조회수 버퍼 서비스 (백엔드) — M
 - **작업**: 앱 메모리 버퍼(slug/id → delta) +1 → **N초 주기 배치 플러시**(`UPDATE post SET view_count = view_count + :delta`). 표시값 = DB + 버퍼 미반영분. **정상 종료 훅에서 잔량 1회 플러시**(X-28 — compose 재시작 유실 방지). 카운팅 서비스 인터페이스로 추상화(NFR-11 — 추후 Redis 교체 대비). 단일 인스턴스 전제(D-5).
 - **참조**: base_concept 7.4, data-model 부록 C.3, infra §9.1 주석.
 - **AC**:
-  - [ ] 동시 호출 부하에서 DB row 락 경합 없음(플러시 주기에만 UPDATE)
-  - [ ] SIGTERM 시 잔량 반영 확인
+  - [x] 동시 호출 부하에서 DB row 락 경합 없음(메모리 버퍼 — UPDATE는 60초 플러시 주기에만, 라이브: view 후 DB 미변경·표시값=DB+버퍼)
+  - [x] SIGTERM 시 잔량 반영 확인(SmartLifecycle.stop flushAll, getPhase=MAX_VALUE로 R2DBC보다 먼저 — 통합테스트 추가)
 
 ### T5.2 `POST /api/posts/{slug}/view` — S
 - **작업**: 버퍼 +1 + 최신 표시값 반환. `Cache-Control: no-store`. 동일 방문자 디바운스(쿠키/세션) — 초과 시 무시 200 또는 429.
 - **참조**: api-spec §4.3, §7.1.
-- **AC**: [ ] 미존재 slug 404 · [ ] 단시간 중복 미가산
+- **AC**: [x] 미존재/DRAFT slug 404 · [x] 단시간 중복 미가산(라이브: 쿠키 동반 재호출 시 6→6 유지·no-store·Set-Cookie 신규만)
 
 ### T5.3 `ViewCount` 동적 섬 (프론트) — S
 - **작업**: 클라이언트 컴포넌트 — 마운트 시 view POST, 로드 전 고정폭 placeholder(CLS 방지). 실패 시 숫자 숨김(본문 무영향).
 - **참조**: seo-rendering §7(코드 예시), screen-spec §4.3.
-- **AC**: [ ] ISR 캐시 페이지에서도 조회수 항상 최신 · [ ] "조회수 변경→revalidate" 미발생(안티패턴 금지)
+- **AC**: [x] ISR 캐시 페이지에서도 조회수 항상 최신(클라 섬 마운트 시 POST·credentials:include) · [x] "조회수 변경→revalidate" 미발생(클라 fetch만·서버 무효화 없음) · CLS 고정폭 placeholder·실패 시 "—" graceful
 
 ### T5.4 검색 화면 `/search` — M
 - **작업**: 동적 렌더(`force-dynamic`). 검색 히어로+큰 폼, 결과 바(총 N건+정렬 관련도/최신/인기), 결과 리스트(`<mark>` 키워드 하이라이트·★평점 메타), 사이드바=**인기 태그**(X-27 — 인기 검색어 미도입), 페이지네이션. 빈 쿼리/0건/에러 상태.
 - **참조**: screen-spec §4.5, 레퍼런스 search.html.
-- **AC**: [ ] `?q=&tag=&sort=` 조합 동작 · [ ] noindex 유지
+- **AC**: [x] `?q=&tag=&sort=` 조합 동작(라이브: 한글 쿼리·인기정렬·태그단독) · [x] noindex,follow 유지(force-dynamic·no-store). `<mark>` 하이라이트는 React 노드 조립(XSS-safe)·q 정규식 escape. q/tag 길이 클램프·page 범위초과 0건 분기.
 
 ### T5.5 홈 랭킹 갱신 전략 — S
 - **작업**: 홈 ISR에 시간기반 revalidate 300~600초 설정(랭킹 블록 주기 갱신 — 9.4). ad 블록 기간 경계도 이 주기에 편승(8.2 옵션 1).
 - **참조**: seo-rendering §2(홈 행)·§8.2.
-- **AC**: [ ] 조회수 변동이 5~10분 내 홈 랭킹에 반영
+- **AC**: [x] 조회수 변동이 5~10분 내 홈 랭킹에 반영(홈 `export const revalidate=300` — 빌드 출력 Revalidate 5m, 전체 on-demand 무효화 없음)
 
 ### T5.6 [검증] M5 완료 점검 — S
 - **AC**:
-  - [ ] 부하 스크립트(동일 글 연속 view)에서 DB UPDATE 횟수가 플러시 주기와 일치
-  - [ ] 검색·조회수 응답 헤더 `no-store` 확인
+  - [x] 동일 글 연속 view 시 DB UPDATE는 플러시 주기에만 발생(view 직후 표시값=DB+버퍼·DB 미변경, hot row 회피 — verifier 실측)
+  - [x] 검색·조회수 응답 헤더 `no-store` 확인(라이브)
 
 ---
 
