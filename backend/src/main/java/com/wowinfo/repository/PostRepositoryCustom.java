@@ -1,9 +1,14 @@
 package com.wowinfo.repository;
 
 import com.wowinfo.domain.Post;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** post 커스텀 영속 — updated_at 앱 레벨 갱신(부록 C.2 (a)안). */
+import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.Map;
+
+/** post 커스텀 영속·동적 조회 — updated_at 앱 레벨 갱신(부록 C.2 (a)안) + 목록 동적 쿼리(§4.1). */
 public interface PostRepositoryCustom {
 
     /**
@@ -11,4 +16,32 @@ public interface PostRepositoryCustom {
      * 신규(INSERT)·수정(UPDATE) 공통으로 updated_at 을 현재 시각으로 보증.
      */
     Mono<Post> saveTouching(Post post);
+
+    /**
+     * 발행글 목록 조회 (api-spec §4.1) — 동적 필터(category/type/tag)·정렬·페이징.
+     * <p>
+     * {@code status='PUBLISHED'} 를 항상 강제한다(DRAFT·예약 제외 — 예약은 status=DRAFT 유지, D-6).
+     * 존재하지 않는 category/tag slug 는 JOIN 결과가 비어 빈 Flux 가 된다(빈 목록 200).
+     */
+    Flux<Post> findPublishedList(PostListQuery query);
+
+    /** {@link #findPublishedList} 와 동일 필터의 총 건수(페이징 totalElements 용). */
+    Mono<Long> countPublishedList(PostListQuery query);
+
+    /**
+     * 주어진 post id 들의 {@code review_detail.overall_score} 배치 조회 (§2.1 overallScore).
+     * <p>
+     * REVIEW 카드의 별점 표시용. 리뷰가 아니거나 review_detail 이 없는 id 는 결과 맵에서 빠진다(N+1 회피).
+     */
+    Mono<Map<Long, BigDecimal>> findOverallScores(Collection<Long> postIds);
+
+    /**
+     * 검색 (api-spec §4.6) — title·body ILIKE(q) + 태그 필터(tag), PUBLISHED 발행도래만.
+     * <p>
+     * relevance 정렬은 제목 매칭 우선(MVP). q·tag 중 최소 하나는 채워져 있어야 한다(서비스 검증 후 호출).
+     */
+    Flux<Post> search(SearchQuery query);
+
+    /** {@link #search} 와 동일 조건의 총 건수(페이징). */
+    Mono<Long> countSearch(SearchQuery query);
 }
