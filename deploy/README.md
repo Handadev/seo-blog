@@ -56,19 +56,22 @@
 
 ---
 
-## 2. 서버 기본 준비 (OS)
+## 2. 서버 기본 준비 (OS — Ubuntu)
 
 ```bash
-# Docker + compose 플러그인 설치 (배포판별 공식 가이드 참고)
-#   Ubuntu 예: get.docker.com 스크립트 또는 apt
+# Docker + compose 플러그인 (Docker 공식 설치 스크립트)
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER       # 재로그인 후 sudo 없이 docker 사용
+docker compose version              # Compose v2 확인
 
 # NTP 동기화 — 필수 (I-10). TOTP(±30s)·예약 발행이 서버 시계에 의존.
 sudo timedatectl set-timezone Asia/Seoul
-sudo apt-get install -y chrony     # 또는 systemd-timesyncd 활성
-timedatectl status                 # → "System clock synchronized: yes" 확인
+sudo apt-get update && sudo apt-get install -y chrony
+timedatectl status                  # → "System clock synchronized: yes" 확인
 
 # 디렉토리 생성 (업로드·백업·앱)
-sudo mkdir -p /opt/wowinfo /data/uploads /data/backups/postgres
+sudo mkdir -p /opt/wowinfo /opt/wowinfo/backup /data/uploads /data/backups/postgres
+sudo chown -R $USER:$USER /opt/wowinfo
 ```
 
 ---
@@ -105,17 +108,28 @@ chmod 600 .env
 
 ## 4. cloudflared(터널) + nginx 설치 (서버)
 
-**4-1. cloudflared**
+**4-1. cloudflared (Ubuntu — 공식 apt 저장소)**
 ```bash
-# 설치 후
-cloudflared tunnel login                       # 브라우저로 Cloudflare 인증
-cloudflared tunnel create wowinfo              # → <UUID>.json 자격증명 발급
+# 설치 (apt 저장소 → apt upgrade 시 자동 최신 유지)
+sudo mkdir -p --mode=0755 /usr/share/keyrings
+curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg \
+  | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' \
+  | sudo tee /etc/apt/sources.list.d/cloudflared.list
+sudo apt-get update && sudo apt-get install -y cloudflared
+cloudflared --version
+
+# 터널 생성·연결
+cloudflared tunnel login                       # 브라우저로 Cloudflare 인증 → wow-infos.com 선택
+cloudflared tunnel create wowinfo              # → ~/.cloudflared/<UUID>.json 자격증명 발급
 sudo mkdir -p /etc/cloudflared
 sudo cp deploy/cloudflared/config.yml /etc/cloudflared/config.yml
-#   config.yml 의 <TUNNEL_UUID> 2곳·credentials-file 경로를 실제 값으로 치환
-cloudflared tunnel route dns wowinfo wow-infos.com
+sudo cp ~/.cloudflared/<UUID>.json /etc/cloudflared/<UUID>.json
+#   → config.yml 의 <TUNNEL_UUID> 2곳·credentials-file 경로를 실제 UUID 로 치환
+cloudflared tunnel route dns wowinfo wow-infos.com       # DNS CNAME 자동 생성(직접 A레코드 금지)
 cloudflared tunnel route dns wowinfo www.wow-infos.com
 sudo cloudflared service install               # systemd 등록(부팅 자동 실행)
+sudo systemctl status cloudflared              # active (running) 확인
 ```
 
 **4-2. nginx**
