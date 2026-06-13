@@ -8,9 +8,13 @@
  * noindex 메타는 M4 에서 처리(여기선 손대지 않음).
  */
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { getPosts, getRanking, getTags } from "@/lib/api";
 import type { PageResponse, PostSummary } from "@/lib/types";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { buildListMetadata } from "@/lib/seo/metadata";
+import { decodeSlugParam } from "@/lib/seo/slug";
 import {
   GCard,
   Box,
@@ -31,6 +35,26 @@ const emptyPage: PageResponse<PostSummary> = {
   totalPages: 0,
 };
 
+/**
+ * 태그 메타(§3.1) — title="#태그명 — 사이트명", **noindex,follow**(thin content,
+ * 색인은 막되 링크는 따라가 크롤링 깊이 유지). canonical=/tag/[slug].
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug: rawSlug } = await params;
+  const slug = decodeSlugParam(rawSlug);
+  return buildListMetadata({
+    title: `#${slug} — ${SITE_NAME}`,
+    description: `'${slug}' 태그가 달린 글 모음입니다.`,
+    canonical: `${SITE_URL}/tag/${encodeURIComponent(slug)}`,
+    index: false,
+    follow: true,
+  });
+}
+
 export default async function TagPage({
   params,
   searchParams,
@@ -38,7 +62,8 @@ export default async function TagPage({
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ page?: string }>;
 }) {
-  const { slug } = await params;
+  const { slug: rawSlug } = await params;
+  const slug = decodeSlugParam(rawSlug);
 
   return (
     <>

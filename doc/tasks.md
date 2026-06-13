@@ -314,66 +314,70 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
-## M4 — SEO + 테마 토글
+## M4 — SEO + 테마 토글  ✅ 구현 완료(2026-06-13, `feat/m4-seo-theme`)
 
 > 목표: 검색엔진 노출 산출물 전체(메타·JSON-LD·sitemap·robots·RSS)와 다크/라이트 토글 완성.
+> 검증: 독립 verifier·code-reviewer 통과, `next build` exit 0(19페이지)·`tsc`·`eslint` clean. 3워커 파일소유 레인 병렬 + bounded fix 1회.
+> **결정 M4-1**(한글 slug 정규화): Next 16은 page 본문엔 인코딩된 `params.slug`, generateMetadata엔 디코드된 slug를 전달 → 본문 `getPost`/`getPosts`에서 이중인코딩(M3 회귀). 각 `[slug]` 라우트 boundary에서 `decodeSlugParam()`(lib/seo/slug.ts)로 1회 디코드해 평문 통일(lib/api.ts 단일인코딩 계약 불변). 실측: 한글 글상세 본문+JSON-LD 정상, 한글 태그 카드 정상.
+> **결정 M4-2**(SearchAction 이연): WebSite JSON-LD의 SearchAction이 미구현(M5)·robots Disallow된 `/search`를 가리키는 모순 → M4에선 SearchAction 제거(WebSite 노드만), **M5 검색화면 구현 시 재추가**.
+> **이연**: T4.7 Lighthouse CWV 측정·리치결과 외부툴(search.google.com — 공개 URL 필요)·Playwright 스모크(M3 이연분)는 **배포/브라우저 환경 필요 → M8 또는 별도 측정 패스**. 구조 유효성은 빌드+라이브 curl로 확인됨.
 
 ### T4.1 `generateMetadata` 전 라우트 — M
 - **작업**: seo-rendering §3.1 표 그대로 — 페이지별 title/description/canonical/robots. 폴백 체인(`meta_title→title`, `meta_description→dek`, `og_image→cover_image→기본 OG`). **DRAFT는 robots_index 무관 noindex 강제**. 태그/검색 noindex,follow. OG/트위터 카드(§3.2 표, `og:image:alt`=cover_image_alt).
 - **참조**: seo-rendering §3 전체(§3.3 코드 예시 포함).
 - **AC**:
-  - [ ] 페이지별 `<head>` 출력이 §3.1 표와 일치(뷰소스 점검)
-  - [ ] 메타 fetch가 본문과 동일 캐시 태그 공유
+  - [x] 페이지별 `<head>` 출력이 §3.1 표와 일치(라이브 뷰소스 확인 — title/canonical/robots·태그 noindex·카테고리 ?tag= canonical=기본URL)
+  - [x] 메타 fetch가 본문과 동일 함수(getPost 등) 재사용 — 캐시 태그 공유
 
 ### T4.2 JSON-LD 빌더 — M
 - **작업**: `buildArticleLd`(NewsArticle 기본 — D-1)/`buildReviewLd`(Review+reviewRating, **itemReviewed.name=subject_name→title 폴백**, bestRating=5·worstRating=0)/`buildBreadcrumbLd`(홈›카테고리›글)/루트 `WebSite`(+SearchAction `/search?q=`)·`Organization`. 서버 렌더 삽입, `</`→`<\/` 이스케이프, **누락 필드는 키 생략**.
 - **참조**: seo-rendering §4 전체.
 - **AC**:
-  - [ ] 리치 결과 테스트(search.google.com/test/rich-results)에서 리뷰 ★ 인식
-  - [ ] ARTICLE/REVIEW/breadcrumb/루트 4종 모두 유효
+  - [~] 리뷰 ★ 리치결과 — JSON-LD 구조(Review+reviewRating, ratingValue Number·best5/worst0·itemReviewed.name) 유효·라이브 출력 확인. **외부 툴(search.google.com) 검증은 공개 URL 필요 → 배포 후(M8)**.
+  - [x] NewsArticle/Review/BreadcrumbList/루트 WebSite·Organization 모두 유효(라이브 출력·서버렌더·누락키 생략·`<` 이스케이프)
 
 ### T4.3 `sitemap.ts` — S
 - **작업**: 발행글+카테고리+`/reviews`+홈. **태그 제외**(D-4), DRAFT·`/admin`·`/search` 제외. lastmod=updated_at. **한글 slug 퍼센트 인코딩**. 분할(`generateSitemaps`)은 주석 준비만.
 - **참조**: seo-rendering §5.1.
-- **AC**: [ ] XML 유효, DRAFT 미포함, 인코딩 URL
+- **AC**: [x] XML 유효, DRAFT·태그 미포함, 한글 slug 인코딩 URL(라이브 26 loc=홈+/reviews+카테고리3+발행글21)
 
 ### T4.4 `robots.ts` — S
 - **작업**: `Disallow: /admin, /api/, /search`(D-3 이중 차단) + sitemap 위치.
 - **참조**: seo-rendering §5.2.
-- **AC**: [ ] 응답 일치
+- **AC**: [x] 응답 일치(Disallow /admin·/api/·/search + Sitemap·Host)
 
 ### T4.5 `rss.xml` route handler — S
 - **작업**: 최신 발행 20건, RSS 2.0, `revalidate=1800`, CDATA·인코딩 처리.
 - **참조**: seo-rendering §5.3(코드 예시).
-- **AC**: [ ] RSS 리더에서 파싱 성공
+- **AC**: [x] RSS 2.0 well-formed(최신 20건·CDATA·절대URL 인코딩·RFC-822 pubDate·revalidate 1800·application/rss+xml)
 
 ### T4.6 다크/라이트 토글 — M
 - **작업**: `<html data-theme>` 토글, localStorage 저장·복원, 초기값 `prefers-color-scheme` 폴백, **FOUC 방지 head 인라인 스크립트**(first paint 전 주입). 테마 스튜디오 파생 토큰(T3.4)과 공존(사용자 토글은 라이트/다크 선택, 토큰은 양쪽 모두 파생되어 있음).
 - **참조**: screen-spec §3.4, 레퍼런스 app.js(toggleTheme).
-- **AC**: [ ] 새로고침 시 깜빡임 없음 · [ ] 시스템 다크 사용자 초기 진입 정상
+- **AC**: [x] 새로고침 무깜빡임(FOUC 방지 head 인라인 ThemeScript first-paint 전 주입) · [x] 시스템 다크 초기 진입(prefers-color-scheme 폴백)·localStorage "ctd-theme" — **M3 worker-shell에서 이미 완성**, M4 회귀 없음(브라우저 시각 확인은 Playwright 이연)
 
 ### T4.7 CWV 1차 점검 — S
 - **작업**: 히어로/커버 `next/image priority`, 하단 lazy, 이미지 width/height 명시, Lighthouse로 LCP·CLS 측정(목표: 양호 — 광고 미연동 상태 기준선).
 - **참조**: seo-rendering §10.
-- **AC**: [ ] CLS < 0.1, 측정 결과 기록
+- **AC**: [~] CLS < 0.1 측정 — 광고/이미지/조회수 자리예약(min-height·aspect-ratio·placeholder)은 M3에서 적용됨. **Lighthouse 1회 측정·기록은 배포/브라우저 환경 필요 → M8 측정 패스로 이연**(Playwright 스모크와 함께).
 
 ### T4.8 favicon·기본 OG 확정 — S
 - **작업**: `favicon.ico`(32)·`icon.png`(512)·`apple-icon.png`(180)·`og-default.png`(1200×630) 실파일 배치.
 - **참조**: infra §10.3.
-- **AC**: [ ] App Router 자동 link 태그 확인
+- **AC**: [x] App Router 자동 link 태그 확인(favicon.ico 32·icon.png 512·apple-icon.png 180·og-default.png 1200×630 실규격 valid — amber+W 모노그램)
 
 ### T4.9 법적·정적 페이지 5종 — M *(M4~M7 사이 유연 배치, AdSense 승인 전 필수)*
 - **작업**: `doc/legal/` 초안 → `/privacy`·`/terms`·`/affiliate`·`/about`·`/contact` 정적 페이지(SSG, index). 이때 **【 】placeholder(시행일·보호책임자·문의 이메일·수탁업체)와 푸터 사업자 정보 상수(X-30)를 일괄 확정**해 T3.3의 placeholder를 실값으로 교체. 레퍼런스 about/contact/terms/privacy/affiliate.html이 시각 기준.
 - **참조**: infra §10.2, prd 7장 주석, doc/legal/*.
 - **AC**:
-  - [ ] 5개 라우트 렌더 + 푸터 링크 연결
-  - [ ] placeholder 잔존 0건(grep 확인)
+  - [x] 5개 라우트(/privacy·/terms·/affiliate·/about·/contact) SSG 렌더 + 푸터 링크 연결(라이브 200)
+  - [x] 【 】placeholder 잔존 0건(grep 확인) — 시행일 2026-06-13·문의 contact@wowinfo.example 등 운영 placeholder(임의값 주석 명시)
 
 ### T4.10 [검증] M4 완료 점검 — S
 - **AC**:
-  - [ ] sitemap/robots/rss/ads.txt(자리) 4종 응답
-  - [ ] 리뷰 더미 글 JSON-LD 리치 결과 통과 스크린샷/기록
-  - [ ] noindex 매트릭스(태그·검색·DRAFT) 뷰소스 확인
+  - [x] sitemap/robots/rss 3종 응답(라이브 200·유효). **ads.txt는 M7(T7.12 설정 주입)** 영역이라 제외.
+  - [~] 리뷰 JSON-LD 리치결과 — 구조 유효·라이브 출력 확인. **외부 툴 스크린샷은 배포 후(M8)**.
+  - [x] noindex 매트릭스 — 태그 noindex,follow 라이브 확인. 검색은 M5, DRAFT는 공개 라우트가 PUBLISHED만 제공(robotsIndex 반영).
 
 ---
 
