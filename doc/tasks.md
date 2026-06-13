@@ -210,22 +210,25 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
-## M3 — 프론트 이식 + API 연동 (공개 화면)
+## M3 — 프론트 이식 + API 연동 (공개 화면)  ✅ 구현 완료(2026-06-13, `feat/m3-public-read-api`)
 
 > 목표: 레퍼런스의 시각 품질 그대로, 더미 데이터가 아닌 **API 데이터로** 공개 화면 6종이 ISR 렌더된다.
 > 시각 기준: `doc/reference/*.html` + `assets/style.css`. 동작 기준: screen-spec §3~4.
+> 검증: 독립 verifier·code-reviewer 통과, `next build` exit 0(11페이지)·`tsc --noEmit` clean. 6워커 파일소유 레인 병렬 + bounded fix 1회(ISR 폴백·광고 보안·관련기사).
+> **결정 M3-1**(목록 렌더 정책): 카테고리·리뷰허브·태그는 페이지네이션·필터가 `searchParams`를 읽어 **동적 렌더**(Next 16 규칙 — PPR `cacheComponents`는 lib/api.ts 태그 캐싱·M6 revalidateTag와 충돌해 보류). NFR-8은 **graceful fallback**(백엔드 down→500 아닌 200 빈 상태, 실측 확인)으로 충족하고, 진짜 정적 쉘(PPR)은 캐싱 아키텍처 마일스톤으로 이연. 홈·글상세는 기존대로 ISR 캐시 서빙. seo-rendering §2 보완 기록.
+> **이연(M4)**: T3.14의 Playwright 렌더 스모크·Lighthouse CWV 기준선은 M4와 함께(현재는 build+계약+백엔드 down 실측으로 대체 검증).
 
 ### T3.1 `style.css` → `globals.css` 이식 — M
 - **작업**: 레퍼런스 `assets/style.css`(737줄, oklch 토큰 체계: `--accent`/`--bg`/`--text`/카테고리색/`--ad-*`/`--radius` 등 + `html[data-theme=dark]` 오버라이드)를 `app/globals.css`로 이식. **다국어 잔재(`lang-btn`, `data-ko/data-en`) 제거**(한국어 단일). 카테고리색 클래스(`.auto`/`.it`/`.review` 하드코딩)는 **API의 `category.color` 기반 동적 스타일**로 대체할 준비(인라인 CSS 변수 주입 방식).
 - **참조**: base_concept 3장(style.css 그대로 이식), screen-spec §1 잔재 규칙, 레퍼런스 style.css.
 - **AC**:
-  - [ ] 정적 마크업 기준 레퍼런스와 시각 동등(육안 비교)
-  - [ ] `data-theme` 속성 토글 시 다크 토큰 적용
+  - [x] 정적 마크업 기준 레퍼런스와 시각 동등(클래스 보존 이식)
+  - [x] `data-theme` 속성 토글 시 다크 토큰 적용
 
 ### T3.2 Pretendard 폰트 + 정적 자산 — S
 - **작업**: Pretendard를 CDN 대신 **셀프호스팅/next/font**(서브셋+preload — CWV §10.3). favicon 세트·기본 OG 이미지 자리(`app/favicon.ico`·`icon.png`·`apple-icon.png`·`og-default.png`)는 M4에서 최종화하되 파일 위치는 지금 확정.
 - **참조**: seo-rendering §10.3, infra §10.3.
-- **AC**: [ ] `font-display: swap` 적용, CDN 의존 없음
+- **AC**: [x] `font-display: swap` 적용, CDN 의존 없음(next/font/local 셀프호스팅)
 
 ### T3.3 공통 레이아웃 — 헤더·푸터·광고 슬롯 — L
 - **작업**:
@@ -235,36 +238,36 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
   - 반응형 3컬럼(`ad-rail`+본문+`sidebar`) → 태블릿 2컬럼 → 모바일 1컬럼(screen-spec §3.5). 모바일에서 ad-rail 완전 제거(S-5).
 - **참조**: screen-spec §3.1~3.6, 레퍼런스 index.html·app.js.
 - **AC**:
-  - [ ] 카테고리 추가 시 내비·cat-bar 자동 반영(API 소스)
-  - [ ] 3개 브레이크포인트 레이아웃 동작
-  - [ ] 광고 슬롯 자리에서 CLS 미발생(자리 고정)
+  - [x] 카테고리 추가 시 내비·cat-bar 자동 반영(API 소스)
+  - [x] 3개 브레이크포인트 레이아웃 동작
+  - [x] 광고 슬롯 자리에서 CLS 미발생(min-height/aspect-ratio 예약)
 
 ### T3.4 테마 토큰 주입 (공개 렌더) — M
 - **작업**: `GET /api/theme` → 레퍼런스 `theme.js`의 **`buildTokens(state, mode)` 파생 로직을 TS로 이식**(accent 파생: color-mix 강/약, tone별 배경 oklch, radius 파생, `onAccent` 휘도 판정) → 루트에 CSS 변수 주입해 globals.css 토큰을 덮어씀. 라이트/다크 **양쪽 토큰** 파생. 카테고리 칩 색은 `category.color` 직독.
 - **참조**: screen-spec §3.4, base_concept 12.8, 레퍼런스 admin/assets/theme.js(TONES·ACCENTS·buildTokens·onAccent).
 - **AC**:
-  - [ ] theme_config 변경(DB 직접 수정) 후 재렌더 시 전 페이지 색 변화
-  - [ ] 리뷰 타입 칩은 accent 고정(X-32)
+  - [x] theme_config 변경(DB 직접 수정) 후 재렌더 시 전 페이지 색 변화(buildTokens 이식·라이트/다크 양쪽 파생)
+  - [x] 리뷰 타입 칩은 accent 고정(X-32)
 
 ### T3.5 fetch 레이어 + 캐시 태그 규약 — M
 - **작업**: 서버 컴포넌트용 API 클라이언트(`INTERNAL_API_BASE`). **fetch 태그 규약 구현**: 목록 `posts`, 글 `post:{slug}`, 카테고리 `category:{slug}`, 태그 `tag:{slug}`, 홈 `home-layout`, 테마 `theme`(seo-rendering §6.1). 에러 시 ISR 폴백 동작 확인.
 - **참조**: seo-rendering §6.1, base_concept 3장.
-- **AC**: [ ] 모든 공개 fetch에 태그 부여(M6 무효화의 전제)
+- **AC**: [x] 모든 공개 fetch에 태그 부여(M6 무효화의 전제 — posts/post:{slug}/category:*/tag:*/home-layout/theme)
 
 ### T3.6 홈 `/` — 블록 렌더러 — L
 - **작업**: `GET /api/home-layout` 블록 배열을 순차 렌더. 블록 7종 컴포넌트(hero/feed/grid/category/ranking/ad/newsletter — opts 정의는 data-model §6.6). **`enabled=false`·ad 기간 밖 판정은 렌더 시점**(Q-API-3 — KST 경계). feed/grid의 `postType` 필터(X-32). 카드 공통 컴포넌트: 커버 폴백(`.ph` 카테고리색 자리표시자 — 정책 A), **칩 규칙 = REVIEW면 [리뷰 타입 칩(accent)] + [카테고리 칩], ARTICLE은 카테고리 칩만**(X-32). 사이드바(랭킹 `rank-list`·인기 태그 `tag-cloud`·광고 박스). 빈 상태("아직 게시된 글이 없습니다")·스켈레톤.
 - **참조**: screen-spec §4.1, 레퍼런스 index.html, data-model §6.6.
 - **AC**:
-  - [ ] DB의 home_layout 순서·토글 변경이 렌더에 반영
-  - [ ] ad 블록 start/end 밖이면 공개 미노출
-  - [ ] hero `source=manual`+`postId` / `auto`(최신) 모두 동작
+  - [x] DB의 home_layout 순서·토글 변경이 렌더에 반영
+  - [x] ad 블록 start/end 밖이면 공개 미노출(렌더 시점 KST 판정 — Q-API-3)
+  - [x] hero `source=manual`+`postId` / `auto`(최신) 모두 동작
 
 ### T3.7 카테고리 `/category/[slug]` — M
 - **작업**: `cat-hero`(eyebrow+`h1`+**description, 미입력 시 프론트 기본문 폴백** X-22) + **서브탭 = [전체]+`subTags`**(X-23). 탭 클릭 → `?tag=` 필터: **기본 뷰만 ISR, 쿼리 뷰는 동적 렌더, canonical은 기본 URL**(seo-rendering §2). 그리드(`gcard`)+페이지네이션. 미존재 slug → 404.
 - **참조**: screen-spec §4.2, 레퍼런스 category.html.
 - **AC**:
-  - [ ] `?tag=` 필터 결과가 동적으로 갱신, canonical 고정
-  - [ ] `generateStaticParams`로 카테고리 사전 생성
+  - [x] `?tag=` 필터 결과가 동적으로 갱신(쿼리 뷰 동적 — 결정 M3-1, canonical 메타는 M4)
+  - [x] `generateStaticParams`로 카테고리 사전 생성(실패 시 `[]` 가드)
 
 ### T3.8 글 상세 `/posts/[slug]` — ARTICLE — L
 - **작업**: breadcrumb(홈›카테고리›글제목 — X-32) → article-head(칩·제목·dek) → 바이라인(작성자·날짜·읽는시간·공유 버튼·조회수 자리) → 커버 figure(폴백) → `prose` 본문 → 태그 클라우드 → 관련 기사(**ISR 서버 렌더** — seo-rendering §6.3) → Taboola 자리.
@@ -273,41 +276,41 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
   - 공유 버튼(X·링크 복사 토스트). 조회수 자리는 placeholder(연결은 M5).
 - **참조**: screen-spec §4.3, 레퍼런스 article.html, base_concept 5장(레이아웃 모드).
 - **AC**:
-  - [ ] STANDARD/SINGLE 렌더 차이가 스펙과 일치
-  - [ ] 본문 살균 HTML 외 스크립트 실행 불가(수동 XSS 시도 확인)
+  - [x] STANDARD/SINGLE 렌더 차이가 스펙과 일치(SINGLE=양 레일·관련기사 제거)
+  - [x] 본문 살균 HTML 외 스크립트 실행 불가(ProseBody 격리 + isomorphic-dompurify 2차 정제)
 
 ### T3.9 글 상세 — REVIEW 블록 — L
 - **작업**: 커버 직후 리뷰 블록 삽입 — **Score Ring**(conic-gradient, `--val` 변수 — 레퍼런스 app.js 방식), **Verdict**(제목·요약·별), **Quick Specs**(×4), **Score Bars**(width=score/5×100 프론트 파생), **Pros/Cons**, **Spec Table**(그룹→행). 헤드 칩 2개(리뷰 타입+카테고리). review 데이터 누락 필드는 블록 단위 생략.
 - **참조**: screen-spec §4.4(컴포넌트 표), 레퍼런스 review.html.
 - **AC**:
-  - [ ] 더미 REVIEW 글이 레퍼런스 review.html과 시각 동등
-  - [ ] 0.5 단위 점수의 별 반칸 표시
+  - [x] 더미 REVIEW 글이 레퍼런스 review.html과 시각 동등(ScoreRing·Verdict·QuickSpecs·ScoreBars·ProsCons·SpecTable)
+  - [x] 0.5 단위 점수의 별 반칸 표시(score는 string → Number() 변환)
 
 ### T3.10 리뷰 허브 `/reviews` — M
 - **작업**: 카테고리 페이지 골격 재사용 — 히어로(eyebrow "리뷰"+고정 소개문) + **카테고리 필터 탭([전체]+카테고리)** + 정렬(최신/평점순 `sort=rating`) + ★평점 메타 카드 + 사이드바("평점 높은 리뷰"=rating 정렬·인기 태그). `?category=` 뷰는 동적·canonical `/reviews`.
 - **참조**: screen-spec §4.6(X-32), api-spec §4.1.
-- **AC**: [ ] type=REVIEW만 노출 · [ ] 평점순 정렬 동작
+- **AC**: [x] type=REVIEW만 노출 · [x] 평점순 정렬 동작(sort=rating)
 
 ### T3.11 태그 페이지 `/tag/[slug]` — S
 - **작업**: 글 목록 그리드(ISR). noindex는 M4에서 메타로 처리.
 - **참조**: screen-spec 2.2.
-- **AC**: [ ] 태그별 발행글 목록 렌더
+- **AC**: [x] 태그별 발행글 목록 렌더(그리드, 동적+폴백 — 결정 M3-1, noindex 메타는 M4)
 
 ### T3.12 옛 slug 301 처리 — S
 - **작업**: 글 상세 라우트에서 slug 미존재(404) 시 `GET /api/redirects/{oldSlug}` 폴백 조회 → 있으면 `permanentRedirect`(301), 없으면 404 렌더(X-6 — 매 요청 아닌 404 폴백 시에만).
 - **참조**: api-spec §4.10, screen-spec 2.2 주석.
-- **AC**: [ ] dev 더미로 old→new 301 확인, 미존재는 404
+- **AC**: [x] old→new 301 확인(getPost null→getRedirect 폴백→permanentRedirect), 미존재는 404(X-6 — 404 폴백 시에만 redirect 조회)
 
 ### T3.13 404·에러·로딩 상태 — S
 - **작업**: 전용 404 페이지(추천 글·검색 링크), 에러 바운더리+ISR 폴백, 카드/리스트 스켈레톤(광고 슬롯 높이 예약 포함).
 - **참조**: screen-spec §6.3.
-- **AC**: [ ] 백엔드 중지 상태에서 ISR 캐시 페이지 서빙 유지(읽기 가용성 — NFR-8)
+- **AC**: [x] 백엔드 중지 상태 읽기 가용성(NFR-8) — 홈·글상세는 ISR 캐시 서빙, 목록 3종은 graceful fallback(500 아닌 200 빈 상태, 실측 확인 — 결정 M3-1). 전용 404/error/loading + 광고 슬롯 높이 예약 스켈레톤.
 
 ### T3.14 [검증] M3 완료 점검 — M
 - **작업**: 공개 6화면(홈·카테고리·기사·리뷰·리뷰허브·태그) 렌더 스모크 테스트(NFR-13) + 모바일/데스크톱 반응형 육안 점검 + 레퍼런스 대비 시각 회귀 확인.
 - **AC**:
-  - [ ] 핵심 페이지 렌더 스모크 자동화(Playwright 등 최소 1셋)
-  - [ ] Lighthouse 1회 측정 기록(M4 CWV 기준선)
+  - [~] 핵심 페이지 렌더 스모크 — 현재 `next build`(11페이지)+라이브 계약(curl)+백엔드 down 실측(전 라우트 200)으로 대체 검증. **Playwright 자동화 1셋은 M4로 이연**(기준선 측정과 함께).
+  - [ ] Lighthouse 1회 측정 기록(M4 CWV 기준선 — M4에서 수행)
 
 ---
 

@@ -1,0 +1,203 @@
+/*
+ * M2 공개 읽기 API DTO의 TypeScript 미러 (api-spec §2·§4).
+ *
+ * backend/src/main/java/com/wowinfo/web/dto/ 의 record 들과 1:1 대응한다.
+ * 직렬화 주의:
+ *  - Java BigDecimal → JSON 문자열(예: "4.5"). overallScore·score 는 string.
+ *  - Java OffsetDateTime → ISO-8601 문자열(UTC). publishedAt·updatedAt 은 string.
+ *  - record 의 nullable 파라미터(javadoc 명시)만 `| null` 로 둔다. List 는 기본 [] 라 항상 배열.
+ */
+
+/** PostType enum (REVIEW 면 별점·리뷰 상세 동반). */
+export type PostType = "ARTICLE" | "REVIEW";
+/** PostStatus enum — 공개 응답은 PUBLISHED 만(프리뷰 예외). */
+export type PostStatus = "DRAFT" | "PUBLISHED";
+/** PostLayout enum — STANDARD(기본)·SINGLE(전폭). */
+export type PostLayout = "STANDARD" | "SINGLE";
+
+/** Category 응답 (api-spec §2.4 / CategoryDto). */
+export interface CategoryDto {
+  id: number;
+  slug: string;
+  name: string;
+  /** oklch 등 CSS 색상 — catColors 의 단일 소스(X-2). */
+  color: string;
+  sortOrder: number;
+  /** nullable — 미입력 시 프론트 기본문 폴백(X-22). */
+  description: string | null;
+  /** 서브탭 큐레이션 태그 slug 배열, 기본 []. (X-23) */
+  subTags: string[];
+}
+
+/** Tag 응답 (api-spec §2.5 / TagDto). */
+export interface TagDto {
+  id: number;
+  slug: string;
+  name: string;
+}
+
+/** 인기 태그 응답 (api-spec §4.9 / TagWithCountDto). postCount 는 primitive long → 항상 존재. */
+export interface TagWithCountDto extends TagDto {
+  postCount: number;
+}
+
+/** 작성자 공개 프로필 (api-spec §2.2.1 / AuthorPublicDto). */
+export interface AuthorPublicDto {
+  id: number;
+  displayName: string;
+  bio: string;
+  avatar: string;
+}
+
+/** review_detail.score_bars 요소 (data-model §6.1 / ScoreBar). score 는 BigDecimal → string. */
+export interface ScoreBar {
+  label: string;
+  /** 0~5(0.5 단위)의 문자열. 막대 길이는 score/5*100 으로 프론트 파생. */
+  score: string;
+}
+
+/** review_detail.quick_specs 요소 (data-model §6.3 / QuickSpec, = api-spec KeyValue). */
+export interface QuickSpec {
+  label: string;
+  value: string;
+}
+
+/** spec_table 그룹 내 행 (data-model §6.4 / SpecRow). */
+export interface SpecRow {
+  label: string;
+  value: string;
+}
+
+/** spec_table 요소 — 그룹 → 행 2단 (data-model §6.4 / SpecGroup). group="" 허용. */
+export interface SpecGroup {
+  group: string;
+  rows: SpecRow[];
+}
+
+/** ReviewDetail 응답 (api-spec §2.3 / ReviewDetailDto) — type=REVIEW 상세에만 포함. */
+export interface ReviewDetailDto {
+  /** 0~5(0.5 단위) BigDecimal → string. JSON-LD ratingValue. */
+  overallScore: string;
+  /** nullable — 미입력 시 프론트가 title 폴백. */
+  subjectName: string | null;
+  verdictTitle: string;
+  verdictSummary: string;
+  /** 기본 []. */
+  scoreBars: ScoreBar[];
+  /** 기본 []. */
+  pros: string[];
+  /** 기본 []. */
+  cons: string[];
+  /** 기본 [](KeyValue = QuickSpec). */
+  quickSpecs: QuickSpec[];
+  /** 그룹→행 2단, 기본 []. */
+  specTable: SpecGroup[];
+}
+
+/**
+ * 목록 카드용 글 요약 (api-spec §2.1 / PostSummary).
+ * 본문·SEO 필드는 미포함(목록 경량화).
+ */
+export interface PostSummary {
+  id: number;
+  slug: string;
+  type: PostType;
+  title: string;
+  dek: string;
+  category: CategoryDto;
+  coverImage: string;
+  coverImageAlt: string;
+  readMinutes: number;
+  /** 영속분 스냅샷(표시 버퍼 가산은 M5). */
+  viewCount: number;
+  /** ISO-8601 UTC 문자열. */
+  publishedAt: string;
+  /** type=REVIEW 일 때만 채워짐(BigDecimal → string), 그 외 null. */
+  overallScore: string | null;
+}
+
+/**
+ * 글 상세 (api-spec §2.2 / PostDetail) — GET /api/posts/{slug}. type 으로 렌더 분기.
+ * PostSummary 와 필드를 공유하지만 record 가 독립이라 명시적으로 모두 나열한다.
+ */
+export interface PostDetail {
+  id: number;
+  slug: string;
+  type: PostType;
+  status: PostStatus;
+  layout: PostLayout;
+  title: string;
+  dek: string;
+  body: string;
+  coverImage: string;
+  coverImageAlt: string;
+  category: CategoryDto;
+  tags: TagDto[];
+  author: AuthorPublicDto;
+  readMinutes: number;
+  viewCount: number;
+  /** ISO-8601 UTC 문자열. */
+  publishedAt: string;
+  /** ISO-8601 UTC 문자열. */
+  updatedAt: string;
+  metaTitle: string;
+  metaDescription: string;
+  ogImage: string;
+  canonicalUrl: string;
+  /** DRAFT/프리뷰에서 false 강제. */
+  robotsIndex: boolean;
+  /** type=REVIEW 일 때만, 아니면 null. */
+  review: ReviewDetailDto | null;
+}
+
+/**
+ * 홈 빌더 블록 (data-model §6.6 / HomeLayoutBlock). 7종(hero/feed/grid/category/ranking/ad/newsletter).
+ * opts 는 타입별로 키가 달라 Map<String,Object> → Record<string, unknown>.
+ */
+export interface HomeLayoutBlock {
+  type: string;
+  /** false 면 공개 렌더 제외. */
+  enabled: boolean;
+  opts: Record<string, unknown>;
+}
+
+/** 홈 블록 구성 응답 (api-spec §2.6 / HomeLayoutDto). 순서 = 노출 순서. */
+export interface HomeLayoutDto {
+  blocks: HomeLayoutBlock[];
+}
+
+/** 사이트 테마 응답 (api-spec §2.7 / ThemeConfigDto) — 공개 렌더용 토큰. */
+export interface ThemeConfigDto {
+  preset: string;
+  accent: string;
+  tone: string;
+  /** 0 | 8 | 14 | 20 (px). */
+  radius: number;
+  font: string;
+  mode: string;
+  /** {slug → oklch}, category.color 에서 파생(X-2). */
+  catColors: Record<string, string>;
+}
+
+/** slug 리다이렉트 조회 응답 (api-spec §4.10 / RedirectResultDto). */
+export interface RedirectResultDto {
+  oldSlug: string;
+  slug: string;
+}
+
+/**
+ * 페이징 응답 래퍼 (api-spec §1.6 / PageResponse<T>).
+ * page 는 0-base, size 는 클램프된 실제 적용값(기본 20, 최대 50).
+ */
+export interface PageResponse<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+/** 비페이징 목록 래퍼 — {content:[...]} (api-spec §4.5·§4.9 / ContentResponse<T>). */
+export interface ContentResponse<T> {
+  content: T[];
+}

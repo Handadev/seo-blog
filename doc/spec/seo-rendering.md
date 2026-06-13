@@ -57,6 +57,8 @@ base_concept 3장(기사·목록=ISR, 관리·검색·조회수=동적) + 9장(�
 
 > 카테고리 **서브탭 필터 뷰**(`/category/[slug]?tag=`, X-23)는 쿼리 조합이라 **동적 렌더**(기본 "전체" 뷰만 ISR). `canonical`은 기본 카테고리 URL로 지정해 쿼리 조합 색인을 방지한다.
 
+> **🛠 M3 구현 보완 (결정 M3-1)**: 위 표는 카테고리·리뷰허브·태그를 ISR로 적었으나, **페이지네이션·필터 탭이 `searchParams`를 읽는 한 Next 16에서는 기본 뷰까지 동적 렌더**가 된다(정적 쉘 분리 = PPR `cacheComponents`는 `lib/api.ts` 태그 캐싱·M6 `revalidateTag`와 충돌해 보류). 따라서 M3에서는 이 3종을 **동적 렌더 + Suspense 격리(PPR-ready) + `.catch` graceful fallback**으로 구현했다. NFR-8(읽기 가용성)은 **백엔드 down 시 500이 아닌 200 빈 상태 서빙**(실측)으로 충족하고, 데이터 fetch는 5분 캐싱한다. **홈·글상세는 표대로 ISR 캐시 서빙 유지**. 진짜 정적 쉘(PPR) 전환은 별도 캐싱 아키텍처 마일스톤으로 이연(doc/spec/README.md 구현 단계 결정 M3-1).
+
 ---
 
 ## 3. 페이지별 메타데이터 (`generateMetadata`)

@@ -4,7 +4,7 @@
 
 - **명세(SSOT)**: [`doc/base_concept.md`](doc/base_concept.md), [`doc/spec/`](doc/spec/), 결정 로그 [`doc/spec/README.md`](doc/spec/README.md)
 - **개발 태스크**: [`doc/tasks.md`](doc/tasks.md) (M0~M8)
-- **현재 단계**: **M0 — 스캐폴딩 완료**
+- **현재 단계**: **M3 — 프론트 이식+연동 완료**(공개 화면 6종 API 렌더)
 
 ## 저장소 구조
 
@@ -67,10 +67,12 @@ docker compose down -v         # 볼륨(pgdata)까지 삭제 — DB 초기화
 | M0 | 스캐폴딩(모노레포 + compose Postgres + 양 앱 부팅) | ✅ 완료 |
 | M1 | DB 스키마·Flyway(V1/V2)·시드·R2DBC 매핑 | ✅ 완료 |
 | M2 | 공개 읽기 API | ✅ 완료 |
-| M3~M8 | 프론트 이식·SEO·검색/조회수·관리자·운영 | 예정 |
+| M3 | 프론트 이식+연동(공개 화면 6종 — 홈·카테고리·기사·리뷰·리뷰허브·태그) | ✅ 완료 |
+| M4~M8 | SEO·검색/조회수·관리자·운영 | 예정 |
 
 ## 결정 기록 / 규약
 
 - 환경 변수 전체: [infra §5](doc/spec/infra.md) · `.env.example`
 - Tailwind 스코프 전략(admin 한정·preflight 격리): [`doc/frontend-tailwind-scope.md`](doc/frontend-tailwind-scope.md)
 - backend 패키지: `com.wowinfo` · 시간 저장은 UTC(`TIMESTAMPTZ`), 표기 KST
+- **결정 M3-1 (목록 페이지 렌더 정책)**: 카테고리·리뷰허브·태그는 페이지네이션·필터가 `searchParams`를 읽어 **동적 렌더**로 둔다(Next 16에서 정적 프리렌더하려면 PPR `cacheComponents`가 필요하나, 이는 `lib/api.ts`의 `revalidate`/`tags` 캐싱 모델·M6 `revalidateTag` 무효화와 충돌). NFR-8(읽기 가용성)은 **graceful fallback**(백엔드 down 시 500이 아닌 200 빈 상태, 실측 확인)으로 충족하고, 데이터 fetch는 5분 캐싱한다. **홈·글상세는 기존대로 ISR 캐시 서빙**. 진짜 정적 쉘(PPR) 전환은 캐싱 아키텍처 마일스톤으로 이연. 상세는 [`doc/tasks.md` M3 헤더](doc/tasks.md) · seo-rendering §2.

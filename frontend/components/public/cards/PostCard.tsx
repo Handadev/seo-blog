@@ -1,0 +1,38 @@
+/*
+ * 피드 카드 (.post — 레퍼런스 index.html LATEST FEED).
+ *
+ * PostSummary 1건을 [썸네일 | 본문(칩·제목·발췌·메타)] 2열로 렌더한다.
+ * 칩 규칙은 PostChips(X-32), 메타는 REVIEW면 ★별점·날짜, ARTICLE이면 날짜·읽기시간.
+ */
+import Link from "next/link";
+import type { PostSummary } from "@/lib/types";
+import { CoverFallback } from "./CoverFallback";
+import { PostChips } from "./Chip";
+import { CardMeta } from "./CardMeta";
+
+export function PostCard({ post }: { post: PostSummary }) {
+  const href = `/posts/${post.slug}`;
+  return (
+    <article className="post">
+      <Link href={href} aria-hidden tabIndex={-1} style={{ display: "block" }}>
+        <CoverFallback
+          src={post.coverImage}
+          alt={post.coverImageAlt || post.title}
+          ratio="4-3"
+          type={post.type}
+          categoryColor={post.category.color}
+        />
+      </Link>
+      <div className="post-body">
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <PostChips type={post.type} category={post.category} />
+        </div>
+        <h3>
+          <Link href={href}>{post.title}</Link>
+        </h3>
+        {post.dek && <p className="excerpt">{post.dek}</p>}
+        <CardMeta post={post} />
+      </div>
+    </article>
+  );
+}
