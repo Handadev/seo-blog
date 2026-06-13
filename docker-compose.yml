@@ -1,14 +1,21 @@
 # ============================================================================
-# 와우인포(WowInfo) — 로컬/운영 compose (infra §4)
-# M0: postgres 만 활성. backend/frontend 빌드 블록은 Dockerfile 작성(M8, T8.x) 전까지 보류.
-# 로컬 개발: `docker compose up -d postgres` 로 DB만 띄우고,
-#            backend(`./gradlew bootRun`)·frontend(`npm run dev`)는 호스트에서 직접 실행.
+# 와우인포(WowInfo) — 운영/로컬 compose (infra §4)
+# 운영: `docker compose up -d` 로 postgres → backend(Flyway) → frontend 순 부팅.
+# 로컬 개발: `docker compose up -d postgres` 로 DB만 띄우고 be/fe 는 호스트에서 직접 실행해도 됨.
+# 외부 노출 포트는 모두 127.0.0.1 바인딩 — 유일한 입구는 nginx(+cloudflared). (infra §4.1)
 # ============================================================================
+x-logging: &default-logging          # 로그 로테이션 (infra §8.1)
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:16
     container_name: wowinfo-pg
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -26,66 +33,76 @@ services:
       timeout: 5s
       retries: 5
 
-  # ── backend (WebFlux) — M8(T8.x)에서 backend/Dockerfile 작성 후 활성화 ──
-  # backend:
-  #   build: ./backend
-  #   container_name: wowinfo-be
-  #   restart: unless-stopped
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy            # DB 준비 후 부팅(Flyway 마이그레이션)
-  #   environment:
-  #     SPRING_R2DBC_URL:      ${R2DBC_URL}
-  #     SPRING_R2DBC_USERNAME: ${POSTGRES_USER}
-  #     SPRING_R2DBC_PASSWORD: ${POSTGRES_PASSWORD}
-  #     SPRING_FLYWAY_URL:     ${JDBC_URL}       # Flyway 는 JDBC 로 부팅 시 실행(data-model §9)
-  #     SPRING_PROFILES_ACTIVE: prod
-  #     APP_JWT_PRIVATE_KEY:   ${JWT_PRIVATE_KEY}
-  #     APP_JWT_PUBLIC_KEY:    ${JWT_PUBLIC_KEY}
-  #     APP_OTP_ENC_KEY:       ${OTP_ENC_KEY}
-  #     APP_PREVIEW_SECRET:    ${PREVIEW_SECRET}
-  #     APP_COOKIE_SECRET:     ${COOKIE_SECRET}
-  #     APP_UPLOAD_DIR:        ${UPLOAD_DIR}
-  #     APP_CORS_ORIGIN:       ${CORS_ORIGIN}
-  #     APP_OTP_ISSUER:        ${OTP_ISSUER}
-  #     CF_API_TOKEN:          ${CF_API_TOKEN}
-  #     CF_ZONE_ID:            ${CF_ZONE_ID}
-  #     CF_PURGE_ENABLED:      ${CF_PURGE_ENABLED}
-  #     TZ: Asia/Seoul
-  #   volumes:
-  #     - ${UPLOAD_DIR_HOST}:/data/uploads        # 업로드 디렉터리 bind mount
-  #   ports:
-  #     - "127.0.0.1:8080:8080"
-  #   networks: [wowinfo-net]
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
-  #     interval: 15s
-  #     timeout: 5s
-  #     retries: 5
+  backend:
+    build: ./backend
+    container_name: wowinfo-be
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      postgres:
+        condition: service_healthy             # DB 준비 후 부팅(Flyway 마이그레이션)
+    environment:
+      SPRING_R2DBC_URL:      ${R2DBC_URL}
+      SPRING_R2DBC_USERNAME: ${POSTGRES_USER}
+      SPRING_R2DBC_PASSWORD: ${POSTGRES_PASSWORD}
+      SPRING_FLYWAY_URL:     ${JDBC_URL}        # Flyway 는 JDBC 로 부팅 시 실행(data-model §9)
+      SPRING_PROFILES_ACTIVE: prod
+      JWT_PRIVATE_KEY:   ${JWT_PRIVATE_KEY}     # RS256/EdDSA 비대칭 서명(security S-3)
+      JWT_PUBLIC_KEY:    ${JWT_PUBLIC_KEY}
+      OTP_ENC_KEY:       ${OTP_ENC_KEY}         # otp_secret AES-GCM 암호화(X-10)
+      PREVIEW_SECRET:    ${PREVIEW_SECRET}      # DRAFT 프리뷰 토큰 HMAC — 발급·검증 모두 백엔드(X-16)
+      UPLOAD_DIR:        ${UPLOAD_DIR}
+      UPLOAD_BASE_URL:   ${UPLOAD_BASE_URL:-/uploads}
+      OTP_ISSUER:        ${OTP_ISSUER}
+      # 캐시 무효화 — Next revalidate webhook(내부망) + Cloudflare purge
+      REVALIDATE_URL:    ${REVALIDATE_URL:-http://frontend:3000/api/revalidate}
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET}
+      CF_API_TOKEN:      ${CF_API_TOKEN}
+      CF_ZONE_ID:        ${CF_ZONE_ID}
+      CF_PURGE_ENABLED:  ${CF_PURGE_ENABLED}
+      TZ: Asia/Seoul
+    volumes:
+      - ${UPLOAD_DIR_HOST}:/data/uploads         # 업로드 디렉터리 bind mount (호스트 ↔ 컨테이너)
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks: [wowinfo-net]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s                          # Flyway·부팅 여유
 
-  # ── frontend (Next.js) — M8(T8.x)에서 frontend/Dockerfile 작성 후 활성화 ──
-  # frontend:
-  #   build: ./frontend
-  #   container_name: wowinfo-fe
-  #   restart: unless-stopped
-  #   depends_on: [backend]
-  #   environment:
-  #     INTERNAL_API_BASE: http://backend:8080    # 서버 컴포넌트 → 백엔드 내부 호출
-  #     NEXT_PUBLIC_SITE_URL: ${SITE_URL}
-  #     REVALIDATE_SECRET:    ${REVALIDATE_SECRET}
-  #     JWT_PUBLIC_KEY:       ${JWT_PUBLIC_KEY}    # Edge 미들웨어 서명검증(공개키만)
-  #     TZ: Asia/Seoul
-  #   ports:
-  #     - "127.0.0.1:3000:3000"
-  #   networks: [wowinfo-net]
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
-  #     interval: 15s
-  #     timeout: 5s
-  #     retries: 5
+  frontend:
+    build: ./frontend
+    container_name: wowinfo-fe
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      # 서버 컴포넌트가 컨테이너 네트워크로 백엔드 직접 호출(I-9)
+      INTERNAL_API_BASE:    http://backend:8080
+      NEXT_PUBLIC_SITE_URL: ${SITE_URL}
+      SITE_URL:             ${SITE_URL}
+      # prod 는 same-origin 상대경로(/api/*) → nginx → 백엔드. 빈 값이면 상대경로 사용(M5-2)
+      NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-}
+      REVALIDATE_SECRET:    ${REVALIDATE_SECRET} # 내부 webhook 토큰 검증
+      JWT_PUBLIC_KEY:       ${JWT_PUBLIC_KEY}     # proxy(미들웨어) JWT 서명검증(공개키만)
+      TZ: Asia/Seoul
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [wowinfo-net]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
 volumes:
-  pgdata:
+  pgdata:                                        # 논리백업(pg_dump)과 별개의 영속화(infra §7)
 
 networks:
   wowinfo-net:
