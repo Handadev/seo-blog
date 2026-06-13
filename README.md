@@ -4,7 +4,7 @@
 
 - **명세(SSOT)**: [`doc/base_concept.md`](doc/base_concept.md), [`doc/spec/`](doc/spec/), 결정 로그 [`doc/spec/README.md`](doc/spec/README.md)
 - **개발 태스크**: [`doc/tasks.md`](doc/tasks.md) (M0~M8)
-- **현재 단계**: **M5 — 검색·조회수·랭킹 완료**(검색 화면·조회수 버퍼 파이프라인·홈 랭킹 갱신)
+- **현재 단계**: **M6 완료(백엔드+프론트)** — 1웨이브 백엔드(인증 OTP·RBAC+CSRF·글 CRUD·살균·업로드·캐시 무효화·예약 발행·프리뷰, 173 tests green) + 2웨이브 프론트(관리자 셸·로그인 3-step·대시보드·글목록·TipTap 에디터·프리뷰, tsc·build green). E2E(T6.22)는 실환경 통합 실행 시 검증. 다음: M7(구조/설정·홈 빌더·테마 스튜디오)
 
 ## 저장소 구조
 
@@ -70,7 +70,9 @@ docker compose down -v         # 볼륨(pgdata)까지 삭제 — DB 초기화
 | M3 | 프론트 이식+연동(공개 화면 6종 — 홈·카테고리·기사·리뷰·리뷰허브·태그) | ✅ 완료 |
 | M4 | SEO(메타·JSON-LD·sitemap·robots·RSS)+법적페이지 5종+다크/라이트 토글 | ✅ 완료 |
 | M5 | 검색 화면(/search)+조회수 버퍼 파이프라인+홈 랭킹 갱신 | ✅ 완료 |
-| M6~M8 | 관리자 인증·에디터·빌더·운영 | 예정 |
+| M6 (1웨이브: 백엔드) | 관리자 인증(JWT·OTP·refresh 회전)·RBAC+CSRF·글 CRUD·HTML 살균·이미지 업로드(WebP)·캐시 무효화·예약 발행·프리뷰 토큰 (T6.1~6.14) | ✅ 완료 |
+| M6 (2웨이브: 프론트) | 관리자 셸(Tailwind 격리)·proxy 가드·로그인 3-step·대시보드·글목록·에디터(TipTap)·프리뷰 (T6.15~6.21) | ✅ 완료 |
+| M7~M8 | 구조/설정 관리·홈 빌더·테마 스튜디오·운영 | 예정 |
 
 ## 결정 기록 / 규약
 
@@ -82,3 +84,11 @@ docker compose down -v         # 볼륨(pgdata)까지 삭제 — DB 초기화
 - **결정 M4-2 (SearchAction 이연)**: WebSite JSON-LD의 SearchAction이 미구현(M5)·robots Disallow된 `/search`를 가리키는 모순 → M4에선 SearchAction 제거(WebSite 노드만 방출), **M5 검색화면 구현 시 재추가**(M5에서 재연결 완료).
 - **결정 M5-1 (조회수 버퍼 — hot row 회피)**: 앱 메모리 버퍼(`ConcurrentHashMap`)에 +1 즉시 응답(DB 무접근) → `@Scheduled` 60초 배치 `UPDATE view_count += delta`로 일괄 반영(**단일 reactive 트랜잭션**으로 원자화 — 부분 실패 시 롤백·재시도 안전). 표시값 = DB + 버퍼 미반영분. **SIGTERM 종료훅(`SmartLifecycle.stop`)에서 잔량 1회 flush**(X-28). 디바운스는 HttpOnly 쿠키(쿠키명 SHA-256 절단으로 충돌 회피). 단일 인스턴스 전제(D-5), `CountingService` 인터페이스로 추상화(NFR-11 — Redis 교체 대비).
 - **결정 M5-2 (ViewCount 섬 fetch 경로 — I-9)**: 조회수는 클라이언트 섬이 same-origin `${NEXT_PUBLIC_API_BASE ?? ''}/api/posts/{slug}/view`로 POST(`credentials:include`). prod는 nginx가 `/api/*`를 백엔드로 라우팅(상대경로), dev는 `NEXT_PUBLIC_API_BASE=http://localhost:8080` + 백엔드 CORS(local 프로파일 한정). **Next route handler를 `/api/*` 아래 두지 않음**(I-9 — nginx가 외부 `/api/*`를 전부 WebFlux로 보냄). "조회수 변경→revalidate" 안티패턴 금지(클라 fetch만).
+- **결정 M6-AUTH-1 (보안 필터 에러 포맷)**: CSRF·rate-limit는 `WebFilter`라 `@RestControllerAdvice`(GlobalExceptionHandler)가 못 잡는다 → `FilterErrorWriter`가 단일 `ApiError`(api-spec §1.4) JSON을 수동 작성(429는 `Retry-After` 동반). JWT는 비대칭 RS256/EdDSA(nimbus-jose-jwt, 자체 JSON이라 Jackson 2/3 충돌 없음). `parse()`는 서명·`exp`·`typ`(혼용 거부)에 더해 `iss`(issuer)까지 검증.
+- **결정 M6-AUTH-2 (OTP 방어 — X-9 단일 인스턴스)**: TOTP 리플레이 가드는 `ConcurrentHashMap.compute` 원자 연산(직전 step < 현재 step일 때만 승자 1건 통과). OTP 검증 실패도 password 실패와 동일하게 **per-account 잠금 카운터**에 반영(IP rate-limit과 독립 2중 방어). `otp_pending`은 `jti` 부여 후 검증 성공 시 1회성 소각. 재등록(setup) 시 리플레이 기록 초기화. rate-limit·replay·소각셋은 앱 메모리(X-9 단일 인스턴스 전제 — 수평 확장 시 Redis 이전). BCrypt는 `boundedElastic`로 오프로드(이벤트루프 비블로킹).
+- **결정 M6-1 (DRAFT robots_index 정책)**: 작성 시 DRAFT라고 `robots_index`를 강제 `false`로 저장하지 **않고** 작성자 의도값(기본 true)을 보존한다. noindex 강제는 **저장 컬럼이 아니라 서빙 경로의 책임** — 공개 상세는 PUBLISHED만 서빙(`PostService`), DRAFT 미리보기는 `PostPreviewController`가 `robotsIndex=false`를 별도 강제. (이전 구현은 예약 발행 글이 발행 후에도 noindex로 남는 버그 → team-verify에서 발견·수정, 회귀테스트 추가.)
+- **결정 M6-2 (preview 토큰 시크릿 fail-fast)**: `GET /api/posts/preview/{token}`은 무인증(`permitAll`) → `PREVIEW_SECRET` 미설정 시 하드코딩 상수 폴백은 prod에서 DRAFT 위조 조회를 허용(보안리뷰 HIGH). 정책: 비-local·비-test 프로파일에서 미설정이면 **기동 실패(IllegalStateException)**, local·test는 `SecureRandom` ephemeral 키(발급=검증 동일 인스턴스라 무해). 동일 패턴을 JWT 키·OTP enc-key에도 적용(미설정 시 dev 자동생성+경고).
+- **결정 M6-3 (업로드 DoS 상한 / 이연 런치게이트)**: 업로드는 `Content-Length` 사전검사로 join 이전 413 거부 + `spring.webflux.multipart.max-disk-usage-per-part`(11MB) 초과 시 `DataBufferLimitException`→413 + join 후 10MB 재검사(3중). **이연(런치게이트)**: ① `X-Forwarded-For` 신뢰는 nginx가 inbound XFF를 **replace**(append 아님)하는 전제 — infra 배포 체크리스트로 검증 ② 보안 헤더(HSTS·nosniff·CSP 등 §8.3)는 nginx 소유 ③ 인메모리 rate-limit/replay 상태는 X-9 단일 인스턴스 전제(다중화 시 Redis).
+- **결정 M6-FE-1 (관리자 Tailwind 격리 · Next 16 proxy)**: 공개 영역은 Tailwind 미도입 유지, 관리자만 Tailwind v4 — `.admin-root` 스코프 + preflight(base 리셋) 격리로 공개 `globals.css`를 오염시키지 않는다(빌드 시 admin/public CSS 청크 분리·public 청크 preflight 마커 0건 실측). Next 16에서 `middleware.ts`는 deprecated → **`proxy.ts`**로 `/admin/*` 표면 가드(`jose` 공개키 서명·만료만, 권위 인가는 백엔드 — S-3 하이브리드)+`X-Robots-Tag noindex`. 어드민 독립 테마(localStorage `admin-theme`, 공개 `ctd-theme`과 분리).
+- **결정 M6-FE-2 (admin API 클라이언트 · 읽기/쓰기 status 분리)**: `adminFetch`가 CSRF double-submit(`csrf_token` 쿠키→`X-CSRF-Token` 헤더, auth 경로 제외)·401 시 `/auth/refresh` 1회 자동 재시도·refresh 실패(409 재사용 탐지 포함) 시 강제 `signOut`+`/admin/login` 리다이렉트를 담당. **status 타입을 읽기/쓰기로 분리** — 쓰기 `PostWriteStatus=DRAFT|PUBLISHED`(백엔드 write 계약), 예약 발행은 `status:DRAFT`+미래 `publishedAt`(SCHEDULED 리터럴 전송 금지 — 백엔드 422 회피, 스케줄러가 도래 시 PUBLISHED 전환), 읽기/목록 필터는 `SCHEDULED` 파생값 유지.
+- **결정 M6-FE-3 (에디터 커스텀노드 살균 정합 — WYSIWYG)**: TipTap 커스텀노드 산출 마크업을 백엔드 `HtmlSanitizer` 허용표(security-spec §6.1)와 **동일 클래스**로 맞춰 발행 후에도 보존되게 한다 — CTA=`a.btn`, 콜아웃=`div.callout`, 임베드=`figure.embed > iframe`(youtube/youtube-nocookie/vimeo 화이트리스트로 URL 정규화). 공개 `.prose`에 동일 클래스 스타일을 추가해 에디터↔공개 WYSIWYG를 일치시킨다(이전 `a.cta-block`·`div.embed[data-url]`은 살균에서 제거되어 깨지던 것 — team-verify에서 발견·수정). 스펙표는 플랫 입력→저장 시 단일 그룹 `[{group:"",rows}]` 래핑(X-26), 자동저장은 in-flight 락+타이머 취소로 발행과 직렬화.

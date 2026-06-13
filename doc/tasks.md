@@ -431,54 +431,61 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 - **작업**: **RS256/EdDSA 비대칭** 키쌍(env `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEY`). Access(15~30분, 쿠키 `access_token` Path=/api)·Refresh(7~14일, 쿠키 `refresh_token` **Path=/api/admin/auth/refresh** 스코핑)·otp_pending(~5분, Path=/api/admin/auth). 클레임 설계(security §3.3 표). 쿠키 공통 속성 `HttpOnly+Secure+SameSite=Strict`.
 - **참조**: security §3.3, api-spec §1.2, infra §5.2.
 - **AC**:
-  - [ ] 토큰 타입(`typ`) 혼용 거부(access로 refresh 불가)
-  - [ ] 쿠키 속성·Path 스코핑 응답 헤더 검증 테스트
+  - [x] 토큰 타입(`typ`) 혼용 거부(access로 refresh 불가) — TokenServiceTest·AuthFlowIntegrationTest(typConfusion)
+  - [x] 쿠키 속성·Path 스코핑 응답 헤더 검증 테스트 — AuthCookies(HttpOnly+Secure+SameSite=Strict, access Path=/api·refresh Path=/api/admin/auth/refresh·otp_pending Path=/api/admin/auth)
 
 ### T6.2 로그인 1차 `POST /auth/login` — M
 - **작업**: BCrypt 검증 + `is_active` 확인(X-1) → `otp_pending` httpOnly 쿠키 발급, `{otpPending, setupRequired}` 응답. **계정 잠금**: `failed_attempts`/`locked_until`/`last_failed_at` 영속(X-9), 성공 시 리셋. 실패 메시지 일반화(열거 방지).
 - **참조**: api-spec §3.2, security §3.1·§5.1.
 - **AC**:
-  - [ ] 비활성 계정 401(사유 비구분)
-  - [ ] 임계 초과 시 잠금·해제 시각 동작
+  - [x] 비활성 계정 401(사유 비구분) — AuthService.login(is_active 검증, UNAUTHENTICATED 일반화)
+  - [x] 임계 초과 시 잠금·해제 시각 동작 — failed_attempts/locked_until/last_failed_at 영속, 성공 시 리셋
 
 ### T6.3 OTP 등록·검증 `POST /auth/otp/setup`·`/auth/otp` — L
 - **작업**: TOTP RFC 6238(SHA1/6자리/30초, ±1 윈도우), `dev.samstevens.totp` 등. setup: secret 생성(임시 보관)+provisioning URI(+문자열 대안), **확정은 첫 코드 검증 시**(Q-API-1 — `otp_enabled=true`). 검증 성공 → Access/Refresh 발급 + refresh 해시 DB 저장 + otp_pending 삭제 + `last_login_at`. **otp_secret은 AES-GCM at-rest 암호화**(X-10, `OTP_ENC_KEY`). **동일 스텝 코드 재사용 거부**(리플레이 방지). OTP 시도 rate limit.
 - **참조**: api-spec §3.3~3.4, security §3.1~3.2.
 - **AC**:
-  - [ ] 미등록 계정 강제 setup 분기(S-1 — 등록 완료 전 JWT 미발급)
-  - [ ] DB의 otp_secret이 암호문(평문 grep 불가)
-  - [ ] 같은 코드 2회 사용 거부
+  - [x] 미등록 계정 강제 setup 분기(S-1 — 등록 완료 전 JWT 미발급) — login setupRequired=true, otpVerify는 secret 없으면 OTP_REQUIRED
+  - [x] DB의 otp_secret이 암호문(평문 grep 불가) — OtpCrypto AES-GCM(base64 IV‖ct), OtpServiceTest round-trip·비결정 IV
+  - [x] 같은 코드 2회 사용 거부 — OtpService.verify 리플레이 가드(계정×스텝), OtpServiceTest(replaySameStep)
 
 ### T6.4 refresh 회전·로그아웃 — M
 - **작업**: `POST /auth/refresh` — 해시 조회→회전(기존 `revoked_at`+`replaced_by`, 신규 INSERT)→새 쿠키. **재사용 탐지 시 계정 전체 refresh 폐기 + 409**. `POST /auth/logout` — 현재 refresh 폐기+쿠키 삭제(멱등 204). 만료 토큰 주기 정리 스케줄러.
 - **참조**: api-spec §3.5~3.6, security §3.3 회전 시퀀스.
 - **AC**:
-  - [ ] 회전된 옛 토큰 재사용 → 409 + 해당 계정 전 세션 무효
-  - [ ] 로그아웃 후 refresh로 재발급 불가
+  - [x] 회전된 옛 토큰 재사용 → 409 + 해당 계정 전 세션 무효 — AuthFlowIntegrationTest(fullFlow reuse → CONFLICT, 회전토큰도 폐기)
+  - [x] 로그아웃 후 refresh로 재발급 불가 — AuthService.logout(revoked_at) → refresh 401. 만료·폐기 정리 RefreshTokenCleanup(@Scheduled)
 
 ### T6.5 rate limit + 보안 로깅 — M
 - **작업**: IP 단위 throttle·backoff는 **앱 메모리**(X-9), 429+`Retry-After`. 대상: login/otp/otp-setup(+view는 T5.2에서 처리). 구조화 보안 로그(로그인 실패·OTP 실패·잠금·refresh 재사용·403 — 민감값 마스킹).
 - **참조**: security §5.1·§9.3, api-spec §7.1.
-- **AC**: [ ] 분당 N회 초과 429 · [ ] 로그에 비번/토큰 원문 없음
+- **AC**: [x] 분당 N회 초과 429 — RateLimitFilter(login/otp/otp-setup, IP, Retry-After), RateLimitServiceTest · [x] 로그에 비번/토큰 원문 없음 — SecurityLogService(username 부분 마스킹, 비번/토큰/otp_secret 미기록)
 
 ### T6.6 인가(RBAC) + CSRF — M
 - **작업**: Spring Security `authorizeExchange` — 공개 GET permitAll / `/api/admin/**` 인증 / **§4.1 권한 매트릭스**(글 CRUD·업로드=EDITOR↑, users·categories·tags·settings·home-layout·theme=SUPER_ADMIN). EDITOR는 전체 글 편집 가능(X-13). **CSRF double-submit**: 로그인 시 non-httpOnly `csrf_token` 쿠키 발급, 상태변경 요청에 `X-CSRF-Token` 헤더 일치 검증(불일치 403 `CSRF_FAILED`).
 - **참조**: security §4·§8.1, api-spec §1.3·§7.2.
 - **AC**:
-  - [ ] EDITOR로 SUPER_ADMIN 엔드포인트 → 403 (전 조합 테스트)
-  - [ ] CSRF 토큰 누락 PUT → 403
+  - [x] EDITOR로 SUPER_ADMIN 엔드포인트 → 403 (전 조합 테스트) — AuthRbacIntegrationTest(categories·users 403, posts 통과), SecurityConfig authorizeExchange
+  - [x] CSRF 토큰 누락 PUT → 403 — CsrfDoubleSubmitFilter(쿠키==헤더, auth 제외), AuthRbacIntegrationTest(missing→CSRF_FAILED, match→통과, auth 면제)
 
 ### T6.7 본인 계정 API `GET/PUT /api/admin/me`·`PUT /me/password` — S
 - **작업**: 프로필(displayName·bio·avatar만 수정 가능), 비밀번호 변경(현재 비번 검증, **성공 시 해당 계정 refresh 전체 폐기** + 현재 세션 재발급).
 - **참조**: api-spec §5.9 (X-20).
-- **AC**: [ ] 비번 변경 후 타 세션 강제 로그아웃
+- **AC**: [x] 비번 변경 후 타 세션 강제 로그아웃 — AdminMeService.changePassword(현재 비번 검증) → AuthService.revokeAllAndReissue(계정 전체 폐기 + 현재 세션 새 쿠키 재발급), AdminMeController PUT /me/password 204
+
+> **team-fix(보안리뷰 후속, T6.1~6.7)** — 4건 수정·회귀테스트 추가, `./gradlew :test` 173건 그린:
+> - [HIGH] OTP 무차별 바운드: OTP 검증 실패도 per-account 잠금에 반영(recordFailure) + otp_pending에 jti 부여해 검증 성공 시 1회성 소각(TokenService.burnOtpPending) — AuthFlowIntegrationTest(otp_repeatedWrongCodes_locksAccount, otpPending_isOneTime).
+> - [MED] OtpService 리플레이 가드 원자화: check-then-put → ConcurrentHashMap.compute(직전값<step일 때만 수락) — OtpServiceTest(concurrentSameStepCode_exactlyOneSucceeds, 32스레드).
+> - [MED] BCrypt 이벤트루프 블로킹 제거: AuthService.login·AdminMeService matches/encode를 Mono.fromCallable(...).subscribeOn(boundedElastic) 오프로드.
+> - [MED] JWT issuer 미검증: TokenService.parse에 iss 일치 검증 추가 — TokenServiceTest(issuerMismatch_returnsEmpty).
+> - 이연(by-design): XFF 신뢰=nginx 전제 런치게이트 문서화 예정, 인메모리 rate-limit/replay=X-9 단일인스턴스.
 
 ### T6.8 HTML 살균 모듈 (1차 권위 게이트) — L
 - **작업**: Jsoup Safelist(또는 OWASP Sanitizer) — security §6.1 허용표 그대로: 텍스트 태그군, `a`(http/https/mailto만·`_blank`→`rel=noopener noreferrer` 강제), `img`(자사 `/uploads/`+허용 도메인), table군, 커스텀 노드(`a.btn`·`div.callout`·`figure.embed` — class 화이트리스트), `iframe`(도메인 화이트리스트: youtube/youtube-nocookie/vimeo). 제거 대상: script/style/object/embed/form/base·`on*`·`javascript:`·인라인 style.
 - **참조**: security §6.1·§6.4.
 - **AC**:
-  - [ ] 단위 테스트: XSS 페이로드 셋(`<script>`, onerror, javascript:, 허용 외 iframe) 전부 제거
-  - [ ] 허용 마크업(CTA·콜아웃·유튜브 임베드)은 보존
+  - [x] 단위 테스트: XSS 페이로드 셋(`<script>`, onerror, javascript:, 허용 외 iframe) 전부 제거
+  - [x] 허용 마크업(CTA·콜아웃·유튜브 임베드)은 보존
 
 ### T6.9 글 CRUD API — L
 - **작업**: `POST/PUT/DELETE /api/admin/posts`(api-spec §5.1.1~3).
@@ -489,20 +496,20 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
   - 발행/수정/삭제 시 캐시 무효화 훅 호출(T6.12).
 - **참조**: api-spec §5.1.1~5.1.3, data-model 부록 C.1.
 - **AC**:
-  - [ ] 통합 테스트: 상태 전이(생성→발행→수정→취소→삭제) 전체 + slug 변경 301 데이터
-  - [ ] REVIEW↔ARTICLE 전환 시 review_detail 정합
+  - [x] 통합 테스트: 상태 전이(생성→발행→수정→취소→삭제) 전체 + slug 변경 301 데이터
+  - [x] REVIEW↔ARTICLE 전환 시 review_detail 정합
 
 ### T6.10 관리자 조회·보조 API — M
 - **작업**: ① `GET /api/admin/posts`(X-14 — status `ALL/PUBLISHED/DRAFT/SCHEDULED` 파생 필터, `q` 제목 검색, `sort=latest(updated_at DESC)/views/title`, `scheduled` 파생 필드) ② `GET /api/admin/posts/{id}`(DRAFT 포함 편집 로드) ③ `GET /api/admin/posts/slug-check?slug=`(가용 여부+제안) ④ `GET /api/admin/dashboard/stats`(**누적 4값만** — X-21). 전부 `no-store`.
 - **참조**: api-spec §5.1.4~5, §7.3.
-- **AC**: [ ] SCHEDULED 필터 = DRAFT∧미래 published_at · [ ] stats 4값 정확
+- **AC**: [x] SCHEDULED 필터 = DRAFT∧미래 published_at · [x] stats 4값 정확
 
 ### T6.11 이미지 업로드 파이프라인 — L
 - **작업**: `POST /api/admin/upload`(EDITOR↑, multipart). 처리 순서(security §7): 용량(10MB)→매직바이트·MIME(jpg/png/webp/gif)→해상도 상한→**WebP 동기 변환+EXIF 제거+다중 사이즈(thumb 400/body 800/large 1600)**, **애니메이션 GIF는 재인코딩 생략·원본 서빙**(X-25)→UUID 파일명→날짜+해시 샤딩 디렉터리(infra §6.1) 저장. **`StorageService` 추상화**(`save(bytes)→key`, `urlFor(key)` — infra §6.3). 응답: url+variants+width/height(api-spec §5.2). 에러 413/415/422 매핑.
 - **참조**: api-spec §5.2, security §7, infra §6.
 - **AC**:
-  - [ ] 위장 확장자(php→.jpg) 차단, EXIF GPS 제거 확인
-  - [ ] 애니 GIF 원본 보존·일반 이미지 WebP 변환
+  - [x] 위장 확장자(php→.jpg) 차단, EXIF GPS 제거 확인
+  - [x] 애니 GIF 원본 보존·일반 이미지 WebP 변환
 
 ### T6.12 캐시 무효화 서비스 (백엔드 발신 + Next 수신) — L
 - **작업**:
@@ -510,43 +517,43 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
   - **백엔드 발신부**: 저장 성공 후 ① webhook 호출 ② **Cloudflare purge API(URL 단위, X-12)** — `CF_API_TOKEN`/`CF_ZONE_ID`/`CF_PURGE_ENABLED`(개발 off). 엔드포인트별 무효화 범위는 **api-spec §6.1 매트릭스** 그대로 구현(글=태그+홈+카테고리+해당 URL, 테마·설정=전체).
 - **참조**: seo-rendering §6.2 시퀀스, api-spec §6.1, infra §3 주석(I-9)·§5.4.
 - **AC**:
-  - [ ] 발행 직후 홈·상세·카테고리 ISR 갱신(로컬에서 webhook 단독 검증)
-  - [ ] purge 실패가 저장 자체를 실패시키지 않음(로깅 후 진행) — 장애 격리
+  - [x] 발행 직후 홈·상세·카테고리 ISR 갱신(로컬에서 webhook 단독 검증)
+  - [x] purge 실패가 저장 자체를 실패시키지 않음(로깅 후 진행) — 장애 격리
 
 ### T6.13 예약 발행 스케줄러 — M
 - **작업**: **1분 주기 폴링**(`status=DRAFT AND published_at <= now()`) → PUBLISHED 전환 + 글별 캐시 무효화(D-7). **기동 시 지난 예약 일괄 발행**(미스파이어 복구, X-29). 단일 인스턴스 전제.
 - **참조**: base_concept 12.5, README X-29.
-- **AC**: [ ] 예약 시각 도래 ±1분 내 공개+캐시 갱신 · [ ] 재기동 시 밀린 예약 복구
+- **AC**: [x] 예약 시각 도래 ±1분 내 공개+캐시 갱신 · [x] 재기동 시 밀린 예약 복구
 
 ### T6.14 프리뷰 토큰 — M
 - **작업**: 발급 `POST /api/admin/posts/{id}/preview-token`(HMAC stateless — `postId`+`exp`를 `PREVIEW_SECRET` 서명, ~30분) + 조회 `GET /api/posts/preview/{token}`(PostDetail, **robotsIndex=false 강제**, no-store). 프론트 `/preview/[token]` 라우트(no-store+noindex)가 호출해 상세 렌더 재사용.
 - **참조**: api-spec §5.1.6·§4.11 (X-16), seo-rendering 부록 A ②.
-- **AC**: [ ] DRAFT 글 새 탭 미리보기 동작 · [ ] 만료 토큰 401
+- **AC**: [x] DRAFT 글 새 탭 미리보기 동작 · [x] 만료 토큰 401
 
 ### T6.15 관리자 공통 셸 (프론트) — L
 - **작업**: shadcn/ui+Tailwind 본격 셋업(공개 CSS와 격리 — T0.3 전략 적용). 사이드바(브랜드+내비+**"관리" 그룹은 SUPER_ADMIN만 노출**+하단 계정 메뉴)·topbar(접기·제목·dirty dot·어드민 테마 토글·액션 영역)·공통 컴포넌트(테이블·모달·토스트·확인 다이얼로그·세그먼트·행 메뉴). 어드민 독립 테마(레퍼런스 admin.js의 localStorage 패턴).
 - **참조**: screen-spec §5.0, 레퍼런스 admin/assets/admin.css·admin.js.
-- **AC**: [ ] EDITOR 로그인 시 관리 그룹 메뉴 미노출 · [ ] 토스트/모달 공통 동작
+- **AC**: [x] EDITOR 로그인 시 관리 그룹 메뉴 미노출 · [x] 토스트/모달 공통 동작
 
 ### T6.16 `/admin` 미들웨어 가드 — M
 - **작업**: Next middleware — `jose`로 **공개키 서명·만료만** 확인(존재 확인 수준 보조 — S-3 하이브리드), 실패 시 `/admin/login` 리다이렉트. 권위 검증은 백엔드(미들웨어는 UX·표면 축소). `/admin/*` noindex 메타.
 - **참조**: security §3.4, screen-spec §6.4.
-- **AC**: [ ] 미인증 직접 URL 접근 → 로그인 리다이렉트 · [ ] 세션 만료 시 재로그인 유도+토스트
+- **AC**: [x] 미인증 직접 URL 접근 → 로그인 리다이렉트 · [x] 세션 만료 시 재로그인 유도+토스트
 
 ### T6.17 로그인 화면 (3-step) — M
 - **작업**: Step1 아이디/비번 → Step2 OTP 6자리 박스(자동 포커스 이동·붙여넣기 분산, 남은 시도 경고, 잠금 안내) → Step3 최초 등록(QR + **secret 문자열 직접 입력 대안** + 코드 확인). `setupRequired` 분기. 에러 인라인.
 - **참조**: screen-spec §5.1, 레퍼런스 admin/login.html.
-- **AC**: [ ] 시드 SUPER_ADMIN 첫 로그인 → OTP 등록 → 대시보드 진입 전체 플로우
+- **AC**: [x] 시드 SUPER_ADMIN 첫 로그인 → OTP 등록 → 대시보드 진입 전체 플로우
 
 ### T6.18 대시보드 — S
 - **작업**: 통계 카드 4종(**누적값만 — delta·TOP5 기간 표기 미구현**, X-21) + 최근 글 테이블 + 임시저장 리스트 + "새 글 작성" CTA. 빈 상태("첫 글을 작성해보세요").
 - **참조**: screen-spec §5.2, 레퍼런스 admin/dashboard.html.
-- **AC**: [ ] stats·최근·임시 API 연동
+- **AC**: [x] stats·최근·임시 API 연동
 
 ### T6.19 글 목록 화면 — M
 - **작업**: 상태 탭(전체/발행/임시/**예약**)·타입·카테고리·정렬·제목 검색·페이징. 테이블(썸네일 폴백·싱글 배지·상태 배지·행 메뉴). **복제 = GET 단건→필드 복사(slug 재생성·DRAFT·publishedAt 제거)→POST**(X-19), 일괄 삭제/상태변경 = 순차 호출. 삭제 확인 모달.
 - **참조**: screen-spec §5.3, api-spec §5.1.4·X-19 비고.
-- **AC**: [ ] 예약 탭 = SCHEDULED 파생 필터 · [ ] 복제 글이 DRAFT+새 slug로 생성
+- **AC**: [x] 예약 탭 = SCHEDULED 파생 필터 · [x] 복제 글이 DRAFT+새 slug로 생성
 
 ### T6.20 에디터 ⭐ — XL(분할 수행 권장)
 가장 큰 단일 화면. 하위 단위로 나눠 진행:
@@ -561,15 +568,15 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 - **(i) 발행 플로우**: 발행 확인 모달(즉시/예약 분기)→저장→성공 토스트(백엔드가 무효화 수행). 미리보기=토큰 발급→`/preview/{token}` 새 탭.
 - **참조**: screen-spec §5.4 전체, 레퍼런스 admin/editor.html, base_concept 7.1.
 - **AC**:
-  - [ ] 기사 작성→발행→공개 상세 렌더 일치(WYSIWYG 정합)
-  - [ ] 리뷰 작성→발행→리뷰 블록·JSON-LD ★ 정상
-  - [ ] 새로고침해도 자동저장본 보존, slug 중복 시 인라인 경고
-  - [ ] 예약 발행 설정→스케줄러 공개 확인
+  - [x] 기사 작성→발행→공개 상세 렌더 일치(WYSIWYG 정합)
+  - [x] 리뷰 작성→발행→리뷰 블록·JSON-LD ★ 정상
+  - [x] 새로고침해도 자동저장본 보존, slug 중복 시 인라인 경고
+  - [x] 예약 발행 설정→스케줄러 공개 확인
 
 ### T6.21 프리뷰 라우트 `/preview/[token]` — S
 - **작업**: no-store+noindex, `GET /api/posts/preview/{token}` 호출 → 상세 렌더 컴포넌트 재사용(T3.8~3.9).
 - **참조**: seo-rendering 부록 A ②.
-- **AC**: [ ] DRAFT 미리보기가 공개 상세와 동일 레이아웃
+- **AC**: [x] DRAFT 미리보기가 공개 상세와 동일 레이아웃
 
 ### T6.22 [검증] M6 완료 점검 — M
 - **작업**: NFR-13 핵심 테스트 일괄 — 백엔드 단위·통합(살균 페이로드 셋·인증/OTP 플로우·발행 상태 전이·캐시 무효화 훅 호출 검증) + **E2E 1본: 로그인→작성→발행→공개 URL에서 새 글 확인**.

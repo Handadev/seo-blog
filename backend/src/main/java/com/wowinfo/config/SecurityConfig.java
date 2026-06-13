@@ -1,12 +1,27 @@
 package com.wowinfo.config;
 
+import com.wowinfo.domain.enums.AdminRole;
+import com.wowinfo.security.AuthProperties;
+import com.wowinfo.security.CsrfDoubleSubmitFilter;
+import com.wowinfo.security.JwtAuthenticationFilter;
+import com.wowinfo.security.RateLimitFilter;
+import com.wowinfo.service.auth.RateLimitService;
+import com.wowinfo.service.auth.SecurityLogService;
+import com.wowinfo.service.auth.TokenService;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
+import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.authorization.HttpStatusServerAccessDeniedHandler;
+import org.springframework.security.web.server.authentication.HttpStatusServerEntryPoint;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
@@ -14,20 +29,23 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import java.util.List;
 
 /**
- * M0 임시 보안 설정 — 공개 GET 무인증 통과(permitAll).
+ * 보안 설정 (M6 T6.6, security-spec §4 권한 매트릭스 · §8.1 CSRF).
  * <p>
- * 정밀 인가(RBAC 권한 매트릭스 / CSRF double-submit / JWT 인증 필터)는 M6(T6.1·T6.6)에서 구현한다.
- * 지금은 formLogin/httpBasic 기본 화면을 끄고, 모든 요청을 임시 허용한다.
+ * <b>인증</b>: Access 토큰(httpOnly 쿠키)을 {@link JwtAuthenticationFilter} 가 AUTHENTICATION 위치에서 검증해
+ * SecurityContext 를 채운다. <b>인가</b>: authorizeExchange 가 경로·메서드·role 로 강제(권위는 항상 백엔드).
+ * <b>CSRF</b>: double-submit({@link CsrfDoubleSubmitFilter}) — 상태변경 /api/admin/**(auth 제외)에 쿠키==헤더 검증.
+ * <b>rate limit</b>: {@link RateLimitFilter} — login/otp/otp-setup IP throttle.
  * <p>
- * M5: 조회수 기록 {@code POST /api/posts/{slug}/view} 를 무인증 허용한다. dev 검증용으로 local 프로파일에서만
- * {@code localhost:3000}(Next 개발 서버)의 cross-origin view POST 를 CORS 허용한다 — prod 는 nginx
- * same-origin 이라 CORS 가 필요 없어 비활성(무해).
- *
- * 참조: security-spec §4(권한 매트릭스), api-spec §4.3, tasks T0.2·T5.2 AC.
+ * 공개 GET·view POST 는 permitAll 유지(M2/M5). 미인증 보호 경로는 401, 권한 부족은 403(JSON 단일 포맷).
+ * 인증 진입점/접근거부 핸들러를 401/403 status 만 세팅하도록 두면 본문은 {@code GlobalExceptionHandler}·필터가 맡는다.
  */
 @Configuration
 @EnableWebFluxSecurity
+@EnableConfigurationProperties(AuthProperties.class)
 public class SecurityConfig {
+
+    private static final String EDITOR = AdminRole.EDITOR.name();
+    private static final String SUPER_ADMIN = AdminRole.SUPER_ADMIN.name();
 
     private final Environment environment;
 
@@ -36,14 +54,37 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+    public PasswordEncoder passwordEncoder() {
+        // BCrypt cost=10 — 시드 해시($2a$10$…)와 정합(data-model §4.2).
+        return new BCryptPasswordEncoder(10);
+    }
+
+    @Bean
+    public JwtAuthenticationFilter jwtAuthenticationFilter(TokenService tokenService) {
+        return new JwtAuthenticationFilter(tokenService);
+    }
+
+    @Bean
+    public CsrfDoubleSubmitFilter csrfDoubleSubmitFilter() {
+        return new CsrfDoubleSubmitFilter();
+    }
+
+    @Bean
+    public RateLimitFilter rateLimitFilter(RateLimitService rateLimit, SecurityLogService securityLog) {
+        return new RateLimitFilter(rateLimit, securityLog);
+    }
+
+    @Bean
+    public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http,
+                                                         JwtAuthenticationFilter jwtFilter,
+                                                         CsrfDoubleSubmitFilter csrfFilter,
+                                                         RateLimitFilter rateLimitFilter) {
         return http
-                // CSRF는 M6에서 double-submit 토큰 방식으로 별도 구현한다.
+                // CSRF 는 자체 double-submit 필터로 구현(Spring 기본 CSRF 비활성).
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .logout(ServerHttpSecurity.LogoutSpec::disable)
-                // dev(local)에서만 localhost:3000 → 8080 view POST 를 위한 CORS 활성. prod 는 source 가 null → 비활성.
                 .cors(cors -> {
                     CorsConfigurationSource source = corsConfigurationSource();
                     if (source != null) {
@@ -52,15 +93,40 @@ public class SecurityConfig {
                         cors.disable();
                     }
                 })
+                // 미인증 → 401, 권한부족 → 403 (status 만; 본문 포맷은 컨트롤러/필터 경로에서).
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(new HttpStatusServerEntryPoint(HttpStatus.UNAUTHORIZED))
+                        .accessDeniedHandler(new HttpStatusServerAccessDeniedHandler(HttpStatus.FORBIDDEN)))
+                // rate limit(인증 전) → CSRF → JWT 인증 순으로 보안 체인에 삽입.
+                .addFilterAt(rateLimitFilter, SecurityWebFiltersOrder.HTTP_HEADERS_WRITER)
+                .addFilterAt(csrfFilter, SecurityWebFiltersOrder.CSRF)
+                .addFilterAt(jwtFilter, SecurityWebFiltersOrder.AUTHENTICATION)
                 .authorizeExchange(exchange -> exchange
-                        // 공개 읽기 GET — 무인증 통과 (M2 공개 API)
-                        .pathMatchers(HttpMethod.GET, "/api/**").permitAll()
-                        // 조회수 기록 — 무인증 POST (M5, api-spec §4.3)
+                        // ── 공개 읽기 GET (M2) ──
+                        .pathMatchers(HttpMethod.GET, "/api/posts/**", "/api/categories", "/api/tags",
+                                "/api/search", "/api/home-layout", "/api/theme", "/api/redirects/**").permitAll()
+                        // 조회수 기록 POST (M5) — 무인증.
                         .pathMatchers(HttpMethod.POST, "/api/posts/*/view").permitAll()
-                        // 헬스/문서 엔드포인트
+                        // 업로드 정적 서빙(개발) — 무인증 GET.
+                        .pathMatchers(HttpMethod.GET, "/uploads/**").permitAll()
+                        // 헬스/문서.
                         .pathMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .pathMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**", "/webjars/**").permitAll()
-                        // M0: 나머지도 임시 허용. M6에서 /api/admin/** 인증·인가로 좁힌다.
+                        // ── 인증 플로우 자체(무인증) ──
+                        .pathMatchers("/api/admin/auth/login", "/api/admin/auth/otp",
+                                "/api/admin/auth/otp/setup", "/api/admin/auth/refresh").permitAll()
+                        // logout 은 인증 필요(현재 세션 폐기).
+                        .pathMatchers("/api/admin/auth/logout").authenticated()
+                        // ── SUPER_ADMIN 전용 (security-spec §4.1) ──
+                        .pathMatchers("/api/admin/users/**", "/api/admin/categories/**", "/api/admin/tags/**",
+                                "/api/admin/settings/**", "/api/admin/home-layout/**", "/api/admin/theme/**")
+                        .hasRole(SUPER_ADMIN)
+                        // ── EDITOR 이상: 글 CRUD·업로드·본인 계정 ──
+                        .pathMatchers("/api/admin/posts/**", "/api/admin/upload/**", "/api/admin/me/**")
+                        .hasAnyRole(EDITOR, SUPER_ADMIN)
+                        // 그 외 /api/admin/** 는 최소 인증.
+                        .pathMatchers("/api/admin/**").authenticated()
+                        // 비-API 자원(공개 GET 위주)은 통과 — 권위 검증은 위 규칙들이 담당.
                         .anyExchange().permitAll())
                 .build();
     }
@@ -77,7 +143,6 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(List.of("http://localhost:3000"));
         config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
-        // view POST 는 JSON 바디가 없어도 preflight 가 Content-Type 만 요구 — 와일드카드 대신 명시(L-1).
         config.setAllowedHeaders(List.of("Content-Type"));
         config.setAllowCredentials(true);
 
