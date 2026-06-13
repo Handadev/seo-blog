@@ -202,6 +202,37 @@ export interface ContentResponse<T> {
   content: T[];
 }
 
+// ── 공개 사이트 설정 (api-spec §5.6 공개 대응 / GET /api/settings) ──
+
+/** 소유확인 메타 항목 — metaTag 는 백엔드가 단일 <meta> 로 검증·정규화한 신뢰 문자열(X-24). */
+export interface SiteVerificationEntry {
+  provider: string;
+  metaTag: string;
+}
+
+/** 애널리틱스 설정 — 모두 nullable(미설정 가능). excludeAdmin=true 면 관리자 세션에서 추적 미주입(X-24). */
+export interface AnalyticsConfig {
+  /** GA4 측정 ID(예: G-XXXX). */
+  ga4: string | null;
+  /** Microsoft Clarity 프로젝트 ID. */
+  clarity: string | null;
+  /** 관리자 세션 쿠키 보유 시 추적 스크립트 미주입. */
+  excludeAdmin: boolean | null;
+}
+
+/**
+ * 공개 사이트 설정 (PublicSettingsDto) — 공개 페이지 head/body 주입용. 모두 SUPER_ADMIN 이 저장한 신뢰 값.
+ * List 필드는 항상 배열([]), 스칼라(analytics·adsenseCode·adsTxt)는 미설정 시 null.
+ */
+export interface PublicSettingsDto {
+  siteVerification: SiteVerificationEntry[];
+  analytics: AnalyticsConfig | null;
+  headScripts: string[];
+  bodyScripts: string[];
+  adsenseCode: string | null;
+  adsTxt: string | null;
+}
+
 /** 검색 정렬(api-spec §4.6) — relevance(ILIKE 매칭도)·latest·popular. */
 export type SearchSort = "relevance" | "latest" | "popular";
 

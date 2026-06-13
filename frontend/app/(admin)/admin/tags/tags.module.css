@@ -1,0 +1,9 @@
+/* 태그 관리 화면 전용 스타일 (M7 — T7.7). 공유 admin.css 토큰 재사용. */
+
+/* 폼 필드 인라인 에러(레퍼런스에 별도 클래스 없어 모듈로 정의). */
+.err {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--danger);
+}

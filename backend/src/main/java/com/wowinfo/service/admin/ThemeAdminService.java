@@ -1,0 +1,200 @@
+package com.wowinfo.service.admin;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wowinfo.domain.Category;
+import com.wowinfo.domain.SiteSetting;
+import com.wowinfo.domain.jsonb.ThemeConfig;
+import com.wowinfo.repository.CategoryRepository;
+import com.wowinfo.repository.SiteSettingRepository;
+import com.wowinfo.service.ThemeService;
+import com.wowinfo.service.auth.CurrentAdmin;
+import com.wowinfo.service.cache.CacheInvalidationService;
+import com.wowinfo.web.dto.ThemeConfigDto;
+import com.wowinfo.web.dto.admin.theme.ThemeWriteRequest;
+import com.wowinfo.web.error.ApiException;
+import com.wowinfo.web.error.ErrorCode;
+import io.r2dbc.postgresql.codec.Json;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.reactive.TransactionalOperator;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * 테마 관리 서비스 (api-spec §5.8, data-model §6.7, X-2) — SUPER_ADMIN 전용.
+ * <p>
+ * GET 은 공개 {@link ThemeService#getTheme()} 와 동일(theme_config 6키 + category.color 로 조립한 catColors).
+ * PUT 은 enum 검증(preset/tone/radius/font/mode) 후 {@code theme_config} 6키만 영속하고, {@code catColors} 는
+ * <b>영속하지 않는다</b> — 들어온 {@code {slug: color}} 를 {@code category.color} 로 write-through 한다(단방향,
+ * category 가 단일 소스 X-2/D-4). 저장 후 {@link CacheInvalidationService#invalidateAll}("theme-saved")로
+ * 전 페이지를 무효화한다(테마는 전 페이지 CSS 토큰 영향).
+ */
+@Service
+public class ThemeAdminService {
+
+    static final String KEY_THEME_CONFIG = "theme_config";
+
+    private static final Set<String> PRESETS = Set.of(
+            "classic-amber", "midnight-blue", "forest", "rose-magazine", "monochrome", "sunset-coral");
+    private static final Set<String> TONES = Set.of("warm", "neutral", "cool");
+    private static final Set<Integer> RADII = Set.of(0, 8, 14, 20);
+    private static final Set<String> FONTS = Set.of("pretendard", "system", "serif");
+    private static final Set<String> MODES = Set.of("light", "dark");
+
+    private final SiteSettingRepository siteSettingRepository;
+    private final CategoryRepository categoryRepository;
+    private final ThemeService themeService;
+    private final CacheInvalidationService cacheInvalidation;
+    private final CurrentAdmin currentAdmin;
+    private final TransactionalOperator tx;
+    private final ObjectMapper objectMapper;
+
+    public ThemeAdminService(SiteSettingRepository siteSettingRepository,
+                             CategoryRepository categoryRepository,
+                             ThemeService themeService,
+                             CacheInvalidationService cacheInvalidation,
+                             CurrentAdmin currentAdmin,
+                             TransactionalOperator tx,
+                             ObjectMapper r2dbcObjectMapper) {
+        this.siteSettingRepository = siteSettingRepository;
+        this.categoryRepository = categoryRepository;
+        this.themeService = themeService;
+        this.cacheInvalidation = cacheInvalidation;
+        this.currentAdmin = currentAdmin;
+        this.tx = tx;
+        this.objectMapper = r2dbcObjectMapper;
+    }
+
+    /** 테마 조회 (§5.8 GET) — 공개와 동일(catColors 는 category.color 에서 조립). */
+    public Mono<ThemeConfigDto> getTheme() {
+        return themeService.getTheme();
+    }
+
+    /**
+     * 테마 저장 (§5.8 PUT) — enum 검증 → theme_config 6키 영속 + catColors write-through → 전체 무효화.
+     * catColors 의 미지 slug 는 무시한다(카테고리만 단일 소스 — 새 카테고리 생성은 카테고리 API 책임).
+     */
+    public Mono<ThemeConfigDto> updateTheme(ThemeWriteRequest req) {
+        validate(req);
+
+        return currentAdmin.requireId().flatMap(adminId ->
+                siteSettingRepository.findById(KEY_THEME_CONFIG)
+                        .map(Optional::of)
+                        .defaultIfEmpty(Optional.empty())
+                        .flatMap(existingRow -> {
+                            // 부분 갱신 안전성(§5.8) — 요청의 null 핵심 필드는 기존 theme_config 값으로 보존한다.
+                            // 프론트가 전체를 보낸다는 비계약 가정에 의존하지 않으므로, 공개 getTheme() 이 null
+                            // ThemeConfig 를 역직렬화해 CSS 토큰 렌더가 깨지는 회귀를 막는다.
+                            ThemeConfig base = existingRow.map(this::readExisting).orElse(null);
+                            ThemeConfig merged = merge(base, req);
+
+                            boolean exists = existingRow.isPresent();
+                            SiteSetting setting = SiteSetting.builder()
+                                    .key(KEY_THEME_CONFIG)
+                                    .value(toJson(merged))
+                                    .updatedAt(OffsetDateTime.now())
+                                    .updatedBy(adminId)
+                                    .build();
+                            if (!exists) {
+                                setting.asNew();
+                            }
+                            Mono<Void> work = siteSettingRepository.save(setting)
+                                    .then(writeThroughCatColors(req.catColors()));
+                            return work.as(tx::transactional)
+                                    .then(cacheInvalidation.invalidateAll("theme-saved"))
+                                    .then(getTheme());
+                        }));
+    }
+
+    /** 요청을 기존 config 위에 병합 — 요청 필드가 null 이면 기존값(없으면 null)을 유지한다. */
+    private ThemeConfig merge(ThemeConfig base, ThemeWriteRequest req) {
+        return new ThemeConfig(
+                pick(req.preset(), base == null ? null : base.preset()),
+                pick(req.accent(), base == null ? null : base.accent()),
+                pick(req.tone(), base == null ? null : base.tone()),
+                req.radius() != null ? req.radius() : (base == null ? null : base.radius()),
+                pick(req.font(), base == null ? null : base.font()),
+                pick(req.mode(), base == null ? null : base.mode()));
+    }
+
+    private static String pick(String requested, String fallback) {
+        return requested != null ? requested : fallback;
+    }
+
+    private ThemeConfig readExisting(SiteSetting setting) {
+        if (setting.getValue() == null) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(setting.getValue().asArray(), ThemeConfig.class);
+        } catch (IOException e) {
+            throw new UncheckedIOException("theme_config JSONB 역직렬화 실패", e);
+        }
+    }
+
+    /**
+     * catColors write-through (X-2) — {@code {slug: color}} 의 각 항목을 {@code category.color} 로 갱신한다.
+     * slug 가 없는(미지) 항목은 건너뛴다. theme_config 에는 저장하지 않는다.
+     */
+    private Mono<Void> writeThroughCatColors(Map<String, String> catColors) {
+        if (catColors == null || catColors.isEmpty()) {
+            return Mono.empty();
+        }
+        return Flux.fromIterable(catColors.entrySet())
+                .concatMap(entry -> categoryRepository.findBySlug(entry.getKey())
+                        .flatMap(category -> {
+                            category.setColor(entry.getValue());
+                            return categoryRepository.save(category);
+                        }))
+                .then();
+    }
+
+    // ─────────────────────────────── 검증 (§6.7) ───────────────────────────────
+
+    private void validate(ThemeWriteRequest req) {
+        if (req == null) {
+            throw fail("theme", "본문이 필요합니다.");
+        }
+        requireEnum(req.preset(), PRESETS, "preset");
+        requireEnumInt(req.radius(), RADII, "radius");
+        requireEnum(req.tone(), TONES, "tone");
+        requireEnum(req.font(), FONTS, "font");
+        requireEnum(req.mode(), MODES, "mode");
+    }
+
+    private void requireEnum(String value, Set<String> allowed, String field) {
+        if (value == null) {
+            return; // 미지정은 허용(부분 변경 — 기존값 유지 의도는 프론트가 전체 전송으로 처리).
+        }
+        if (!allowed.contains(value)) {
+            throw fail(field, "허용되지 않은 값입니다: " + value);
+        }
+    }
+
+    private void requireEnumInt(Integer value, Set<Integer> allowed, String field) {
+        if (value == null) {
+            return;
+        }
+        if (!allowed.contains(value)) {
+            throw fail(field, "허용되지 않은 값입니다: " + value);
+        }
+    }
+
+    private static ApiException fail(String field, String message) {
+        return ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(), Map.of(field, message));
+    }
+
+    private Json toJson(ThemeConfig config) {
+        try {
+            return Json.of(objectMapper.writeValueAsBytes(config));
+        } catch (IOException e) {
+            throw new UncheckedIOException("theme_config JSONB 직렬화 실패", e);
+        }
+    }
+}

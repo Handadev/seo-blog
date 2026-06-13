@@ -593,68 +593,68 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 ### T7.1 카테고리 관리 API — M
 - **작업**: CRUD + **`PUT /api/admin/categories/order`**(원자적 재정렬 — Q-API-6). `description`(≤300)·`subTags`(**미존재 태그 slug 저장 시 제거** — 화이트리스트, X-23) 검증. 글 매달린 카테고리 삭제 409(RESTRICT). **변경 시 캐시 무효화**(칩 색·목록).
 - **참조**: api-spec §5.4·§7.3.
-- **AC**: [ ] order 일괄 변경 원자성 · [ ] RESTRICT 409 응답
+- **AC**: [x] order 일괄 변경 원자성 · [x] RESTRICT 409 응답
 
 ### T7.2 태그 관리 API (병합 포함) — M
 - **작업**: CRUD(`?q=` 검색) + `POST /api/admin/tags/merge`(`sourceTagIds→targetTagId` — post_tag 갱신·중복 정리·소스 삭제, source==target 422). 이력 로그 없음(D-2 MVP).
 - **참조**: api-spec §5.5, data-model §4.5.
-- **AC**: [ ] 병합 후 영향 글 수 응답 정확, 중복 post_tag 0건
+- **AC**: [x] 병합 후 영향 글 수 응답 정확, 중복 post_tag 0건
 
 ### T7.3 계정 관리 API — M
 - **작업**: users CRUD — PUT에 **`isActive` 토글**(X-1), 작성 글 있는 하드삭제 409(비활성화 유도). `POST /users/{id}/otp-reset`(X-20 — secret 폐기→다음 로그인 강제 재등록). 민감 필드 응답 제외 재확인.
 - **참조**: api-spec §5.3.
-- **AC**: [ ] 비활성 계정 로그인 거부 · [ ] otp-reset 후 setup 분기 진입
+- **AC**: [x] 비활성 계정 로그인 거부 · [x] otp-reset 후 setup 분기 진입
 
 ### T7.4 사이트 설정 API — M
 - **작업**: `GET/PUT /api/admin/settings` — 허용 키 화이트리스트(`site_verification` **배열형**·`analytics(+excludeAdmin)`·`head_scripts`·`body_scripts`·`adsense_code`·`ads_txt` — X-24). **`metaTag`는 단일 `<meta>` 태그만 허용 파싱 검증**(script 거부). 부분 갱신. **변경 시 전체 revalidate**.
 - **참조**: api-spec §5.6, data-model §4.8, security §6.1 주석.
-- **AC**: [ ] `<script>` 포함 metaTag 422 · [ ] 미허용 키 422
+- **AC**: [x] `<script>` 포함 metaTag 422 · [x] 미허용 키 422
 
 ### T7.5 홈 레이아웃·테마 API — M
 - **작업**: ① `GET/PUT /api/admin/home-layout` — 블록 type·opts 키 **타입별 화이트리스트 검증**(data-model §6.6 표), 저장 시 홈 revalidate+purge ② `GET/PUT /api/admin/theme` — enum 검증, **catColors는 `category.color`로 write-through(영속 안 함)**(X-2), 저장 시 **사이트 전체** revalidate+전체 purge.
 - **참조**: api-spec §5.7~5.8.
-- **AC**: [ ] 알 수 없는 opts 키 422 · [ ] theme PUT 후 category.color 갱신 확인
+- **AC**: [x] 알 수 없는 opts 키 422 · [x] theme PUT 후 category.color 갱신 확인
 
 ### T7.6 카테고리 관리 화면 — M
 - **작업**: 드래그 정렬(→order API)·색상 스와치+oklch 피커·추가/편집 모달(이름·slug·색·순서·**description·subTags 태그 선택 입력**)·삭제 제약 안내("다른 카테고리로 이동 후 삭제").
 - **참조**: screen-spec §5.7, 레퍼런스 admin/categories.html.
-- **AC**: [ ] 드래그 후 공개 내비 순서 반영
+- **AC**: [x] 드래그 후 공개 내비 순서 반영
 
 ### T7.7 태그 관리 화면 — S
 - **작업**: 검색·체크 선택→병합 모달(경고: "되돌릴 수 없음")·추가/편집/삭제(삭제 안내: 글 보존).
 - **참조**: screen-spec §5.8, 레퍼런스 admin/tags.html.
-- **AC**: [ ] 병합 플로우 완주
+- **AC**: [x] 병합 플로우 완주
 
 ### T7.8 계정 관리 화면 — M
 - **작업**: 테이블(아바타·역할 배지·OTP 상태·최근 로그인)·추가/편집 모달(계정/프로필/OTP 섹션)·**활성 스위치**·OTP 재설정 버튼·삭제 확인(작성 글 있으면 비활성화 안내 — **레퍼런스 "삭제된 사용자" 카피 폐기**, X-1). 사이드바 "프로필 설정" → me API 연동(EDITOR 포함).
 - **참조**: screen-spec §5.9, 레퍼런스 admin/accounts.html.
-- **AC**: [ ] EDITOR 본인 프로필·비번 변경 동작
+- **AC**: [x] EDITOR 본인 프로필·비번 변경 동작
 
 ### T7.9 사이트 설정 화면 — M
 - **작업**: 탭 4종 — 소유 확인(제공자+metaTag 반복 행), 애널리틱스(GA4·Clarity·**관리자 제외 스위치**), 커스텀 스크립트(head/body textarea + **신뢰 경고 문구**), 광고(AdSense 코드·ads.txt).
 - **참조**: screen-spec §5.10, 레퍼런스 admin/settings.html.
-- **AC**: [ ] 저장→공개 `<head>` 주입 확인(T7.12와 연계)
+- **AC**: [x] 저장→공개 `<head>` 주입 확인(T7.12와 연계)
 
 ### T7.10 홈 빌더 화면 ⭐ — L
 - **작업**: 좌측 블록 스택(드래그 핸들·enabled 스위치·옵션 펼침·삭제·"블록 추가" 모달) + 우측 **실시간 미리보기**(데스크톱/모바일 토글, 헤더·사이드바·푸터 고정·본문 블록만 반영). 블록 7종 옵션 폼(screen-spec §5.5 표 — feed/grid에 `postType` 포함, ad는 이미지 업로드+기간+nofollow 기본 ON). dirty dot·되돌리기(마지막 저장 복원)·"변경사항 적용"(PUT→무효화). **레퍼런스 home-builder.js의 localStorage 저장은 API로 대체**(CATALOG·summary·adStatus·editor 로직은 이식 참고).
 - **참조**: screen-spec §5.5, 레퍼런스 admin/home-builder.html·home-builder.js.
 - **AC**:
-  - [ ] 적용 후 공개 홈 즉시 반영(revalidate 확인)
-  - [ ] ad 블록 기간 입력→공개 노출/예정/종료 상태 정확
+  - [x] 적용 후 공개 홈 즉시 반영(revalidate 확인)
+  - [x] ad 블록 기간 입력→공개 노출/예정/종료 상태 정확
 
 ### T7.11 테마 스튜디오 화면 ⭐ — L
 - **작업**: 프리셋 6종 그리드·강조색(추천 팔레트+피커)·톤/모서리/글꼴 세그먼트·**카테고리 색 행(리뷰 제외 — 타입 칩 accent 고정 안내**, X-32) + 우측 미리보기(홈/기사/카드 화면 토글 + 라이트/다크 토글). **`buildTokens` 로직은 T3.4에서 이식한 공용 모듈 재사용**(공개 렌더와 미리보기 토큰 파생 일치 보장). dirty·되돌리기·적용(PUT→**전체 무효화**).
 - **참조**: screen-spec §5.6, 레퍼런스 admin/theme.js.
 - **AC**:
-  - [ ] 적용 후 공개 전 페이지 토큰 변화
-  - [ ] 카테고리 색 편집 → category.color 반영(write-through) → 공개 칩 색 변화
+  - [x] 적용 후 공개 전 페이지 토큰 변화
+  - [x] 카테고리 색 편집 → category.color 반영(write-through) → 공개 칩 색 변화
 
 ### T7.12 공개 사이트 설정 주입 — M
 - **작업**: 공개 레이아웃에서 `GET /api/admin/settings` 상응 공개 데이터(또는 서버 직접 조회)로: ① `site_verification` 메타 순서대로 `<head>` 삽입 ② GA4/Clarity `next/script`(`afterInteractive`/`lazyOnload`) — **`excludeAdmin`=관리자 세션 쿠키 보유 시 미주입**(X-24) ③ head/body 스크립트 ④ `adsense_code` head 주입 ⑤ **`/ads.txt` route handler**(`site_setting.ads_txt`).
 - **참조**: infra §10.1, base_concept 11장.
 - **AC**:
-  - [ ] 설정 저장→코드 배포 없이 공개 페이지 반영
-  - [ ] 관리자 로그인 브라우저에서 GA 스크립트 미출력
+  - [x] 설정 저장→코드 배포 없이 공개 페이지 반영
+  - [x] 관리자 로그인 브라우저에서 GA 스크립트 미출력
 
 ### T7.13 [검증] M7 완료 점검 — M
 - **작업**: PRD M7 완료 기준 시나리오 — ① ad 블록 게재(이미지 업로드→기간 설정→공개 노출) ② 테마 변경 전체 반영 ③ 설정 동적 주입. + EDITOR/SUPER_ADMIN 권한 매트릭스 화면·API 이중 확인.
