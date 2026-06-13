@@ -273,3 +273,28 @@ export function getSearch(
     ...opts,
   });
 }
+
+// ── 프리뷰 (§4.11) ─────────────────────────────────────────────
+
+/**
+ * 프리뷰 토큰 조회 — DRAFT 포함 단일 글 상세(PostDetail). 유효 토큰 자체가 자격(X-16).
+ * **no-store**(Cache-Control: no-store, 캐시 태그 미부여) — 토큰은 단기 수명.
+ * 404(POST_NOT_FOUND)/401(만료·서명불일치) 등은 null 로 반환해 라우트가 notFound 처리.
+ * robotsIndex 는 백엔드가 false 강제하지만, 라우트도 metadata 로 noindex 를 이중 보장한다.
+ */
+export async function getPreview(
+  token: string,
+  opts: ApiFetchOptions = {},
+): Promise<PostDetail | null> {
+  try {
+    return await apiGet<PostDetail>(
+      `/api/posts/preview/${encodeURIComponent(token)}`,
+      { noStore: true, ...opts },
+    );
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 404 || err.status === 401)) {
+      return null;
+    }
+    throw err;
+  }
+}

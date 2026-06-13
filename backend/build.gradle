@@ -27,6 +27,25 @@ dependencies {
     // ── 보안 (M0: permitAll, M6: 인증·인가) ──
     implementation 'org.springframework.boot:spring-boot-starter-security'
 
+    // ── M6 인증: JWT(RS256/EdDSA 비대칭) ──
+    // nimbus-jose-jwt 는 자체 JSON 처리(json-smart) — Jackson 2/3 의존이 없어 Boot 4(Jackson 3, tools.jackson)와
+    // 충돌하지 않는다(jjwt-jackson 은 Jackson 2 ObjectMapper 를 요구해 회피). RS256/EdDSA(Ed25519) 서명 지원.
+    implementation 'com.nimbusds:nimbus-jose-jwt:9.48'
+
+    // ── M6 인증: TOTP(RFC 6238) — security-spec §3.1 명시 라이브러리 ──
+    // SHA1/6자리/30초/±1 윈도우. provisioning URI + secret 문자열 대안 생성. (zxing QR 이미지 생성 포함)
+    implementation 'dev.samstevens.totp:totp:1.7.1'
+
+    // ── M6 콘텐츠: HTML 살균(1차 권위 게이트) — security-spec §6.1 Safelist ──
+    implementation 'org.jsoup:jsoup:1.18.3'
+
+    // ── M6 업로드: 이미지 처리(WebP 변환·EXIF 제거·리사이즈) ──
+    // scrimage: ImageIO 기반 디코드/리사이즈 + WebP 인코더(네이티브 cwebp 바이너리 번들). 순수 JVM API 라
+    // Boot4(Jackson 3)/Java25 와 의존 충돌 없음(자체 JSON 의존 없음). 디코드 시 EXIF 가 따라오지 않아(픽셀만
+    // 재인코딩) GPS 등 메타데이터가 자연 제거된다(security-spec §7). 다중 사이즈(thumb/body/large) 리사이즈.
+    implementation 'com.sksamuel.scrimage:scrimage-core:4.3.0'
+    implementation 'com.sksamuel.scrimage:scrimage-webp:4.3.0'
+
     // ── 운영 (헬스체크 /actuator/health) ──
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 

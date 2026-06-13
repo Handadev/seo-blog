@@ -25,12 +25,62 @@ spring:
     baseline-on-migrate: true
     locations: classpath:db/migration
 
+  # ── WebFlux multipart (T6.11 업로드 DoS 방어 — 전체 메모리 버퍼링 전 상한) ──
+  # 업로드 한도 10MB(app.upload.max-bytes). part 가 디스크 스풀 상한(11MB)을 넘으면 DataBufferLimitException →
+  # 컨트롤러가 413 으로 매핑한다. in-memory 는 작게 잡아 대용량 바디가 힙에 쌓이지 않게 한다.
+  webflux:
+    multipart:
+      max-in-memory-size: 256KB
+      max-disk-usage-per-part: 11MB
+      max-parts: 6
+      max-headers-size: 16KB
+
   # ── Jackson (HTTP JSON 직렬화 규약 — api-spec §1.7·§1.8) ──
   # 타임스탬프는 ISO-8601 UTC 문자열로(숫자 epoch 금지). Jackson 3(Boot 4)은 java.time 을 코어로 지원하고
   # WRITE_DATES_AS_TIMESTAMPS SerializationFeature 가 제거되어(기본 ISO 문자열), 해당 키를 설정하면
   # ConfigurationProperties enum 바인딩이 실패한다 → 설정하지 않는다. 시각 기준만 UTC 로 고정.
   jackson:
     time-zone: UTC
+
+# ── M6 애플리케이션 설정 (인증·업로드·캐시무효화·프리뷰) ──
+# 모든 시크릿은 env 주입(기본 빈 값). 워커는 @ConfigurationProperties(prefix="app.*") 로 바인딩한다.
+# 이 구조는 lead 가 충돌 방지를 위해 확정 — 새 키가 필요하면 lead 에게 요청할 것.
+app:
+  # JWT (T6.1) — RS256/EdDSA 비대칭. 키는 PEM 문자열 env. TTL 은 ISO-8601 Duration.
+  jwt:
+    issuer: ${JWT_ISSUER:wowinfo}
+    private-key: ${JWT_PRIVATE_KEY:}
+    public-key: ${JWT_PUBLIC_KEY:}
+    access-ttl: ${JWT_ACCESS_TTL:PT30M}
+    refresh-ttl: ${JWT_REFRESH_TTL:P14D}
+    otp-pending-ttl: ${JWT_OTP_PENDING_TTL:PT5M}
+  # OTP (T6.3) — secret 은 AES-GCM at-rest 암호화(X-10). enc-key 는 base64 32바이트.
+  otp:
+    issuer: ${OTP_ISSUER:WowInfo}
+    enc-key: ${OTP_ENC_KEY:}
+  # 로그인 보안 (T6.2·T6.5) — 계정 잠금 임계/지속, IP rate limit(앱 메모리, X-9).
+  auth:
+    max-failed-attempts: ${AUTH_MAX_FAILED:5}
+    lock-duration: ${AUTH_LOCK_DURATION:PT15M}
+    rate-limit:
+      login-per-minute: ${AUTH_RL_LOGIN:10}
+      otp-per-minute: ${AUTH_RL_OTP:10}
+  # 이미지 업로드 (T6.11) — StorageService 추상화, 로컬 디스크 기본.
+  upload:
+    dir: ${UPLOAD_DIR:./uploads}
+    public-base-url: ${UPLOAD_BASE_URL:/uploads}
+    max-bytes: ${UPLOAD_MAX_BYTES:10485760}
+  # 프리뷰 토큰 (T6.14) — HMAC stateless 서명 시크릿.
+  preview:
+    secret: ${PREVIEW_SECRET:}
+  # 캐시 무효화 (T6.12) — Next revalidate webhook + Cloudflare purge(개발 off).
+  cache:
+    revalidate-url: ${REVALIDATE_URL:http://localhost:3000/api/revalidate}
+    revalidate-secret: ${REVALIDATE_SECRET:}
+    cloudflare:
+      enabled: ${CF_PURGE_ENABLED:false}
+      api-token: ${CF_API_TOKEN:}
+      zone-id: ${CF_ZONE_ID:}
 
 # ── Actuator (헬스체크) ──
 management:

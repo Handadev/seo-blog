@@ -405,6 +405,37 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .prose li { margin: 7px 0; }
 .prose a.inline { color: var(--accent-strong); border-bottom: 1px solid color-mix(in oklch, var(--accent) 40%, transparent); }
 .prose strong { font-weight: 700; }
+/* 본문 일반 링크(에디터 링크 — class 없는 a) */
+.prose a { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 2px; }
+/* 본문 이미지(에디터 이미지 노드) */
+.prose img { max-width: 100%; height: auto; border-radius: var(--radius-sm); margin: 8px 0; }
+/* 표(에디터 table 노드) */
+.prose table { width: 100%; border-collapse: collapse; margin: 24px 0; font-size: 15px; }
+.prose th, .prose td { border: 1px solid var(--border); padding: 9px 12px; text-align: left; }
+.prose thead th { background: var(--surface-2); font-weight: 700; }
+/* 커스텀 노드 — 에디터(TipTap)·살균 화이트리스트(security-spec §6.1)와 동일 클래스로 WYSIWYG 일치 */
+/* CTA 버튼: a.btn */
+.prose a.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 11px 20px; margin: 6px 0;
+  background: var(--accent); color: var(--on-accent);
+  border-radius: var(--radius-sm); font-weight: 700; text-decoration: none; border-bottom: 0;
+}
+.prose a.btn:hover { background: var(--accent-strong); }
+/* 콜아웃: div.callout (제휴 고지 등 — X-31) */
+.prose .callout {
+  margin: 24px 0; padding: 16px 18px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-left: 3px solid var(--accent); border-radius: var(--radius-sm);
+  color: var(--text-soft, var(--text)); font-size: 15.5px;
+}
+.prose .callout > :last-child { margin-bottom: 0; }
+/* 임베드: figure.embed > iframe (16:9, youtube/vimeo 화이트리스트) */
+.prose figure.embed { margin: 28px 0; }
+.prose figure.embed iframe {
+  width: 100%; aspect-ratio: 16 / 9; height: auto;
+  border: 0; border-radius: var(--radius-sm); display: block;
+}
 
 /* spec table */
 .spec-table { width: 100%; border-collapse: collapse; margin: 26px 0; font-size: 15px; }

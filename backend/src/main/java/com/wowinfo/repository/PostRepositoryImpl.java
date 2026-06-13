@@ -112,6 +112,114 @@ public class PostRepositoryImpl implements PostRepositoryCustom {
     }
 
     @Override
+    public Flux<Post> findAdminList(AdminPostQuery q) {
+        StringBuilder sql = new StringBuilder("SELECT p.* FROM post p");
+        appendAdminJoins(sql, q);
+        appendAdminWhere(sql, q);
+        sql.append(" ORDER BY ").append(q.sort().orderByClause());
+        sql.append(" LIMIT :size OFFSET :offset");
+
+        DatabaseClient.GenericExecuteSpec spec = bindAdminFilters(client.sql(sql.toString()), q)
+                .bind("size", q.size())
+                .bind("offset", q.offset());
+        return spec.map(this::mapPost).all();
+    }
+
+    @Override
+    public Mono<Long> countAdminList(AdminPostQuery q) {
+        StringBuilder sql = new StringBuilder("SELECT count(DISTINCT p.id) FROM post p");
+        appendAdminJoins(sql, q);
+        appendAdminWhere(sql, q);
+        return bindAdminFilters(client.sql(sql.toString()), q)
+                .map((row, meta) -> row.get(0, Long.class))
+                .one()
+                .defaultIfEmpty(0L);
+    }
+
+    @Override
+    public Mono<Boolean> existsBySlug(String slug) {
+        return client.sql("SELECT 1 FROM post WHERE slug = :slug")
+                .bind("slug", slug)
+                .fetch().first()
+                .hasElement();
+    }
+
+    @Override
+    public Mono<Boolean> existsBySlugExcludingId(String slug, Long excludeId) {
+        return client.sql("SELECT 1 FROM post WHERE slug = :slug AND id <> :id")
+                .bind("slug", slug)
+                .bind("id", excludeId)
+                .fetch().first()
+                .hasElement();
+    }
+
+    @Override
+    public Mono<long[]> dashboardStats() {
+        // 단일 집계 — count(*)·발행/임시 분기·view_count 합(누적 4값, X-21).
+        return client.sql("""
+                        SELECT count(*) AS posts,
+                               count(*) FILTER (WHERE status = 'PUBLISHED') AS published,
+                               count(*) FILTER (WHERE status = 'DRAFT') AS drafts,
+                               COALESCE(sum(view_count), 0) AS total_views
+                        FROM post
+                        """)
+                .map((row, meta) -> new long[] {
+                        nz(row.get("posts", Long.class)),
+                        nz(row.get("published", Long.class)),
+                        nz(row.get("drafts", Long.class)),
+                        nz(row.get("total_views", Long.class))})
+                .one()
+                .defaultIfEmpty(new long[] {0L, 0L, 0L, 0L});
+    }
+
+    private static long nz(Long v) {
+        return v == null ? 0L : v;
+    }
+
+    private void appendAdminJoins(StringBuilder sql, AdminPostQuery q) {
+        if (q.categorySlug() != null) {
+            sql.append(" JOIN category c ON c.id = p.category_id");
+        }
+    }
+
+    private void appendAdminWhere(StringBuilder sql, AdminPostQuery q) {
+        List<String> conds = new ArrayList<>();
+        switch (q.statusFilter()) {
+            case PUBLISHED -> conds.add("p.status = 'PUBLISHED'");
+            // 예약 = DRAFT ∧ 미래 published_at(X-3/D-6). DRAFT 필터는 예약을 포함한 전체 임시저장.
+            case DRAFT -> conds.add("p.status = 'DRAFT'");
+            case SCHEDULED -> conds.add("p.status = 'DRAFT' AND p.published_at > now()");
+            case ALL -> { /* 상태 무조건 — 전체 */ }
+        }
+        if (q.categorySlug() != null) {
+            conds.add("c.slug = :categorySlug");
+        }
+        if (q.type() != null) {
+            conds.add("p.type = :type");
+        }
+        if (q.q() != null) {
+            conds.add("p.title ILIKE :qPattern ESCAPE '\\'");
+        }
+        if (!conds.isEmpty()) {
+            sql.append(" WHERE ").append(String.join(" AND ", conds));
+        }
+    }
+
+    private DatabaseClient.GenericExecuteSpec bindAdminFilters(DatabaseClient.GenericExecuteSpec spec,
+                                                               AdminPostQuery q) {
+        if (q.categorySlug() != null) {
+            spec = spec.bind("categorySlug", q.categorySlug());
+        }
+        if (q.type() != null) {
+            spec = spec.bind("type", q.type().name());
+        }
+        if (q.q() != null) {
+            spec = spec.bind("qPattern", "%" + escapeLike(q.q()) + "%");
+        }
+        return spec;
+    }
+
+    @Override
     public Mono<Long> incrementViewCounts(Map<Long, Long> deltas) {
         if (deltas == null || deltas.isEmpty()) {
             return Mono.just(0L);
