@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -48,6 +49,12 @@ public class HtmlSanitizer {
     private static final Set<String> ALLOWED_FIGURE_CLASSES = Set.of("embed");
 
     /**
+     * 소유확인 {@code <meta>} 태그 허용 속성(api-spec §5.6, security-spec §6.1 X-24).
+     * 검증 메타는 {@code <meta name=... content=... />} 형태만 의미가 있으므로 그 밖의 속성은 거부한다.
+     */
+    private static final Set<String> ALLOWED_META_ATTRS = Set.of("name", "content", "property");
+
+    /**
      * 허용 화이트리스트로 살균한 HTML 을 반환한다. {@code null}/빈 입력은 빈 문자열로 정규화한다.
      * <p>
      * baseUri 를 빈 문자열로 두어 상대 경로({@code /uploads/...})가 절대화되지 않게 한다(자사 경로 판정 유지).
@@ -66,6 +73,58 @@ public class HtmlSanitizer {
         applyCustomNodeClassPolicy(clean);
         clean.outputSettings().prettyPrint(false);
         return clean.body().html();
+    }
+
+    /**
+     * 소유확인 메타 태그 검증 (api-spec §5.6, security-spec §6.1 X-24) — 본문 살균과 별개의 입력 게이트.
+     * <p>
+     * 입력이 정확히 <b>단일 {@code <meta>} 엘리먼트 하나</b>이고 속성이 화이트리스트
+     * ({@code name}/{@code content}/{@code property})에만 있을 때 정규화한 단일 태그 문자열을 반환한다.
+     * {@code <script>} 등 다른 태그·여러 엘리먼트·인라인 핸들러 등은 모두 거부({@code false} 경로)한다.
+     * <p>
+     * 반환값은 {@link Optional#empty()}(부적합) 또는 정규화된 단일 {@code <meta ... />} 문자열이다.
+     * 호출측(설정 서비스)이 empty 면 422 로 응답한다.
+     */
+    public Optional<String> validateMetaTag(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        // 본문 파서로 파싱하되 body 직계 자식이 정확히 meta 1개여야 한다.
+        Document doc = Jsoup.parseBodyFragment(raw.trim());
+        List<Element> children = doc.body().children();
+        if (children.size() != 1) {
+            return Optional.empty();
+        }
+        Element el = children.get(0);
+        if (!"meta".equalsIgnoreCase(el.tagName())) {
+            return Optional.empty();
+        }
+        // meta 는 void 요소라 자식 텍스트/노드가 없어야 한다(스크립트 등 페이로드 차단).
+        if (!el.text().isBlank() || !el.children().isEmpty()) {
+            return Optional.empty();
+        }
+        // 속성 화이트리스트 — on*/style/그 외 속성은 전부 거부(존재만으로 reject — 페이로드 유입 차단).
+        Element clean = new Element("meta");
+        for (org.jsoup.nodes.Attribute attr : el.attributes()) {
+            String key = attr.getKey().toLowerCase(Locale.ROOT);
+            if (!ALLOWED_META_ATTRS.contains(key)) {
+                return Optional.empty();
+            }
+            clean.attr(attr.getKey(), attr.getValue());
+        }
+        // name/property 중 최소 1개 + content 가 있어야 의미있는 검증 메타다.
+        boolean hasKey = clean.hasAttr("name") || clean.hasAttr("property");
+        if (!hasKey || !clean.hasAttr("content")) {
+            return Optional.empty();
+        }
+        // 소유 Document 가 없는 단독 Element 라 outputSettings 가 없다 — 정규화 태그를 직접 조립한다.
+        StringBuilder sb = new StringBuilder("<meta");
+        for (org.jsoup.nodes.Attribute attr : clean.attributes()) {
+            sb.append(' ').append(attr.getKey()).append("=\"")
+                    .append(org.jsoup.nodes.Entities.escape(attr.getValue())).append('"');
+        }
+        sb.append(" />");
+        return Optional.of(sb.toString());
     }
 
     /**

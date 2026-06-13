@@ -1,0 +1,532 @@
+/*
+ * 홈 빌더 전용 스타일 (T7.10). 레퍼런스 admin/home-builder 의 빌더/미리보기 클래스를 모듈로 이식.
+ * 공유 admin.css 토큰(--surface·--border·--text·--accent·--radius 등)을 그대로 사용한다.
+ * 라우트 폴더가 아닌 컴포넌트 폴더에 두는 이유: BlockCard·Preview 등 여러 컴포넌트가 공유한다.
+ */
+
+.builder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1024px) {
+  .builder {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── 좌측 블록 패널 ───────────────────────────────── */
+.blockPane,
+.previewPane {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.blockPaneHead,
+.previewPaneHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.paneTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.blockList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.blockEmpty,
+.loadError {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+.loadError {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+
+.skeletonList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.skeletonCard {
+  height: 60px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  animation: bpulse 1.3s ease-in-out infinite;
+}
+@keyframes bpulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ── 블록 카드 ───────────────────────────────────── */
+.blockCard {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  transition: border-color 0.14s, box-shadow 0.14s, opacity 0.14s;
+}
+.blockCard.off {
+  opacity: 0.55;
+}
+.blockCard.dropTarget {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.bcHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+}
+.bcHandle {
+  display: flex;
+  width: 18px;
+  height: 18px;
+  color: var(--text-faint);
+  cursor: grab;
+  flex-shrink: 0;
+}
+.bcHandle svg {
+  width: 100%;
+  height: 100%;
+}
+.bcIco {
+  display: flex;
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.bcIco svg {
+  width: 100%;
+  height: 100%;
+}
+.bcMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.bcTitleline {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.bcName {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bcSum {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bcActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.bcExpand svg {
+  transition: transform 0.16s;
+}
+.bcExpand.expanded svg {
+  transform: rotate(180deg);
+}
+
+/* 게재상태 pill */
+.adPill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 100px;
+  flex-shrink: 0;
+}
+.adPill.live {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.adPill.scheduled {
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+}
+.adPill.ended {
+  color: var(--text-faint);
+  background: var(--surface-2);
+}
+
+/* ── 옵션 폼(펼침) ───────────────────────────────── */
+.bcBody {
+  border-top: 1px solid var(--border);
+  padding: 12px;
+}
+.optForm {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.optRow {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.optRowFull {
+  grid-template-columns: 1fr;
+  align-items: stretch;
+  gap: 6px;
+}
+.optLabel {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.optControl {
+  min-width: 0;
+}
+.optControl :global(.input),
+.optControl :global(.select) {
+  width: 100%;
+}
+.optNote {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+}
+.optNote code {
+  font-size: 11.5px;
+  background: var(--surface);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+/* ad 이미지 */
+.adImg {
+  position: relative;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.adImg img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 180px;
+  object-fit: contain;
+  background: var(--surface-2);
+}
+.adImgTools {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  justify-content: flex-end;
+}
+.adDz {
+  width: 100%;
+  text-align: center;
+  padding: 18px 12px;
+}
+
+/* ── 추가 모달 타입 그리드 ───────────────────────── */
+.typeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+@media (max-width: 540px) {
+  .typeGrid {
+    grid-template-columns: 1fr;
+  }
+}
+.typeOpt {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  text-align: left;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s;
+}
+.typeOpt:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.typeIco {
+  display: flex;
+  width: 24px;
+  height: 24px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.typeIco svg {
+  width: 100%;
+  height: 100%;
+}
+.typeOpt h4 {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0 0 2px;
+}
+.typeOpt p {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 0;
+  line-height: 1.4;
+}
+
+/* ── 미리보기 ────────────────────────────────────── */
+.previewFrame {
+  margin: 0 auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: max-width 0.2s;
+}
+.previewFrame.desktop {
+  max-width: 100%;
+}
+.previewFrame.mobile {
+  max-width: 380px;
+}
+.previewCount {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.previewBody {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+.pvOff {
+  opacity: 0.4;
+}
+.pvEmpty {
+  text-align: center;
+  color: var(--text-faint);
+  font-size: 12.5px;
+  padding: 40px 12px;
+  line-height: 1.6;
+}
+
+.pvb {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pvbLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+.pvDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.pvbSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pvbSectionTitle {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text);
+}
+.pvbMore {
+  width: 32px;
+  height: 8px;
+  border-radius: 100px;
+  background: var(--surface-2);
+}
+
+.pvLine {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  margin: 4px 0;
+}
+.pvLine.t {
+  height: 9px;
+  width: 80%;
+  background: var(--border-strong);
+}
+.pvLine.sm {
+  width: 55%;
+  height: 6px;
+}
+.pvImg {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+.pvChip {
+  width: 38px;
+  height: 11px;
+  border-radius: 100px;
+  background: var(--accent-soft);
+  margin-bottom: 4px;
+}
+.pvTx {
+  flex: 1;
+  min-width: 0;
+}
+
+.pvHero {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 10px;
+  align-items: center;
+}
+.pvHero .pvImg {
+  aspect-ratio: 16 / 10;
+}
+
+.pvFeedrow {
+  display: flex;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.pvFeedrow .pvImg {
+  width: 64px;
+  height: 48px;
+  flex-shrink: 0;
+}
+
+.pvGridwrap {
+  display: grid;
+  gap: 10px;
+}
+.pvCard .pvImg {
+  aspect-ratio: 16 / 10;
+  margin-bottom: 6px;
+}
+
+.pvRank {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pvRankrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pvRankN {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--accent);
+  width: 16px;
+  text-align: center;
+}
+
+.pvAd {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 16px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-faint);
+  background: var(--surface-2);
+}
+.pvAd.tall {
+  padding: 36px 16px;
+}
+.pvAdimg {
+  position: relative;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.pvAdimg img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pvAdimg.ended img {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.pvAdtag {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.pvAdover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.pvNews {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pvNewsTitle {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text);
+}
+.pvNewsField {
+  height: 26px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}

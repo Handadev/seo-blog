@@ -4,7 +4,7 @@
 
 - **명세(SSOT)**: [`doc/base_concept.md`](doc/base_concept.md), [`doc/spec/`](doc/spec/), 결정 로그 [`doc/spec/README.md`](doc/spec/README.md)
 - **개발 태스크**: [`doc/tasks.md`](doc/tasks.md) (M0~M8)
-- **현재 단계**: **M6 완료(백엔드+프론트)** — 1웨이브 백엔드(인증 OTP·RBAC+CSRF·글 CRUD·살균·업로드·캐시 무효화·예약 발행·프리뷰, 173 tests green) + 2웨이브 프론트(관리자 셸·로그인 3-step·대시보드·글목록·TipTap 에디터·프리뷰, tsc·build green). E2E(T6.22)는 실환경 통합 실행 시 검증. 다음: M7(구조/설정·홈 빌더·테마 스튜디오)
+- **현재 단계**: **M7 완료(백엔드+프론트)** — 구조/설정 관리(카테고리·태그·계정·사이트설정 API+화면)·홈 빌더·테마 스튜디오·공개 설정 주입(T7.1~7.12, 백엔드 215 tests green·프론트 build green). 검증(T7.13)·E2E는 실환경 통합 실행 시. 다음: M8(실서버 배포·운영)
 
 ## 저장소 구조
 
@@ -72,7 +72,8 @@ docker compose down -v         # 볼륨(pgdata)까지 삭제 — DB 초기화
 | M5 | 검색 화면(/search)+조회수 버퍼 파이프라인+홈 랭킹 갱신 | ✅ 완료 |
 | M6 (1웨이브: 백엔드) | 관리자 인증(JWT·OTP·refresh 회전)·RBAC+CSRF·글 CRUD·HTML 살균·이미지 업로드(WebP)·캐시 무효화·예약 발행·프리뷰 토큰 (T6.1~6.14) | ✅ 완료 |
 | M6 (2웨이브: 프론트) | 관리자 셸(Tailwind 격리)·proxy 가드·로그인 3-step·대시보드·글목록·에디터(TipTap)·프리뷰 (T6.15~6.21) | ✅ 완료 |
-| M7~M8 | 구조/설정 관리·홈 빌더·테마 스튜디오·운영 | 예정 |
+| M7 | 구조/설정 관리(카테고리·태그·계정·사이트설정) + 홈 빌더 + 테마 스튜디오 + 공개 설정 주입 (T7.1~7.12) | ✅ 완료 |
+| M8 | 실서버 배포·운영(백업·모니터링·보안) | 예정 |
 
 ## 결정 기록 / 규약
 
@@ -92,3 +93,7 @@ docker compose down -v         # 볼륨(pgdata)까지 삭제 — DB 초기화
 - **결정 M6-FE-1 (관리자 Tailwind 격리 · Next 16 proxy)**: 공개 영역은 Tailwind 미도입 유지, 관리자만 Tailwind v4 — `.admin-root` 스코프 + preflight(base 리셋) 격리로 공개 `globals.css`를 오염시키지 않는다(빌드 시 admin/public CSS 청크 분리·public 청크 preflight 마커 0건 실측). Next 16에서 `middleware.ts`는 deprecated → **`proxy.ts`**로 `/admin/*` 표면 가드(`jose` 공개키 서명·만료만, 권위 인가는 백엔드 — S-3 하이브리드)+`X-Robots-Tag noindex`. 어드민 독립 테마(localStorage `admin-theme`, 공개 `ctd-theme`과 분리).
 - **결정 M6-FE-2 (admin API 클라이언트 · 읽기/쓰기 status 분리)**: `adminFetch`가 CSRF double-submit(`csrf_token` 쿠키→`X-CSRF-Token` 헤더, auth 경로 제외)·401 시 `/auth/refresh` 1회 자동 재시도·refresh 실패(409 재사용 탐지 포함) 시 강제 `signOut`+`/admin/login` 리다이렉트를 담당. **status 타입을 읽기/쓰기로 분리** — 쓰기 `PostWriteStatus=DRAFT|PUBLISHED`(백엔드 write 계약), 예약 발행은 `status:DRAFT`+미래 `publishedAt`(SCHEDULED 리터럴 전송 금지 — 백엔드 422 회피, 스케줄러가 도래 시 PUBLISHED 전환), 읽기/목록 필터는 `SCHEDULED` 파생값 유지.
 - **결정 M6-FE-3 (에디터 커스텀노드 살균 정합 — WYSIWYG)**: TipTap 커스텀노드 산출 마크업을 백엔드 `HtmlSanitizer` 허용표(security-spec §6.1)와 **동일 클래스**로 맞춰 발행 후에도 보존되게 한다 — CTA=`a.btn`, 콜아웃=`div.callout`, 임베드=`figure.embed > iframe`(youtube/youtube-nocookie/vimeo 화이트리스트로 URL 정규화). 공개 `.prose`에 동일 클래스 스타일을 추가해 에디터↔공개 WYSIWYG를 일치시킨다(이전 `a.cta-block`·`div.embed[data-url]`은 살균에서 제거되어 깨지던 것 — team-verify에서 발견·수정). 스펙표는 플랫 입력→저장 시 단일 그룹 `[{group:"",rows}]` 래핑(X-26), 자동저장은 in-flight 락+타이머 취소로 발행과 직렬화.
+- **결정 M7-1 (관리 API 무효화·안전 불변식)**: 구조/설정 변경은 M6 `CacheInvalidationService`를 재사용 — 카테고리·태그는 `onListMetaChanged`(목록계 `posts`+`category:all`+`tag:all`), 설정·홈·테마는 `invalidateAll`(전 페이지), 전부 트랜잭션 커밋 후 호출. 카테고리 `order` 재정렬·태그 병합(`post_tag` 재지정 INSERT-SELECT ON CONFLICT + DELETE 2단계로 복합PK 충돌·중복 0건)은 존재확인 read까지 **단일 트랜잭션 경계**(Q-API-6 원자성, TOCTOU 차단). **마지막 활성 SUPER_ADMIN 락아웃 가드**(자기 강등·비활성·삭제로 0명 되면 409). 테마 `catColors`는 `theme_config`에 영속하지 않고 `category.color`로 write-through(X-2). theme PUT은 기존값 merge로 partial-PUT null 영속 방지.
+- **결정 M7-2 (admin 전용 DTO·계약 정합)**: 관리자 목록 응답은 공개 DTO를 깨지 않도록 **admin 전용 DTO**(`AdminCategoryDto`·`AdminTagDto`, 공개 필드 + `postCount`)를 별도 두고 `GROUP BY` 단일 쿼리로 글 수 집계(N+1 회피). admin `postCount`는 상태 무관 전체 글 수(임시·예약 포함)로 공개 인기태그(PUBLISHED-only)와 의도적으로 다름. 프론트 `status` 타입도 읽기/쓰기 분리 원칙 유지. 사이트 설정 `metaTag`는 `HtmlSanitizer.validateMetaTag`(단일 `<meta>`·속성 화이트리스트·script 거부)로 게이트.
+- **결정 M7-FE-1 (관리 화면 — M6 셸 재사용·배럴 경합 회피)**: M7 화면은 M6 `@/components/admin` 공통 컴포넌트·`adminFetch`·`useAuth`를 재사용하고, 화면 특화 스타일만 라우트 폴더 `*.module.css`로 격리(공유 `admin.css` 무수정). lib/admin 도메인 API는 `lib/admin/{domain}.ts` 신규 파일 + 타입 동봉, 화면이 **직접 경로 import**(배럴 `index.ts`·`types.ts` 미수정 → 병렬 워커 충돌 0). nav-config는 M6에서 이미 M7 메뉴 등록(수정 불필요). 홈 빌더·테마 스튜디오 실시간 미리보기는 공개 `BlockRenderer`·`lib/theme.ts buildTokens/deriveTheme/tokensToCss`를 재사용해 미리보기↔공개 렌더 토큰 일치.
+- **결정 M7-FE-2 (공개 설정 주입 — T7.12)**: 공개 사이트는 별도 **무인증 `GET /api/settings`**(공개 노출 키만: site_verification·analytics·head/body scripts·adsense·ads_txt)를 읽어 주입(admin 엔드포인트와 분리). `site_verification`은 metaTag 파싱→실제 `<meta>` React 렌더(head 호이스트·크롤러 가시), GA4/Clarity는 `next/script`. **`excludeAdmin`**: HttpOnly `access_token`은 JS 불가 → 관리자 로그인 시 발급되는 `csrf_token`(non-HttpOnly) 유무로 관리자 세션 판정해 추적 스크립트 미주입(클라 판정이라 정적 캐시 무파괴, null/미설정 시 fail-safe 제외 ON). head/body 임의 스크립트는 SUPER_ADMIN 신뢰 코드 전제로 script 엘리먼트 재생성 실행. `/ads.txt` route handler(`max-age=300`+SWR). 공개 layout은 theme·settings를 `Promise.allSettled` 병렬 fetch(각 graceful fallback).

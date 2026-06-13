@@ -18,6 +18,7 @@ import type {
   PageResponse,
   PostDetail,
   PostSummary,
+  PublicSettingsDto,
   RedirectResultDto,
   SearchParams,
   TagWithCountDto,
@@ -225,6 +226,23 @@ export function getHomeLayout(
 export function getTheme(opts: ApiFetchOptions = {}): Promise<ThemeConfigDto> {
   return apiGet<ThemeConfigDto>(`/api/theme`, {
     tags: ["theme"],
+    revalidate: REVALIDATE_DEFAULT,
+    ...opts,
+  });
+}
+
+// ── 공개 사이트 설정 (§5.6 공개 대응) ──────────────────────────
+
+/**
+ * 공개 사이트 설정 — 메타·애널리틱스·스크립트·AdSense·ads.txt(공개 head/body 주입용).
+ * 설정 변경 시 백엔드가 사이트 전체를 무효화하므로(settings-saved) 'settings' 태그로 묶고
+ * 시간기반 fallback(5분)을 둔다. 노출 키만 담는 PublicSettingsDto.
+ */
+export function getPublicSettings(
+  opts: ApiFetchOptions = {},
+): Promise<PublicSettingsDto> {
+  return apiGet<PublicSettingsDto>(`/api/settings`, {
+    tags: ["settings"],
     revalidate: REVALIDATE_DEFAULT,
     ...opts,
   });

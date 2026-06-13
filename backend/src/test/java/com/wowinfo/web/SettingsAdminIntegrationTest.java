@@ -1,0 +1,310 @@
+package com.wowinfo.web;
+
+import com.wowinfo.AbstractIntegrationTest;
+import com.wowinfo.domain.enums.AdminRole;
+import com.wowinfo.security.AuthPrincipal;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockAuthentication;
+import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.springSecurity;
+
+/**
+ * 관리자 사이트 설정·홈 레이아웃·테마 API 통합테스트 (T7.4·T7.5, api-spec §5.6·§5.7·§5.8) — Testcontainers.
+ * <p>
+ * 인증은 {@code mockAuthentication} 으로 SUPER_ADMIN {@link AuthPrincipal}(시드 운영자 id=1) + {@code
+ * ROLE_SUPER_ADMIN} 을 주입한다(설정/홈/테마는 SUPER_ADMIN 전용). 상태변경은 CSRF double-submit 쿠키==헤더 동반.
+ * <p>
+ * {@code site_setting}(home_layout·theme_config) 시드는 {@link AbstractIntegrationTest} 의 정리에서 보존되지만
+ * PUT 으로 변형되므로, 이 클래스는 {@code @AfterEach} 로 V2 시드값을 복원해 타 클래스(ThemeIntegrationTest 등)
+ * 와의 교차 오염을 막는다.
+ */
+class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String CSRF = "test-csrf-token";
+
+    @Autowired
+    ApplicationContext context;
+
+    @Autowired
+    DatabaseClient db;
+
+    WebTestClient client;
+
+    @BeforeEach
+    void setup() {
+        client = WebTestClient.bindToApplicationContext(context)
+                .apply(springSecurity())
+                .configureClient()
+                .build();
+    }
+
+    /** PUT 으로 변형한 site_setting(home_layout/theme_config) 및 카테고리 color 를 V2 시드로 복원. */
+    @AfterEach
+    void restoreSiteSettings() {
+        db.sql("""
+                UPDATE site_setting SET value = '[
+                    {"type": "hero",     "enabled": true,  "opts": {"title": "헤드라인", "source": "auto"}},
+                    {"type": "feed",     "enabled": true,  "opts": {"title": "최신 소식", "sort": "latest", "category": null, "postType": "all", "count": 6, "inAd": true}},
+                    {"type": "ranking",  "enabled": true,  "opts": {"title": "많이 본", "count": 10}},
+                    {"type": "grid",     "enabled": true,  "opts": {"title": "", "sort": "popular", "category": null, "postType": "all", "count": 6, "cols": 3}},
+                    {"type": "newsletter","enabled": false, "opts": {"title": "구독", "desc": "새 글을 이메일로 받아보세요."}}
+                ]'::jsonb WHERE key = 'home_layout'
+                """).fetch().rowsUpdated().block();
+        db.sql("""
+                UPDATE site_setting SET value = '{
+                    "preset": "classic-amber", "accent": "oklch(0.70 0.15 60)", "tone": "warm",
+                    "radius": 14, "font": "pretendard", "mode": "light"
+                }'::jsonb WHERE key = 'theme_config'
+                """).fetch().rowsUpdated().block();
+        // 메타·스크립트·광고 키는 시드에 없으므로 테스트가 만든 행을 제거.
+        db.sql("DELETE FROM site_setting WHERE key IN "
+                + "('site_verification','analytics','head_scripts','body_scripts','adsense_code','ads_txt')")
+                .fetch().rowsUpdated().block();
+        // 카테고리 color 시드 복원(theme write-through 테스트 격리).
+        db.sql("UPDATE category SET color = 'oklch(0.62 0.15 250)' WHERE slug = 'car'")
+                .fetch().rowsUpdated().block();
+    }
+
+    private WebTestClient superAdmin() {
+        AuthPrincipal principal = new AuthPrincipal(1L, "운영자", AdminRole.SUPER_ADMIN);
+        var auth = new UsernamePasswordAuthenticationToken(
+                principal, null, List.of(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN")));
+        return client.mutateWith(mockAuthentication(auth));
+    }
+
+    // ─────────────────────────────── §5.6 사이트 설정 ───────────────────────────────
+
+    @Test
+    void settings_putAndGet_roundTrip_noStore() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "siteVerification", List.of(Map.of(
+                                "provider", "google",
+                                "metaTag", "<meta name=\"google-site-verification\" content=\"abc123\" />")),
+                        "analytics", Map.of("ga4", "G-XXXX", "clarity", "yyy", "excludeAdmin", true),
+                        "headScripts", List.of("<script>console.log(1)</script>"),
+                        "adsTxt", "google.com, pub-1234, DIRECT"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().cacheControl(org.springframework.http.CacheControl.noStore())
+                .expectBody()
+                .jsonPath("$.siteVerification[0].provider").isEqualTo("google")
+                .jsonPath("$.analytics.ga4").isEqualTo("G-XXXX")
+                .jsonPath("$.analytics.excludeAdmin").isEqualTo(true)
+                .jsonPath("$.headScripts[0]").isEqualTo("<script>console.log(1)</script>")
+                .jsonPath("$.adsTxt").isEqualTo("google.com, pub-1234, DIRECT");
+
+        // GET 으로 영속 확인.
+        superAdmin().get().uri("/api/admin/settings")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.analytics.clarity").isEqualTo("yyy")
+                .jsonPath("$.siteVerification[0].metaTag").value(v ->
+                        org.assertj.core.api.Assertions.assertThat((String) v).startsWith("<meta"));
+    }
+
+    /** AC: <script> 포함 metaTag 는 422. */
+    @Test
+    void settings_metaTagWithScript_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("siteVerification", List.of(Map.of(
+                        "provider", "evil",
+                        "metaTag", "<meta name=\"x\" content=\"y\"><script>alert(1)</script>"))))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void settings_metaTagNotMeta_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("siteVerification", List.of(Map.of(
+                        "provider", "x", "metaTag", "<div>not meta</div>"))))
+                .exchange()
+                .expectStatus().isEqualTo(422);
+    }
+
+    // ─────────────────────────────── §5.7 홈 레이아웃 ───────────────────────────────
+
+    @Test
+    void homeLayout_putAndGet_roundTrip() {
+        superAdmin().put().uri("/api/admin/home-layout")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("blocks", List.of(
+                        Map.of("type", "hero", "enabled", true,
+                                "opts", Map.of("title", "메인", "source", "auto")),
+                        Map.of("type", "ranking", "enabled", true,
+                                "opts", Map.of("title", "많이 본", "count", 5)))))
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().cacheControl(org.springframework.http.CacheControl.noStore())
+                .expectBody()
+                .jsonPath("$.blocks.length()").isEqualTo(2)
+                .jsonPath("$.blocks[0].type").isEqualTo("hero")
+                .jsonPath("$.blocks[1].opts.count").isEqualTo(5);
+    }
+
+    /** AC: 알 수 없는 opts 키는 422. */
+    @Test
+    void homeLayout_unknownOptsKey_returns422() {
+        superAdmin().put().uri("/api/admin/home-layout")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("blocks", List.of(
+                        Map.of("type", "ranking", "enabled", true,
+                                "opts", Map.of("title", "x", "count", 5, "bogus", "nope")))))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void homeLayout_unknownBlockType_returns422() {
+        superAdmin().put().uri("/api/admin/home-layout")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("blocks", List.of(
+                        Map.of("type", "carousel", "enabled", true, "opts", Map.of()))))
+                .exchange()
+                .expectStatus().isEqualTo(422);
+    }
+
+    @Test
+    void homeLayout_rankingCountOutOfRange_returns422() {
+        superAdmin().put().uri("/api/admin/home-layout")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("blocks", List.of(
+                        Map.of("type", "ranking", "enabled", true,
+                                "opts", Map.of("title", "x", "count", 99)))))
+                .exchange()
+                .expectStatus().isEqualTo(422);
+    }
+
+    // ─────────────────────────────── §5.8 테마 ───────────────────────────────
+
+    /** AC: theme PUT 후 category.color 갱신(write-through, X-2). */
+    @Test
+    void theme_putWritesThroughCatColor() {
+        superAdmin().put().uri("/api/admin/theme")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "preset", "midnight-blue", "accent", "oklch(0.55 0.18 250)",
+                        "tone", "cool", "radius", 8, "font", "serif", "mode", "dark",
+                        "catColors", Map.of("car", "oklch(0.40 0.10 30)")))
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().cacheControl(org.springframework.http.CacheControl.noStore())
+                .expectBody()
+                .jsonPath("$.preset").isEqualTo("midnight-blue")
+                .jsonPath("$.radius").isEqualTo(8)
+                // catColors 는 category.color 에서 조립되므로 write-through 결과가 반영되어야 한다.
+                .jsonPath("$.catColors.car").isEqualTo("oklch(0.40 0.10 30)");
+
+        // theme_config 에는 catColors 가 영속하지 않음 — DB 직접 확인.
+        String themeJson = db.sql("SELECT value::text AS v FROM site_setting WHERE key = 'theme_config'")
+                .map(row -> row.get("v", String.class)).one().block();
+        org.assertj.core.api.Assertions.assertThat(themeJson).doesNotContain("catColors");
+
+        // category.color 가 write-through 로 갱신됐는지 확인.
+        String carColor = db.sql("SELECT color FROM category WHERE slug = 'car'")
+                .map(row -> row.get("color", String.class)).one().block();
+        org.assertj.core.api.Assertions.assertThat(carColor).isEqualTo("oklch(0.40 0.10 30)");
+    }
+
+    /** AC: preset enum 위반은 422. */
+    @Test
+    void theme_invalidPreset_returns422() {
+        superAdmin().put().uri("/api/admin/theme")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "preset", "neon-overload", "accent", "oklch(0.5 0.1 0)",
+                        "tone", "warm", "radius", 14, "font", "pretendard", "mode", "light"))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void theme_invalidRadius_returns422() {
+        superAdmin().put().uri("/api/admin/theme")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "preset", "classic-amber", "accent", "oklch(0.7 0.15 60)",
+                        "tone", "warm", "radius", 7, "font", "pretendard", "mode", "light"))
+                .exchange()
+                .expectStatus().isEqualTo(422);
+    }
+
+    /**
+     * team-fix(MEDIUM): 부분 PUT(핵심 필드 일부만 전송)이 기존 theme_config 값으로 merge 되어,
+     * 공개 getTheme() 이 null 필드 없는 온전한 ThemeConfig 를 반환하는지 회귀 검증(공개 CSS 토큰 손상 방지).
+     */
+    @Test
+    void theme_partialPut_mergesWithExisting_noNullCoreFields() {
+        // 시드 theme_config(preset=classic-amber, radius=14, font=pretendard ...) 위에 mode 만 갱신.
+        superAdmin().put().uri("/api/admin/theme")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("mode", "dark"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.mode").isEqualTo("dark")
+                // 미전송 핵심 필드는 기존값 보존(null 아님).
+                .jsonPath("$.preset").isEqualTo("classic-amber")
+                .jsonPath("$.radius").isEqualTo(14)
+                .jsonPath("$.font").isEqualTo("pretendard")
+                .jsonPath("$.tone").isEqualTo("warm");
+
+        // 공개 GET /api/theme 가 null 필드 없는 온전한 토큰을 반환(렌더 손상 회귀 방지).
+        client.get().uri("/api/theme")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.preset").isEqualTo("classic-amber")
+                .jsonPath("$.mode").isEqualTo("dark")
+                .jsonPath("$.radius").isEqualTo(14)
+                .jsonPath("$.font").isNotEmpty();
+    }
+
+    /** team-fix(MEDIUM): feed/grid/category count 범위 검증 — 과대값 422. */
+    @Test
+    void homeLayout_feedCountOutOfRange_returns422() {
+        superAdmin().put().uri("/api/admin/home-layout")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("blocks", List.of(
+                        Map.of("type", "feed", "enabled", true,
+                                "opts", Map.of("title", "x", "sort", "latest", "count", 999)))))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    /** team-fix(MEDIUM): feed count 음수 422. */
+    @Test
+    void homeLayout_feedCountNegative_returns422() {
+        superAdmin().put().uri("/api/admin/home-layout")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("blocks", List.of(
+                        Map.of("type", "feed", "enabled", true,
+                                "opts", Map.of("title", "x", "sort", "latest", "count", -1)))))
+                .exchange()
+                .expectStatus().isEqualTo(422);
+    }
+}
