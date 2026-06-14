@@ -70,6 +70,11 @@ app:
     dir: ${UPLOAD_DIR:./uploads}
     public-base-url: ${UPLOAD_BASE_URL:/uploads}
     max-bytes: ${UPLOAD_MAX_BYTES:10485760}
+    # AVIF 인코더 (M11.1) — 네이티브 avifenc(libavif-apps) 호출. 런타임 이미지에 apk 설치(Dockerfile).
+    avif:
+      bin: ${AVIF_BIN:avifenc}
+      quality: ${AVIF_QUALITY:63}
+      speed: ${AVIF_SPEED:6}
   # 프리뷰 토큰 (T6.14) — HMAC stateless 서명 시크릿.
   preview:
     secret: ${PREVIEW_SECRET:}

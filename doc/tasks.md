@@ -754,6 +754,35 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
+## M11 — 이미지 저장 포맷 선택 (auto · webp · avif · original)  ✅ 구현 완료(2026-06-15, `feat/m11-image-format`)
+
+> 목표: 프로토타입(`doc/reference/admin/editor.html`)에 **설계만 하고 미구현**이던 "저장 포맷 override 토글 + 사이트 기본값"을 실제 구현. 핵심은 백엔드 **AVIF 인코더 도입**(scrimage엔 avif 없음 → 네이티브 `avifenc`).
+> 현재 상태: 백엔드는 webp 단일 고정(`ImageProcessingService` `WebpWriter`), 프론트엔 포맷 토글 없음. 프로토타입 모달엔 `자동/WebP/AVIF/원본` 세그먼트 + "기본 포맷은 사이트 설정 › 미디어를 따름" 힌트 존재.
+> **결정(README 결정 로그 동기화)**:
+> - **M11-1 AVIF 인코더 = 네이티브 `avifenc`**: scrimage-webp가 cwebp를 subprocess로 호출하는 패턴과 동일. scrimage 디코드/리사이즈 → 임시 PNG → `avifenc`. 런타임 Alpine에 `libavif-apps` 추가(검증: temurin:25-jre-alpine[3.23]에서 `avifenc 1.3.0`/aom 동작). 순수 Java avif 인코더 부재로 이 경로 채택.
+> - **M11-2 포맷 의미**: `auto`=사이트 기본값(`media.default_format`) 따름 · `webp`=thumb/body/large WebP(현행) · `avif`=동일 3종 AVIF · `original`=재인코딩·리사이즈 없이 원본 1건 저장(투명 PNG·애니 예외용, 기존 애니GIF 경로 재사용).
+> - **M11-3 소셜 호환(D3 확정)**: 포맷 토글은 **본문 에디터 이미지에만**. **커버/OG(`ImagePicker`)는 webp 고정**(카카오·페북 등 OG 스크래퍼 avif/webp 미지원 위험 차단). 커버 업로드 경로 변경 없음.
+> - **M11-4 사이트 기본값**: `media.default_format` 키는 `MANAGED_KEYS`에만(관리자 전용, 공개 불필요). 기본값 `"webp"`(V2 checksum 불변 → 코드 fallback으로 부재 시 webp).
+
+### M11.1 백엔드 — AVIF 인코더 + 포맷 분기 파이프라인 — L ⭐
+- **작업**: `AvifEncoder`(신규, `ImmutableImage+품질/speed→byte[]`, 임시 PNG→`ProcessBuilder("avifenc",...)`, 타임아웃·stderr 가드·임시파일 정리, boundedElastic). `ImageProcessingService.process(bytes,size,TargetFormat)` 시그니처 추가 — webp/avif/original 분기(검증·EXIF제거·폭탄가드 공통 유지). `AdminUploadController` multipart `format` 필드 수신 → `auto`면 설정 기본값 해석. `ProcessedImage.Variant.ext`가 avif면 `.avif` key 저장(StorageService 무변경). `backend/Dockerfile` 런타임 `apk add --no-cache libavif-apps`. config `app.upload.avif.{quality,speed}`·avifenc 경로.
+- **AC**: [x] webp/avif/original 3분기 저장 동작 · [x] avif 결과 매직바이트 검증(`Assumptions` 게이팅) · [x] 잘못된 format 422 · [x] 기존 webp 회귀 0 · [x] Docker 런타임 avifenc 가용(libavif-apps)
+
+### M11.2 백엔드 — 사이트 기본 포맷 설정 키 — S
+- **작업**: `SettingsAdminService`(KEY_MEDIA_FORMAT="media.default_format", MANAGED_KEYS 등록, assemble/updateSettings, `validateMediaFormat`(webp/avif만 허용 — 사이트 기본값엔 auto/original 제외)). `SiteSettingsDto`에 `mediaDefaultFormat` 필드. 부재 시 코드 fallback "webp".
+- **AC**: [x] 설정 읽기/쓰기 라운드트립 · [x] 허용 외 값 422 · [x] 기본값 webp fallback
+
+### M11.3 프론트 — 본문 에디터 포맷 토글 + 미디어 설정 탭 — M
+- **작업**: `uploadImage(file,alt,format?)` → FormData `format` 추가. 에디터 `ImageModal`(`EditorModals.tsx`)에 `자동/WebP/AVIF/원본` 세그먼트 + 사이트설정 힌트(프로토타입 마크업 이식). 설정 "미디어" 탭(신규 `MediaTab.tsx`) — `media.default_format` select, `settings/page.tsx`의 TABS·FormState·toForm/toDto 등록. `lib/admin/settings.ts` `SiteSettingsDto`에 `mediaDefaultFormat?`. **커버 `ImagePicker`는 무변경(webp 고정)**.
+- **참조**: `doc/reference/admin/editor.html`(L383~402 포맷 세그먼트), Explore 매핑 체크리스트.
+- **AC**: [x] 본문 업로드 시 4옵션 토글·서버 반영 · [x] 미디어 탭 저장 · [x] 커버는 webp 유지(ImagePicker webp 핀) · [x] auto가 사이트 기본값 따름
+
+### M11.4 [검증] — S
+- **작업**: 각 포맷으로 본문 이미지 업로드→발행→공개 상세에서 정상 표시(content-type 확인). nginx `mime.types`에 `image/avif` 존재 확인(없으면 1줄 추가). avif 인코딩 단위테스트(CI/로컬 binary 부재 시 `Assumptions.assumeTrue` 게이팅 + CI에 `libavif-apps` 설치).
+- **AC**: [ ] 4포맷 업로드→공개 표시 E2E(실배포 이연) · [x] avif content-type `image/avif`(nginx types) · [x] 단위테스트 그린
+
+---
+
 ## 9. 테스트 전략 요약 (NFR-13)
 
 | 레벨 | 대상 | 도입 시점 |

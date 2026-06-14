@@ -138,6 +138,16 @@ function LinkForm({
 }
 
 // ── 이미지 모달 ───────────────────────────────────────────────
+/** 저장 포맷 개별 override 옵션. "auto" = 사이트 설정 기본값 사용. */
+type ImageFormat = "auto" | "webp" | "avif" | "original";
+
+const FORMAT_OPTIONS: { value: ImageFormat; label: string }[] = [
+  { value: "auto", label: "자동" },
+  { value: "webp", label: "WebP" },
+  { value: "avif", label: "AVIF" },
+  { value: "original", label: "원본 유지" },
+];
+
 export function ImageModal({
   open,
   onClose,
@@ -146,7 +156,7 @@ export function ImageModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onUpload: (file: File, alt: string) => void | Promise<void>;
+  onUpload: (file: File, alt: string, format: ImageFormat) => void | Promise<void>;
   accept: string;
 }) {
   return open ? (
@@ -160,13 +170,14 @@ function ImageForm({
   accept,
 }: {
   onClose: () => void;
-  onUpload: (file: File, alt: string) => void | Promise<void>;
+  onUpload: (file: File, alt: string, format: ImageFormat) => void | Promise<void>;
   accept: string;
 }) {
   const [alt, setAlt] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [format, setFormat] = useState<ImageFormat>("auto");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const pick = (f: File | null | undefined) => {
@@ -176,7 +187,7 @@ function ImageForm({
   const submit = async () => {
     if (!file) return;
     setBusy(true);
-    await onUpload(file, alt.trim());
+    await onUpload(file, alt.trim(), format);
     setBusy(false);
   };
 
@@ -239,6 +250,28 @@ function ImageForm({
           onChange={(e) => setAlt(e.target.value)}
         />
         <p className="hint">검색·접근성을 위해 이미지 내용을 한 줄로 설명하세요.</p>
+      </div>
+      <div className="field">
+        <label className="label">
+          저장 포맷{" "}
+          <span className="faint" style={{ fontWeight: 500 }}>(개별 override)</span>
+        </label>
+        <div className="seg-full">
+          {FORMAT_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              className={format === opt.value ? "on" : ""}
+              onClick={() => setFormat(opt.value)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <p className="hint">
+          기본 변환 포맷은 <b>사이트 설정 › 미디어</b>를 따릅니다. 투명 PNG·애니메이션 등
+          예외일 때만 변경하세요.
+        </p>
       </div>
     </Modal>
   );

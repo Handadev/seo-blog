@@ -20,6 +20,8 @@ FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app
 # 비루트 사용자(업로드 디렉터리 소유와 정합 — infra §6.2)
 RUN addgroup -S app && adduser -S app -G app
+# AVIF 인코더(avifenc, M11.1) — scrimage 미지원이라 네이티브 바이너리로 호출. cwebp 는 scrimage-webp 번들.
+RUN apk add --no-cache libavif-apps
 COPY --from=build /app/app.jar ./app.jar
 # 업로드 bind mount 마운트포인트(소유 app) — compose 가 ${UPLOAD_DIR_HOST}:/data/uploads 로 덮어씀
 RUN mkdir -p /data/uploads && chown -R app:app /data/uploads /app

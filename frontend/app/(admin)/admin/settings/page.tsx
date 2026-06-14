@@ -40,8 +40,9 @@ import {
 } from "@/lib/admin/settings";
 import { BrandTab } from "./BrandTab";
 import { BusinessTab } from "./BusinessTab";
+import { MediaTab, type MediaConfig } from "./MediaTab";
 
-type Tab = "brand" | "business" | "verify" | "analytics" | "scripts" | "ads";
+type Tab = "brand" | "business" | "verify" | "analytics" | "scripts" | "ads" | "media";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "brand", label: "브랜드" },
@@ -50,6 +51,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "analytics", label: "애널리틱스" },
   { id: "scripts", label: "커스텀 스크립트" },
   { id: "ads", label: "광고" },
+  { id: "media", label: "미디어" },
 ];
 
 /** 브랜드 폼 기본값 — DTO 미설정 시. */
@@ -93,6 +95,7 @@ interface FormState {
   bodyScripts: string;
   adsenseCode: string;
   adsTxt: string;
+  mediaDefaultFormat: "webp" | "avif";
 }
 
 function toForm(dto: SiteSettingsDto): FormState {
@@ -109,6 +112,7 @@ function toForm(dto: SiteSettingsDto): FormState {
     bodyScripts: (dto.bodyScripts ?? []).join("\n\n"),
     adsenseCode: dto.adsenseCode ?? "",
     adsTxt: dto.adsTxt ?? "",
+    mediaDefaultFormat: dto.mediaDefaultFormat ?? "webp",
   };
 }
 
@@ -150,6 +154,7 @@ function toDto(form: FormState): SiteSettingsDto {
     bodyScripts: splitScripts(form.bodyScripts),
     adsenseCode: form.adsenseCode,
     adsTxt: form.adsTxt,
+    mediaDefaultFormat: form.mediaDefaultFormat,
   };
 }
 
@@ -498,6 +503,14 @@ export default function AdminSettingsPage() {
                   개별 항목으로 저장됩니다.
                 </p>
               </div>
+            )}
+
+            {/* ⑦ 미디어 (M11) */}
+            {tab === "media" && (
+              <MediaTab
+                value={{ mediaDefaultFormat: form.mediaDefaultFormat }}
+                onChange={(p) => patch(p)}
+              />
             )}
 
             {/* ④ 광고 */}
