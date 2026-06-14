@@ -1,13 +1,25 @@
 # ============================================================================
-# 와우인포(WowInfo) — 운영/로컬 compose (infra §4)
-# 운영: `docker compose up -d` 로 postgres → backend(Flyway) → frontend 순 부팅.
-# 로컬 개발: `docker compose up -d postgres` 로 DB만 띄우고 be/fe 는 호스트에서 직접 실행해도 됨.
-# 외부 노출 포트는 모두 127.0.0.1 바인딩 — 유일한 입구는 nginx(+cloudflared). (infra §4.1)
+# 와우인포(WowInfo) — 앱 스택(backend·frontend) compose (infra §4)
 #
-# 멀티 인스턴스: 동일 서버에서 도메인별 인스턴스를 분리하려면 .env 에서
-#   COMPOSE_PROJECT_NAME, INSTANCE, PG_PORT, BE_PORT, FE_PORT 를 다르게 설정.
-#   COMPOSE_PROJECT_NAME 이 컨테이너명·네트워크·볼륨 충돌을 방지하는 핵심 변수.
-#   단일 배포(기본값)는 기존과 동일하게 동작하므로 이 변수들을 지정하지 않아도 됨.
+# DB는 분리됨: PostgreSQL은 `docker-compose.db.yml`(공유 단일 컨테이너)이 담당하고,
+# 각 사이트(인스턴스)는 그 안에 자기 database 하나씩만 가진다(공유 pg + DB 분리).
+#   - 한 박스에서 사이트 N개를 돌려도 Postgres 프로세스는 1개만 뜬다(메모리 절약).
+#   - 사이트별 격리는 database 단위(스키마+데이터)로 보장된다(X-9 단일 사이트 전제).
+#
+# ── 단일 사이트(메인) ───────────────────────────────────────────────
+#   docker network create ${SHARED_DB_NETWORK:-wowinfo-shared}        # 최초 1회
+#   docker compose -f docker-compose.yml -f docker-compose.db.yml up -d
+#     → 두 파일 병합 = 한 프로젝트(pg+be+fe). backend는 pg healthy 후 부팅.
+#
+# ── 추가 브랜드 사이트 ─────────────────────────────────────────────
+#   # 1) 공유 pg 안에 새 database+role 생성(1회):
+#   PG_CONTAINER=wowinfo-pg ADMIN_USER=wowinfo \
+#     deploy/postgres/create-instance-db.sh brand2 brand2 <password>
+#   # 2) 이 파일만 사용(pg는 띄우지 않음) — 공유 네트워크로 shared-pg 에 접속:
+#   docker compose --env-file .env.brand2 up -d
+#
+# 외부 노출 포트는 모두 127.0.0.1 바인딩 — 유일한 입구는 nginx(+cloudflared). (infra §4.1)
+# 멀티 인스턴스 격리 변수: COMPOSE_PROJECT_NAME·INSTANCE·BE_PORT·FE_PORT (.env 참고).
 # ============================================================================
 x-logging: &default-logging          # 로그 로테이션 (infra §8.1)
   driver: json-file
@@ -16,43 +28,20 @@ x-logging: &default-logging          # 로그 로테이션 (infra §8.1)
     max-file: "5"
 
 services:
-  postgres:
-    image: postgres:16
-    container_name: ${INSTANCE:-wowinfo}-pg
-    restart: unless-stopped
-    logging: *default-logging
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-      TZ: Asia/Seoul
-    volumes:
-      - pgdata:/var/lib/postgresql/data          # named volume 영속화 (infra §7.2)
-    networks: [app-net]
-    # DB는 외부 비공개: 호스트 localhost 로만 노출(백업·점검·로컬 개발용)
-    ports:
-      - "127.0.0.1:${PG_PORT:-5432}:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   backend:
     build: ./backend
     container_name: ${INSTANCE:-wowinfo}-be
     restart: unless-stopped
     logging: *default-logging
-    depends_on:
-      postgres:
-        condition: service_healthy             # DB 준비 후 부팅(Flyway 마이그레이션)
+    # pg 는 별도 compose(공유)라 depends_on 으로 묶지 않는다. 부팅 순서는 배포 절차(§5: pg 먼저
+    # 기동·healthy 대기 후 backend)로 보장하고, 동시 기동 시에도 restart 정책으로 자가 복구된다.
     environment:
-      # DB host 는 postgres 컨테이너명과 자동 정합 — INSTANCE 변수 하나로 컨테이너명·URL 동기화(M9.3).
-      # .env 에서 별도로 R2DBC_URL/JDBC_URL 을 지정할 필요 없음.
-      SPRING_R2DBC_URL:      r2dbc:postgresql://${INSTANCE:-wowinfo}-pg:5432/${POSTGRES_DB}
+      # DB host 는 DB_HOST 로 분리(공유 pg). 기본값 shared-pg = docker-compose.db.yml 의 네트워크 alias.
+      # POSTGRES_DB 만 사이트별로 다르면 동일 pg 안에서 database 가 분리된다.
+      SPRING_R2DBC_URL:      r2dbc:postgresql://${DB_HOST:-shared-pg}:5432/${POSTGRES_DB}
       SPRING_R2DBC_USERNAME: ${POSTGRES_USER}
       SPRING_R2DBC_PASSWORD: ${POSTGRES_PASSWORD}
-      SPRING_FLYWAY_URL:     jdbc:postgresql://${INSTANCE:-wowinfo}-pg:5432/${POSTGRES_DB}  # Flyway 는 JDBC 로 부팅 시 실행(data-model §9)
+      SPRING_FLYWAY_URL:     jdbc:postgresql://${DB_HOST:-shared-pg}:5432/${POSTGRES_DB}  # Flyway 는 JDBC 로 부팅 시 실행(data-model §9)
       SPRING_PROFILES_ACTIVE: prod
       JWT_PRIVATE_KEY:   ${JWT_PRIVATE_KEY}     # RS256/EdDSA 비대칭 서명(security S-3)
       JWT_PUBLIC_KEY:    ${JWT_PUBLIC_KEY}
@@ -72,7 +61,7 @@ services:
       - ${UPLOAD_DIR_HOST}:/data/uploads         # 업로드 디렉터리 bind mount (호스트 ↔ 컨테이너)
     ports:
       - "127.0.0.1:${BE_PORT:-8080}:8080"
-    networks: [app-net]
+    networks: [app-net, shared-db]               # app-net=프론트와 통신, shared-db=공유 pg 접속
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
       interval: 15s
@@ -100,7 +89,7 @@ services:
       TZ: Asia/Seoul
     ports:
       - "127.0.0.1:${FE_PORT:-3000}:3000"
-    networks: [app-net]
+    networks: [app-net]                          # 백엔드와만 통신(공유 pg 접근 불필요)
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
       interval: 15s
@@ -108,12 +97,12 @@ services:
       retries: 5
       start_period: 20s
 
-volumes:
-  pgdata:                                        # 논리백업(pg_dump)과 별개의 영속화(infra §7)
-
 networks:
+  # 인스턴스 내부망: 같은 사이트의 be↔fe 통신. COMPOSE_PROJECT_NAME 으로 인스턴스별 격리.
   app-net:
     driver: bridge
-    # COMPOSE_PROJECT_NAME 이 네트워크명을 인스턴스별로 격리(예: wowinfo_app-net · brand2_app-net).
-    # 별도 external 네트워크 지정이 필요한 경우 아래 주석 해제 후 name: 에 실제 네트워크명을 입력.
-    # name: ${COMPOSE_PROJECT_NAME:-wowinfo}_app-net
+  # 공유 DB망: 모든 사이트의 backend 가 단일 Postgres 에 접속하는 통로.
+  # 최초 1회 `docker network create ${SHARED_DB_NETWORK:-wowinfo-shared}` 로 생성.
+  shared-db:
+    external: true
+    name: ${SHARED_DB_NETWORK:-wowinfo-shared}
