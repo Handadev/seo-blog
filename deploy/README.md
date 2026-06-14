@@ -144,19 +144,36 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ## 5. 배포 실행 (서버)
 
+> **공유 pg 모델 (M9.3):** Postgres 컨테이너는 서버에 **1개만** 띄운다(`docker-compose.db.yml`).
+> 사이트마다 그 안에 database 하나씩만 갖는다. 메인 사이트는 아래처럼 두 compose 파일을
+> **병합**해 pg+be+fe 를 한 프로젝트로 올린다. 추가 브랜드는 §7 참고(앱만 올리고 pg 는 공유).
+
 ```bash
 cd /opt/wowinfo
-docker compose build backend frontend
-docker compose up -d postgres        # healthy 대기
-docker compose up -d backend         # Flyway 마이그레이션(V1 스키마 + V2 시드) 자동 실행
-docker compose up -d frontend
-docker compose ps                    # 3서비스 healthy 확인
+
+# 0) 공유 DB 네트워크 생성 — 최초 1회만(.env 의 SHARED_DB_NETWORK 와 동일 이름)
+docker network create wowinfo-shared
+
+# 1) 이미지 빌드
+docker compose -f docker-compose.yml -f docker-compose.db.yml build backend frontend
+
+# 2) 공유 Postgres 먼저 기동 → healthy 대기
+docker compose -f docker-compose.yml -f docker-compose.db.yml up -d postgres
+docker compose -f docker-compose.yml -f docker-compose.db.yml ps   # postgres healthy 확인
+
+# 3) backend(Flyway: V1 스키마 + V2 시드 자동 실행) → frontend
+docker compose -f docker-compose.yml -f docker-compose.db.yml up -d backend
+docker compose -f docker-compose.yml -f docker-compose.db.yml up -d frontend
+docker compose -f docker-compose.yml -f docker-compose.db.yml ps   # 3서비스 healthy 확인
 
 # 스모크
 curl -fsS http://127.0.0.1:8080/actuator/health     # {"status":"UP"}
 curl -fsS http://127.0.0.1:3000/api/health
 curl -fsS https://wow-infos.com/ -o /dev/null -w '%{http_code}\n'   # 200 (터널·CF 경유)
 ```
+
+> 매번 두 `-f` 를 치기 번거로우면 `.env` 에 `COMPOSE_FILE=docker-compose.yml:docker-compose.db.yml`
+> 을 넣으면 `docker compose up -d` 만으로 두 파일이 자동 병합된다(메인 사이트 한정).
 
 **백업 cron 등록**
 ```bash
@@ -183,18 +200,25 @@ sudo cp deploy/backup/wowinfo-backup.cron /etc/cron.d/wowinfo-backup
 ## 7. 신규 브랜드 사이트 부트스트랩 (멀티 인스턴스 — M9.3)
 
 > 동일 서버에서 코드베이스 하나로 도메인이 다른 N개 사이트를 충돌 없이 운영하는 절차.
-> 핵심: `COMPOSE_PROJECT_NAME` + `INSTANCE` 변수가 컨테이너명·네트워크·볼륨·포트를 모두 격리한다.
+> **공유 pg 모델(M9.3):** Postgres 컨테이너는 메인 사이트가 띄운 **1개를 공유**하고,
+> 추가 브랜드는 그 안에 **자기 database 하나**만 새로 만든다(앱 컨테이너 be·fe 만 추가).
+> 핵심 격리 변수: `COMPOSE_PROJECT_NAME` + `INSTANCE`(컨테이너명·네트워크·볼륨·포트),
+> 그리고 사이트별 `POSTGRES_DB`(같은 pg 안에서 데이터 분리).
 
-### 7-1. 전제 — 기존 인스턴스(wowinfo) 동작 확인
+### 7-1. 전제 — 메인 인스턴스(wowinfo) + 공유 pg 동작 확인
 
-신규 인스턴스를 추가하기 전, 기존 `wowinfo` 인스턴스가 정상 실행 중인지 확인.
+신규 브랜드를 추가하기 전, 메인 `wowinfo` 스택과 공유 Postgres·네트워크가 정상인지 확인.
 
 ```bash
-docker compose --env-file /opt/wowinfo/.env ps
+cd /opt/wowinfo
+docker compose -f docker-compose.yml -f docker-compose.db.yml --env-file .env ps
 # 3서비스(postgres·backend·frontend) healthy 확인
+docker network inspect wowinfo-shared >/dev/null && echo "shared network OK"
 ```
 
 ### 7-2. 새 인스턴스 디렉토리·환경 준비
+
+> 공유 pg 모델이므로 **새 Postgres 디렉토리/볼륨은 만들지 않는다.** 업로드 경로만 분리.
 
 ```bash
 # 1) 앱 코드 배치 (동일 리포를 새 경로에 클론)
@@ -202,13 +226,28 @@ sudo mkdir -p /opt/brand2
 cd /opt/brand2
 git clone <repo-url> .          # 또는 git pull origin main
 
-# 2) 업로드·백업 디렉토리 생성 (인스턴스별 독립 경로)
-sudo mkdir -p /data/brand2/uploads /data/backups/brand2
+# 2) 업로드 디렉토리 생성 (인스턴스별 독립 경로 — DB 는 공유 pg 라 별도 볼륨 불필요)
+sudo mkdir -p /data/brand2/uploads
 sudo chown -R $USER:$USER /opt/brand2
 
 # 3) .env 작성
 cp .env.example .env.brand2
 chmod 600 .env.brand2
+```
+
+### 7-2b. 공유 pg 안에 새 database + role 생성 (핵심)
+
+> 메인 사이트가 띄운 공유 Postgres(`wowinfo-pg`) 안에 브랜드 전용 database 를 만든다.
+> 비밀번호는 새로 생성해 두고(.env.brand2 의 `POSTGRES_PASSWORD` 와 동일하게 맞춤), 이 값으로 실행.
+
+```bash
+cd /opt/wowinfo        # 스크립트는 메인 리포에 있음(또는 /opt/brand2 동일 파일)
+NEW_DB_PASS=$(openssl rand -base64 32)
+echo "brand2 DB password: $NEW_DB_PASS"     # → .env.brand2 의 POSTGRES_PASSWORD 에 붙여넣기
+
+PG_CONTAINER=wowinfo-pg ADMIN_USER=wowinfo \
+  deploy/postgres/create-instance-db.sh brand2 brand2 "$NEW_DB_PASS"
+# → database=brand2 / owner=brand2 생성(멱등). 스키마·시드는 brand2 backend 부팅 시 Flyway 가 채운다.
 ```
 
 ### 7-3. .env.brand2 핵심 변수 설정
@@ -218,10 +257,12 @@ chmod 600 .env.brand2
 ```dotenv
 # ── 인스턴스 격리 (충돌 방지 핵심) ──
 COMPOSE_PROJECT_NAME=brand2        # 컨테이너명·네트워크·볼륨 prefix
-INSTANCE=brand2                    # 컨테이너명: brand2-pg / brand2-be / brand2-fe
+INSTANCE=brand2                    # 컨테이너명: brand2-be / brand2-fe (pg 는 공유라 없음)
 
-# ── 포트 (기존 wowinfo와 겹치지 않게) ──
-PG_PORT=5433
+# ── 공유 DB 네트워크 (메인과 동일하게 — 같은 pg 를 공유) ──
+SHARED_DB_NETWORK=wowinfo-shared
+
+# ── 포트 (기존 wowinfo와 겹치지 않게 — pg 는 공유라 PG_PORT 불필요) ──
 BE_PORT=8081
 FE_PORT=3001
 
@@ -229,12 +270,11 @@ FE_PORT=3001
 UPLOAD_DIR=/data/uploads
 UPLOAD_DIR_HOST=/data/brand2/uploads
 
-# ── DB (새 DB 이름·비밀번호) ──
-POSTGRES_USER=brand2
-POSTGRES_PASSWORD=<openssl rand -base64 32>
-POSTGRES_DB=brand2
-R2DBC_URL=r2dbc:postgresql://brand2-pg:5432/brand2
-JDBC_URL=jdbc:postgresql://brand2-pg:5432/brand2
+# ── DB (공유 pg 안의 brand2 database) ──
+DB_HOST=shared-pg                  # 공유 pg 네트워크 alias — 전 사이트 공통(그대로 둠)
+POSTGRES_USER=brand2               # 7-2b 에서 만든 role
+POSTGRES_PASSWORD=<7-2b 의 NEW_DB_PASS 와 동일>
+POSTGRES_DB=brand2                 # 7-2b 에서 만든 database
 
 # ── 도메인 ──
 SITE_URL=https://brand2.com
@@ -257,13 +297,16 @@ CF_ZONE_ID=<brand2.com zone ID>
 CF_PURGE_ENABLED=true
 ```
 
-> `R2DBC_URL` / `JDBC_URL` 의 host 는 반드시 `INSTANCE`-pg 형태(`brand2-pg`)로 맞춰야 한다.
-> compose 내부 네트워크에서 컨테이너 이름으로 통신하기 때문.
+> `DB_HOST` 는 `shared-pg`(공유 pg 의 고정 네트워크 alias) 그대로 둔다. 사이트 구분은
+> `POSTGRES_DB`(=brand2) 하나로 끝난다 — 같은 pg 안의 다른 database 를 가리키기 때문.
+> `POSTGRES_USER/PASSWORD` 는 7-2b 에서 만든 role 과 정확히 일치해야 한다.
 
 ### 7-4. Flyway 마이그레이션·시드 전략 (V2__seed.sql 불변)
 
 > `V2__seed.sql` 은 **checksum 보호** 파일이므로 수정 불가.
-> 신규 인스턴스는 V2 기본 시드(SUPER_ADMIN + 카테고리 car/it/news + 기본 테마)로 부팅됩니다.
+> 7-2b 에서 만든 brand2 database 는 **비어 있고**, brand2 backend 가 처음 부팅할 때
+> Flyway 가 그 database 에 V1 스키마 + V2 기본 시드(SUPER_ADMIN + 카테고리 car/it/news + 기본 테마)를
+> 독립적으로 깐다. 공유 pg 라도 database 가 다르므로 메인 사이트 데이터와 절대 섞이지 않는다.
 
 브랜드별 카테고리 교체 절차:
 1. 첫 부팅 후 `https://brand2.com/admin` 에 접속 (초기 비번 변경).
@@ -273,28 +316,34 @@ CF_PURGE_ENABLED=true
 카테고리 시드를 완전히 빈 상태로 시작하고 싶다면 별도 V3 마이그레이션 SQL을 작성해야 합니다
 (기존 V2 checksum 을 건드리지 않는 신규 파일 추가 방식). 현재 표준 절차는 위 관리자 UI 교체입니다.
 
-### 7-5. compose 실행 (--env-file 지정)
+### 7-5. compose 실행 (앱만 — pg 는 공유)
+
+> 추가 브랜드는 `docker-compose.yml` **하나만** 사용한다(`docker-compose.db.yml` 미포함).
+> backend 는 공유 네트워크로 `shared-pg`(메인 사이트의 pg)에 접속한다.
 
 ```bash
 cd /opt/brand2
 
-# 이미지 빌드
+# 이미지 빌드 (앱만)
 docker compose --env-file .env.brand2 build backend frontend
 
-# 순서대로 기동
-docker compose --env-file .env.brand2 up -d postgres
-# healthy 확인 후
-docker compose --env-file .env.brand2 up -d backend   # Flyway 자동 실행(V1 스키마+V2 시드)
+# 기동 (postgres 없음 — be → fe 순서는 depends_on 으로 자동)
+docker compose --env-file .env.brand2 up -d backend    # 공유 pg 의 brand2 DB 에 Flyway 실행
 docker compose --env-file .env.brand2 up -d frontend
 
 # 상태 확인
 docker compose --env-file .env.brand2 ps
-# brand2-pg / brand2-be / brand2-fe 모두 healthy
+# brand2-be / brand2-fe 모두 healthy (pg 는 wowinfo 스택에서 이미 동작 중)
 
 # 스모크
 curl -fsS http://127.0.0.1:8081/actuator/health     # {"status":"UP"}
 curl -fsS http://127.0.0.1:3001/api/health
 ```
+
+> backend 가 `shared-pg` 를 못 찾고 재시작을 반복하면: ① 공유 네트워크 존재 확인
+> (`docker network inspect wowinfo-shared`), ② 메인 pg 가 그 네트워크에 붙어 있는지
+> (`docker network inspect wowinfo-shared | grep wowinfo-pg`), ③ `.env.brand2` 의
+> `SHARED_DB_NETWORK` 가 메인과 같은지 점검.
 
 ### 7-6. nginx — 도메인별 server 블록 추가
 
@@ -366,21 +415,27 @@ sudo systemctl status cloudflared    # active (running) 확인
 ## 부록: 일상 운영
 
 ```bash
-# 코드 업데이트 후 재배포
+# 코드 업데이트 후 재배포 — 메인(두 파일 병합)
 cd /opt/wowinfo && git pull origin main
-docker compose build backend frontend
-docker compose up -d backend frontend      # backend 재시작 시 조회수 버퍼 자동 flush(X-28)
+docker compose -f docker-compose.yml -f docker-compose.db.yml build backend frontend
+docker compose -f docker-compose.yml -f docker-compose.db.yml up -d backend frontend  # 재시작 시 조회수 버퍼 자동 flush(X-28)
+
+# 코드 업데이트 후 재배포 — 추가 브랜드(앱만)
+cd /opt/brand2 && git pull origin main
+docker compose --env-file .env.brand2 build backend frontend
+docker compose --env-file .env.brand2 up -d backend frontend
 
 # 로그
-docker compose logs -f backend
-docker compose logs -f frontend
+docker compose -f docker-compose.yml -f docker-compose.db.yml logs -f backend   # 메인
+docker compose --env-file .env.brand2 logs -f backend                            # 브랜드
 
-# 백업 수동
-/opt/wowinfo/backup/pg_backup.sh
+# 백업 — 공유 pg 의 전 사이트 database 를 한 번에(DB_NAMES 공백 구분)
+DB_NAMES="wowinfo brand2" /opt/wowinfo/backup/pg_backup.sh
+#   (단일 사이트면 그냥 /opt/wowinfo/backup/pg_backup.sh — 기본 wowinfo 하나만 백업)
 
-# 복구 (infra §7.3)
-docker exec -t wowinfo-pg dropdb -U wowinfo --if-exists wowinfo
-docker exec -t wowinfo-pg createdb -U wowinfo wowinfo
-cat /data/backups/postgres/wowinfo_<STAMP>.dump | docker exec -i wowinfo-pg pg_restore -U wowinfo -d wowinfo --clean --if-exists
-docker compose restart backend
+# 복구 (infra §7.3) — 특정 사이트 database 만 복원(공유 pg, 다른 사이트 영향 없음)
+docker exec -t wowinfo-pg dropdb   -U wowinfo --if-exists brand2
+docker exec -t wowinfo-pg createdb -U wowinfo -O brand2 brand2
+cat /data/backups/postgres/brand2_<STAMP>.dump | docker exec -i wowinfo-pg pg_restore -U wowinfo -d brand2 --clean --if-exists
+docker compose --env-file /opt/brand2/.env.brand2 restart backend
 ```

@@ -2,4 +2,7 @@
 # 배치: sudo cp deploy/backup/wowinfo-backup.cron /etc/cron.d/wowinfo-backup
 #       (파일 끝 개행 필수, 소유 root:root, 권한 644)
 # 서버 타임존이 Asia/Seoul 인지 `timedatectl` 로 확인할 것.
-0 4 * * *  root  /opt/wowinfo/backup/pg_backup.sh >> /var/log/wowinfo-backup.log 2>&1
+#
+# 공유 pg 모델: DB_NAMES 에 백업할 database 를 공백 구분으로 나열한다.
+#   사이트를 추가하면 목록에 database 이름을 덧붙일 것(예: DB_NAMES="wowinfo brand2").
+0 4 * * *  root  DB_NAMES="wowinfo" /opt/wowinfo/backup/pg_backup.sh >> /var/log/wowinfo-backup.log 2>&1
