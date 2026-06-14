@@ -2,16 +2,19 @@
  * 사이트 설정 (M7 — T7.9). screen-spec §5.10, 레퍼런스 admin/settings.html,
  * api-spec §5.6. 권한 SUPER_ADMIN("관리" 그룹 — Sidebar 게이트).
  *
- * 탭 4종:
- *  ① 소유 확인   — 제공자 select + metaTag input 반복행(추가/삭제). <script> 포함 시 422 인라인.
- *  ② 애널리틱스  — GA4·Clarity ID + 관리자 트래픽 제외 switch.
- *  ③ 커스텀 스크립트 — head/body textarea + 신뢰 경고.
- *  ④ 광고        — adsenseCode·adsTxt textarea.
+ * 탭 6종:
+ *  ① 브랜드      — 사이트명(ko 필수·en 선택)·로고(모노그램/이미지)·파비콘 (M9.1).
+ *  ② 사업자 정보 — 상호·대표·등록번호·주소·이메일 등 (M9.2).
+ *  ③ 소유 확인   — 제공자 select + metaTag input 반복행(추가/삭제). <script> 포함 시 422 인라인.
+ *  ④ 애널리틱스  — GA4·Clarity ID + 관리자 트래픽 제외 switch.
+ *  ⑤ 커스텀 스크립트 — head/body textarea + 신뢰 경고.
+ *  ⑥ 광고        — adsenseCode·adsTxt textarea.
  *
  * 저장: 전체 SiteSettingsDto 를 PUT(updateSettings) — 부분 갱신이지만 화면은 전 탭을 항상
  * 함께 보낸다(보낸 키만 저장). 422 fields("siteVerification[i].metaTag")는 해당 행 인라인 에러.
  *
- * 브랜드(사이트명·로고·파비콘)는 이 엔드포인트가 다루지 않으므로(별도 전용 엔드포인트) 제외한다.
+ * M9: 브랜드·사업자 정보도 이 엔드포인트로 통합 저장(전용 엔드포인트 폐기). 이미지(로고·파비콘)는
+ * base64 가 아니라 uploadImage(M6) 업로드 URL 로 저장한다(BrandTab 내부).
  */
 "use client";
 
@@ -30,18 +33,46 @@ import { AdminApiError } from "@/lib/admin";
 import {
   getSettings,
   updateSettings,
+  type BrandingConfig,
+  type BusinessInfoConfig,
   type SiteSettingsDto,
   type SiteVerificationEntry,
 } from "@/lib/admin/settings";
+import { BrandTab } from "./BrandTab";
+import { BusinessTab } from "./BusinessTab";
 
-type Tab = "verify" | "analytics" | "scripts" | "ads";
+type Tab = "brand" | "business" | "verify" | "analytics" | "scripts" | "ads";
 
 const TABS: { id: Tab; label: string }[] = [
+  { id: "brand", label: "브랜드" },
+  { id: "business", label: "사업자 정보" },
   { id: "verify", label: "소유 확인" },
   { id: "analytics", label: "애널리틱스" },
   { id: "scripts", label: "커스텀 스크립트" },
   { id: "ads", label: "광고" },
 ];
+
+/** 브랜드 폼 기본값 — DTO 미설정 시. */
+const DEFAULT_BRAND: BrandingConfig = {
+  nameKo: "와우인포",
+  nameEn: null,
+  logoMode: "monogram",
+  monogram: "W",
+  logoUrl: null,
+  faviconUrl: null,
+};
+
+/** 사업자 폼 기본값 — DTO 미설정 시 빈 폼. */
+const DEFAULT_BUSINESS: BusinessInfoConfig = {
+  companyName: "",
+  ceo: "",
+  bizRegNo: "",
+  mailOrderNo: null,
+  address: "",
+  email: "",
+  phone: null,
+  privacyOfficer: null,
+};
 
 const PROVIDER_OPTIONS = [
   "Google Search Console",
@@ -52,6 +83,8 @@ const PROVIDER_OPTIONS = [
 
 /** 폼 내부 상태 — DTO 를 평탄화해 편집한다(null 은 빈 문자열/false 로 정규화). */
 interface FormState {
+  branding: BrandingConfig;
+  business: BusinessInfoConfig;
   verification: SiteVerificationEntry[];
   ga4: string;
   clarity: string;
@@ -64,6 +97,9 @@ interface FormState {
 
 function toForm(dto: SiteSettingsDto): FormState {
   return {
+    // 브랜드·사업자는 객체째 편집(미설정 시 기본값으로 초기화).
+    branding: { ...DEFAULT_BRAND, ...(dto.branding ?? {}) },
+    business: { ...DEFAULT_BUSINESS, ...(dto.businessInfo ?? {}) },
     verification: dto.siteVerification ?? [],
     ga4: dto.analytics?.ga4 ?? "",
     clarity: dto.analytics?.clarity ?? "",
@@ -86,6 +122,24 @@ function splitScripts(text: string): string[] {
 
 function toDto(form: FormState): SiteSettingsDto {
   return {
+    branding: {
+      ...form.branding,
+      nameKo: form.branding.nameKo.trim(),
+      nameEn: form.branding.nameEn?.trim() || null,
+      monogram: (form.branding.monogram ?? "").trim() || "W",
+      // 모노그램 모드면 로고 URL 은 보존하되, 표시 모드만 결정(백엔드가 logoMode 로 분기).
+    },
+    businessInfo: {
+      ...form.business,
+      companyName: form.business.companyName.trim(),
+      ceo: form.business.ceo.trim(),
+      bizRegNo: form.business.bizRegNo.trim(),
+      address: form.business.address.trim(),
+      email: form.business.email.trim(),
+      mailOrderNo: form.business.mailOrderNo?.trim() || null,
+      phone: form.business.phone?.trim() || null,
+      privacyOfficer: form.business.privacyOfficer?.trim() || null,
+    },
     siteVerification: form.verification,
     analytics: {
       ga4: form.ga4.trim() || null,
@@ -102,7 +156,7 @@ function toDto(form: FormState): SiteSettingsDto {
 export default function AdminSettingsPage() {
   const { toast } = useToast();
 
-  const [tab, setTab] = useState<Tab>("verify");
+  const [tab, setTab] = useState<Tab>("brand");
   const [form, setForm] = useState<FormState | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -159,6 +213,12 @@ export default function AdminSettingsPage() {
   // ── 저장 ──
   const save = useCallback(async () => {
     if (!form) return;
+    // M9.1: 사이트명(한국어)은 필수 — 빈값이면 브랜드 탭으로 이동해 안내.
+    if (!form.branding.nameKo.trim()) {
+      setTab("brand");
+      toast("사이트 이름(한국어)을 입력하세요", "err");
+      return;
+    }
     setSaving(true);
     setVerifyErrors({});
     try {
@@ -211,7 +271,10 @@ export default function AdminSettingsPage() {
       <main className="page-body narrow">
         <div className="page-h">
           <h1>사이트 설정</h1>
-          <p>소유 확인·애널리틱스·스크립트·광고 코드를 관리합니다.</p>
+          <p>
+            브랜드(사이트명·로고·파비콘)·사업자 정보와 소유 확인·애널리틱스·스크립트·광고
+            코드를 관리합니다.
+          </p>
         </div>
 
         {form === null ? (
@@ -248,7 +311,27 @@ export default function AdminSettingsPage() {
               ))}
             </div>
 
-            {/* ① 소유 확인 */}
+            {/* ① 브랜드 (M9.1) */}
+            {tab === "brand" && (
+              <BrandTab
+                value={form.branding}
+                onChange={(p) =>
+                  patch({ branding: { ...form.branding, ...p } })
+                }
+              />
+            )}
+
+            {/* ② 사업자 정보 (M9.2) */}
+            {tab === "business" && (
+              <BusinessTab
+                value={form.business}
+                onChange={(p) =>
+                  patch({ business: { ...form.business, ...p } })
+                }
+              />
+            )}
+
+            {/* ③ 소유 확인 */}
             {tab === "verify" && (
               <div className="card card-pad" style={{ maxWidth: 680 }}>
                 <div

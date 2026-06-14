@@ -69,7 +69,8 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
                 """).fetch().rowsUpdated().block();
         // 메타·스크립트·광고 키는 시드에 없으므로 테스트가 만든 행을 제거.
         db.sql("DELETE FROM site_setting WHERE key IN "
-                + "('site_verification','analytics','head_scripts','body_scripts','adsense_code','ads_txt')")
+                + "('site_verification','analytics','head_scripts','body_scripts','adsense_code','ads_txt',"
+                + "'branding','business_info')")
                 .fetch().rowsUpdated().block();
         // 카테고리 color 시드 복원(theme write-through 테스트 격리).
         db.sql("UPDATE category SET color = 'oklch(0.62 0.15 250)' WHERE slug = 'car'")
@@ -138,6 +139,177 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
                         "provider", "x", "metaTag", "<div>not meta</div>"))))
                 .exchange()
                 .expectStatus().isEqualTo(422);
+    }
+
+    // ─────────────────────────────── M9.1·9.2 브랜딩·사업자정보 ───────────────────────────────
+
+    /** AC(M9.1·9.2): branding·business_info PUT→GET 왕복 + 공개 GET /api/settings 노출. */
+    @Test
+    void branding_and_businessInfo_putGet_andPublicExposure() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "branding", Map.of(
+                                "nameKo", "와우인포", "nameEn", "WowInfo",
+                                "logoMode", "monogram", "monogram", "와",
+                                "faviconUrl", "/uploads/favicon.png"),
+                        "businessInfo", Map.of(
+                                "companyName", "와우인포 주식회사", "ceo", "강동훈",
+                                "bizRegNo", "123-45-67890", "mailOrderNo", "2026-서울강남-0001",
+                                "address", "서울특별시 강남구", "email", "biz@wowinfo.com",
+                                "phone", "02-1234-5678", "privacyOfficer", "강동훈")))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.branding.nameKo").isEqualTo("와우인포")
+                .jsonPath("$.branding.logoMode").isEqualTo("monogram")
+                .jsonPath("$.branding.monogram").isEqualTo("와")
+                .jsonPath("$.businessInfo.companyName").isEqualTo("와우인포 주식회사")
+                .jsonPath("$.businessInfo.bizRegNo").isEqualTo("123-45-67890");
+
+        // 관리자 GET 영속 확인.
+        superAdmin().get().uri("/api/admin/settings")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.branding.nameEn").isEqualTo("WowInfo")
+                .jsonPath("$.businessInfo.email").isEqualTo("biz@wowinfo.com");
+
+        // 공개 GET /api/settings 노출 확인(무인증).
+        client.get().uri("/api/settings")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.branding.nameKo").isEqualTo("와우인포")
+                .jsonPath("$.branding.faviconUrl").isEqualTo("/uploads/favicon.png")
+                .jsonPath("$.businessInfo.ceo").isEqualTo("강동훈");
+    }
+
+    /** AC(M9.1): nameKo 빈값은 422. */
+    @Test
+    void branding_blankNameKo_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "   ", "logoMode", "monogram", "monogram", "W")))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    /** AC(M9.1): logoMode enum 위반은 422. */
+    @Test
+    void branding_invalidLogoMode_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "이름", "logoMode", "video", "monogram", "W")))
+                .exchange()
+                .expectStatus().isEqualTo(422);
+    }
+
+    /** AC(M9.1): monogram 3자 이상은 422. */
+    @Test
+    void branding_monogramTooLong_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "이름", "logoMode", "monogram", "monogram", "ABC")))
+                .exchange()
+                .expectStatus().isEqualTo(422);
+    }
+
+    /** AC: 부분 갱신 — branding 만 PUT 해도 기존 business_info 키는 미변경. */
+    @Test
+    void settings_partialPut_doesNotTouchOtherKeys() {
+        // 먼저 business_info 저장.
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("businessInfo", Map.of(
+                        "companyName", "기존상호", "ceo", "기존대표",
+                        "bizRegNo", "000-00-00000", "address", "기존주소", "email", "old@x.com")))
+                .exchange()
+                .expectStatus().isOk();
+
+        // 이후 branding 만 PUT — business_info 는 보존돼야 한다.
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "새이름", "logoMode", "image", "logoUrl", "/uploads/logo.png")))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.branding.nameKo").isEqualTo("새이름")
+                // 미전송 키는 기존값 보존.
+                .jsonPath("$.businessInfo.companyName").isEqualTo("기존상호")
+                .jsonPath("$.businessInfo.ceo").isEqualTo("기존대표");
+    }
+
+    /** team-fix(HIGH): logoUrl 이 /uploads/ 가 아닌 외부 URL 이면 422(base64/외부 URL 금지 불변식). */
+    @Test
+    void branding_logoUrlNotUploads_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "이름", "logoMode", "image",
+                        "logoUrl", "https://evil.example.com/logo.png")))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    /** team-fix(HIGH): faviconUrl 이 data: base64 면 422. */
+    @Test
+    void branding_faviconUrlBase64_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "이름", "logoMode", "monogram", "monogram", "W",
+                        "faviconUrl", "data:image/png;base64,AAAA")))
+                .exchange()
+                .expectStatus().isEqualTo(422);
+    }
+
+    /** team-fix(MED): logoMode=image 인데 logoUrl 이 없으면 422(저장 상태 일관성). */
+    @Test
+    void branding_imageModeWithoutLogoUrl_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "이름", "logoMode", "image")))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    /** team-fix(MED): business_info 핵심 필드 누락 시 422(법적 페이지 required 계약). */
+    @Test
+    void businessInfo_missingRequiredFields_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                // email 만 — companyName·ceo·bizRegNo·address 누락.
+                .bodyValue(Map.of("businessInfo", Map.of("email", "only@x.com")))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    /** team-fix(MED): 핵심 5필드 모두 채우면 통과(선택 필드 생략 허용). */
+    @Test
+    void businessInfo_allRequiredFields_ok() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("businessInfo", Map.of(
+                        "companyName", "상호", "ceo", "대표", "bizRegNo", "111-11-11111",
+                        "address", "주소", "email", "ok@x.com")))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.businessInfo.companyName").isEqualTo("상호");
     }
 
     // ─────────────────────────────── §5.7 홈 레이아웃 ───────────────────────────────

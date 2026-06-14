@@ -6,19 +6,24 @@
  */
 
 import type { Metadata } from "next";
+import { getSiteName } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "제휴 표시 안내 — 와우인포",
-  robots: { index: true, follow: true },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const siteName = await getSiteName();
+  return {
+    title: `제휴 표시 안내 — ${siteName}`,
+    robots: { index: true, follow: true },
+  };
+}
 
-export default function AffiliatePage() {
+export default async function AffiliatePage() {
+  const siteName = await getSiteName();
   return (
     <main className="legal-page">
       <div className="lp-head">
         <h1>제휴 표시 안내</h1>
         <p className="lp-sub">
-          〈와우인포〉는 독자에게 유용한 정보를 무료로 제공하기 위해 광고 및
+          〈{siteName}〉는 독자에게 유용한 정보를 무료로 제공하기 위해 광고 및
           제휴 마케팅을 통해 운영비를 충당하고 있습니다. 사이트는
           「추천·보증 등에 관한 표시·광고 심사지침」(공정거래위원회)에 따라
           광고·제휴 관계를 투명하게 안내합니다.

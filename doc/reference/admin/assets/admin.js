@@ -1,3 +1,80 @@
+/* =========================================================
+   와우인포 — 브랜드 코어 (사이트명 / 로고 / 파비콘)
+   설정값은 localStorage('wow-branding')에 저장되며, 모든
+   공개·관리자 페이지가 로드 시 이 값을 읽어 브랜드에 반영한다.
+   ========================================================= */
+(function () {
+  var BKEY = 'wow-branding';
+  var DEF = { nameKo: '와우인포', nameEn: 'WowInfo', monogram: 'W', logoMode: 'monogram', logoImage: '', favicon: '' };
+  function hasSaved() { try { return !!localStorage.getItem(BKEY); } catch (e) { return false; } }
+  function cfg() { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(BKEY) || '{}')); } catch (e) { return Object.assign({}, DEF); } }
+
+  function rrect(ctx, x, y, w, h, r) {
+    if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); return; }
+    ctx.beginPath(); ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function markColors() {
+    var bg = 'rgb(232,130,14)', fg = '#fff';
+    var el = document.querySelector('.mark');
+    if (el) {
+      var cs = getComputedStyle(el);
+      if (cs.backgroundColor && !/rgba?\(0, ?0, ?0, ?0\)|transparent/.test(cs.backgroundColor)) bg = cs.backgroundColor;
+      if (cs.color) fg = cs.color;
+    }
+    return { bg: bg, fg: fg };
+  }
+  function genFavicon(c, size) {
+    c = c || cfg(); size = size || 128;
+    var cv = document.createElement('canvas'); cv.width = size; cv.height = size;
+    var ctx = cv.getContext('2d'); var col = markColors();
+    rrect(ctx, 0, 0, size, size, size * 0.22); ctx.fillStyle = col.bg; ctx.fill();
+    var txt = (c.monogram || 'W').slice(0, 2);
+    var fs = Math.round(size * (txt.length > 1 ? 0.46 : 0.62));
+    ctx.fillStyle = col.fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 ' + fs + 'px "Pretendard Variable", Pretendard, system-ui, sans-serif';
+    ctx.fillText(txt, size / 2, size * 0.55);
+    return cv.toDataURL('image/png');
+  }
+  function setFavicon(href) {
+    if (!href) return;
+    var links = document.querySelectorAll('link[rel~="icon"]');
+    if (!links.length) {
+      var l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l); links = [l];
+    }
+    links.forEach(function (l) { l.href = href; });
+  }
+  function applyBranding() {
+    var c = cfg();
+    var nameCustom = (c.nameKo !== DEF.nameKo) || (!!c.nameEn && c.nameEn !== DEF.nameEn);
+    if (nameCustom) {
+      var lang = document.documentElement.getAttribute('lang') || 'ko';
+      document.querySelectorAll('.brand .name, .footer-brand .name, .sb-brand .name').forEach(function (el) {
+        if (el.hasAttribute('data-ko')) { el.setAttribute('data-ko', c.nameKo); el.setAttribute('data-en', c.nameEn || c.nameKo); }
+        el.textContent = (lang === 'en' ? (c.nameEn || c.nameKo) : c.nameKo);
+      });
+      document.querySelectorAll('.login-brand .ttl').forEach(function (el) { el.textContent = c.nameKo + ' Admin'; });
+      if (document.title) {
+        document.title = document.title.split('와우인포').join(c.nameKo).split('WowInfo').join(c.nameEn || c.nameKo);
+      }
+    }
+    document.querySelectorAll('.mark').forEach(function (el) {
+      if (c.logoMode === 'image' && c.logoImage) {
+        el.classList.add('has-img'); el.innerHTML = '<img alt="logo" src="' + c.logoImage + '">';
+      } else {
+        el.classList.remove('has-img'); el.textContent = c.monogram || 'W';
+      }
+    });
+    setFavicon(c.favicon || genFavicon(c));
+  }
+  window.wowBrandConfig = cfg;
+  window.wowGenFavicon = genFavicon;
+  window.applyBranding = applyBranding;
+  if (document.readyState !== 'loading') applyBranding();
+  else document.addEventListener('DOMContentLoaded', applyBranding);
+})();
+
 /* 와우인포 Admin — shared interactions */
 (function () {
   'use strict';

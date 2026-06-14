@@ -1,25 +1,16 @@
 /*
- * 공개 영역 정적 상수 (T3.3 — 푸터 사업자정보·브랜드·고정 링크).
+ * 공개 영역 정적 상수 (T3.3 — 푸터 브랜드·고정 링크).
  *
- * 사업자 정보는 X-30 결정에 따라 프론트 하드코딩한다(DB 미보관).
- * 아래 값은 placeholder 이며, 실값 반영은 T4.9(M4)에서 진행한다.
- * 레퍼런스 index.html 푸터 마크업(footer-biz·legal·social)을 단일 소스로 추린다.
+ * M9: 사업자 정보는 X-30 의 프론트 하드코딩을 폐기하고 DB(settings.businessInfo)로 동적화한다.
+ * 아래 BUSINESS_INFO·COPYRIGHT 동적 헬퍼(formatBusinessInfo·copyrightOf)가 단일 소스다.
+ * 브랜드명·로고는 lib/site.ts(getSiteBranding) 가, 사이트명 외 정적값(태그라인·링크)은 여기가 담당.
  */
 
-/** 사이트 브랜드 — 헤더/푸터 brand 마크 공용. */
-export const SITE_BRAND = {
-  /** 마크 글자(.brand .mark). */
-  mark: "W",
-  /** 굵게 처리할 앞부분/뒷부분 — "와우" + "<b>인포</b>". */
-  namePrefix: "와우",
-  nameSuffix: "인포",
-  /** 전체 표기(메타·aria 용). */
-  full: "와우인포",
-} as const;
+import type { PublicBusinessInfo } from "./types";
 
-/** 푸터 브랜드 소개문(footer-brand p). */
+/** 푸터 브랜드 소개문(footer-brand p). 브랜드명과 독립인 사이트 소개 — 정적. */
 export const SITE_TAGLINE =
-  "자동차와 IT 기기의 새로운 소식, 그리고 솔직한 리뷰. 와우인포는 매일 가장 빠르고 깊이 있는 이야기를 전합니다.";
+  "자동차와 IT 기기의 새로운 소식, 그리고 솔직한 리뷰. 매일 가장 빠르고 깊이 있는 이야기를 전합니다.";
 
 /** SNS 링크 — 실제 URL 은 placeholder("#"). aria-label 로 식별. */
 export const SOCIAL_LINKS: { label: string; href: string; icon: "x" | "youtube" | "instagram" }[] = [
@@ -48,16 +39,31 @@ export const FOOTER_BOTTOM_LINKS: { label: string; href: string }[] = [
   { label: "문의하기", href: "/contact" },
 ];
 
-/** 저작권 문구. */
-export const COPYRIGHT = "© 2026 와우인포. All rights reserved.";
+/** 저작권 문구 — M9: 사이트명 동적. © {연도} {사이트명}. All rights reserved. */
+export function copyrightOf(siteName: string): string {
+  const year = new Date().getFullYear();
+  return `© ${year} ${siteName}. All rights reserved.`;
+}
 
 /**
- * 사업자 정보(footer-biz) — 임의 운영 placeholder (T4.9 실값 반영).
- * 실제 사업자 등록 후 대표명·등록번호·신고번호·주소를 교체할 것.
- * 대표·사업자등록번호·통신판매업신고·청소년보호책임자·주소 순.
+ * 사업자 정보(footer-biz) 동적 조립 (M9.2) — settings.businessInfo 기반.
+ * 선택 필드(통신판매업신고·전화·개인정보보호책임자)는 미입력 시 생략. fetch·미설정 시 null →
+ * 호출측이 표기 생략(푸터는 사업자 줄 없이 렌더). 대표·등록번호·신고번호·책임자·주소·문의 순.
  */
-export const BUSINESS_INFO =
-  "와우인포 | 대표 강동훈 | 사업자등록번호 000-00-00000 | 통신판매업신고 2026-서울강남-00000 | 청소년보호책임자 강편집 | 서울특별시 강남구 테헤란로 427, 8층 | 문의: contact@wowinfo.example | 본 사이트의 콘텐츠는 저작권법의 보호를 받습니다.";
+export function formatBusinessInfo(biz: PublicBusinessInfo | null): string | null {
+  if (!biz) return null;
+  const parts: string[] = [];
+  if (biz.companyName) parts.push(biz.companyName);
+  if (biz.ceo) parts.push(`대표 ${biz.ceo}`);
+  if (biz.bizRegNo) parts.push(`사업자등록번호 ${biz.bizRegNo}`);
+  if (biz.mailOrderNo) parts.push(`통신판매업신고 ${biz.mailOrderNo}`);
+  if (biz.privacyOfficer) parts.push(`개인정보보호책임자 ${biz.privacyOfficer}`);
+  if (biz.address) parts.push(biz.address);
+  if (biz.phone) parts.push(`전화 ${biz.phone}`);
+  if (biz.email) parts.push(`문의 ${biz.email}`);
+  if (parts.length === 0) return null;
+  return parts.join(" | ");
+}
 
 /** 헤더 검색 placeholder. */
 export const SEARCH_PLACEHOLDER = "자동차, 리뷰, 기사 검색…";

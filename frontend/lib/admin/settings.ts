@@ -33,10 +33,55 @@ export interface AnalyticsConfig {
 }
 
 /**
+ * 브랜드 설정 (M9.1) — 사이트명·로고·파비콘. 공개 SITE_NAME·로고·파비콘의 단일 소스.
+ * logoMode="image" 면 logoUrl(업로드 URL)을, "monogram" 이면 monogram 글자(1~2자)를 쓴다.
+ * 이미지는 base64 가 아니라 uploadImage(M6) 로 업로드한 URL 을 저장한다(api-spec §5).
+ */
+export interface BrandingConfig {
+  /** 사이트명(한국어) — 필수. 공개·관리자 전역 브랜드명. */
+  nameKo: string;
+  /** 사이트명(영문) — 선택. 비우면 한국어 이름으로 폴백. */
+  nameEn: string | null;
+  /** 로고 표시 방식. */
+  logoMode: "monogram" | "image";
+  /** 모노그램 글자(1~2자). logoMode="monogram" 일 때 마크에 표시. 백엔드 nullable(미설정 null). */
+  monogram: string | null;
+  /** 업로드된 로고 이미지 URL. logoMode="image" 일 때 사용. */
+  logoUrl: string | null;
+  /** 업로드된 파비콘 이미지 URL. 없으면 모노그램 폴백(서버 정적). */
+  faviconUrl: string | null;
+}
+
+/**
+ * 사업자 정보 (M9.2) — 푸터·법적페이지의 단일 소스. 통신판매업·전자상거래 표기용.
+ * 선택 필드(null 허용)는 미입력 시 표기에서 생략한다.
+ */
+export interface BusinessInfoConfig {
+  /** 상호/회사명. */
+  companyName: string;
+  /** 대표자명. */
+  ceo: string;
+  /** 사업자등록번호. */
+  bizRegNo: string;
+  /** 통신판매업 신고번호 — 선택. */
+  mailOrderNo: string | null;
+  /** 사업장 주소. */
+  address: string;
+  /** 대표 문의 이메일. */
+  email: string;
+  /** 대표 전화번호 — 선택. */
+  phone: string | null;
+  /** 개인정보 보호책임자명 — 선택(법적페이지 표기). */
+  privacyOfficer: string | null;
+}
+
+/**
  * 사이트 설정 GET/PUT 본문 (SiteSettingsDto).
  * PUT 부분 갱신: 보낼 탭의 키만 채우고 나머지는 undefined 로 두면 백엔드가 보존한다.
  */
 export interface SiteSettingsDto {
+  branding?: BrandingConfig;
+  businessInfo?: BusinessInfoConfig;
   siteVerification?: SiteVerificationEntry[];
   analytics?: AnalyticsConfig;
   /** head 주입 스니펫 목록. */

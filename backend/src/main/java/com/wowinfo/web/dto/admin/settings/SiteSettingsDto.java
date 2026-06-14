@@ -15,6 +15,8 @@ import java.util.List;
  * @param bodyScripts      body 주입 스니펫 목록
  * @param adsenseCode      AdSense 코드(head 주입, X-11 CSP 연계)
  * @param adsTxt           {@code /ads.txt} 본문
+ * @param branding         브랜딩(사이트명·로고·파비콘 — M9.1, 화이트라벨)
+ * @param businessInfo     사업자 정보(푸터·법적 페이지 — M9.2)
  */
 public record SiteSettingsDto(
         List<SiteVerificationEntry> siteVerification,
@@ -22,5 +24,7 @@ public record SiteSettingsDto(
         List<String> headScripts,
         List<String> bodyScripts,
         String adsenseCode,
-        String adsTxt) {
+        String adsTxt,
+        BrandingConfig branding,
+        BusinessInfo businessInfo) {
 }

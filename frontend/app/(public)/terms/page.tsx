@@ -8,26 +8,37 @@
  */
 
 import type { Metadata } from "next";
-
-export const metadata: Metadata = {
-  title: "이용약관 — 와우인포",
-  robots: { index: true, follow: true },
-};
+import { SITE_URL, getSiteName } from "@/lib/site";
 
 // ── 임의 운영 placeholder 상수 (실 등록 후 교체) ──────────────────────────
-/** 사이트 도메인 (임의값) */
-const SITE_DOMAIN = "wowinfo.example";
+/** 사이트 도메인 — M9.3: 배포 도메인(SITE_URL=NEXT_PUBLIC_SITE_URL)에서 호스트 파생. */
+const SITE_DOMAIN = (() => {
+  try {
+    return new URL(SITE_URL).host;
+  } catch {
+    return "wowinfo.example";
+  }
+})();
 /** 약관 시행일 (임의값: 2026-06-13 기준) */
 const EFFECTIVE_DATE = "2026. 6. 13.";
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default function TermsPage() {
+export async function generateMetadata(): Promise<Metadata> {
+  const siteName = await getSiteName();
+  return {
+    title: `이용약관 — ${siteName}`,
+    robots: { index: true, follow: true },
+  };
+}
+
+export default async function TermsPage() {
+  const siteName = await getSiteName();
   return (
     <main className="legal-page">
       <div className="lp-head">
         <h1>이용약관</h1>
         <p className="lp-sub">
-          〈와우인포〉가 제공하는 서비스의 이용과 관련하여 사이트와 이용자 간의
+          〈{siteName}〉가 제공하는 서비스의 이용과 관련하여 사이트와 이용자 간의
           권리·의무 및 책임사항, 기타 필요한 사항을 규정합니다.
         </p>
         <p className="lp-meta">시행일: {EFFECTIVE_DATE}</p>
@@ -35,7 +46,7 @@ export default function TermsPage() {
 
       <h2>제1조 (목적)</h2>
       <p>
-        이 약관은 〈와우인포〉(이하 &apos;사이트&apos;)가 제공하는 콘텐츠 및 관련 제반
+        이 약관은 〈{siteName}〉(이하 &apos;사이트&apos;)가 제공하는 콘텐츠 및 관련 제반
         서비스(이하 &apos;서비스&apos;)의 이용과 관련하여 사이트와 이용자 간의 권리·의무
         및 책임사항, 기타 필요한 사항을 규정함을 목적으로 합니다.
       </p>
@@ -44,7 +55,7 @@ export default function TermsPage() {
       <p>이 약관에서 사용하는 용어의 정의는 다음과 같습니다.</p>
       <ol>
         <li>
-          <strong>사이트</strong>: 〈와우인포〉가 콘텐츠를 게시하고 이용자가
+          <strong>사이트</strong>: 〈{siteName}〉가 콘텐츠를 게시하고 이용자가
           이를 열람할 수 있도록 운영하는 인터넷 사이트({SITE_DOMAIN})를
           말합니다.
         </li>

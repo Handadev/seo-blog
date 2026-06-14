@@ -21,7 +21,7 @@
  */
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authApi, AdminApiError } from "@/lib/admin";
 import type { OtpSetupResult } from "@/lib/admin";
@@ -33,6 +33,8 @@ import {
   IconSun,
   IconMoon,
 } from "@/components/admin";
+import { DEFAULT_BRANDING } from "@/lib/site";
+import type { PublicBranding } from "@/lib/types";
 import { OtpInputs } from "./OtpInputs";
 
 type Step = "login" | "otp" | "setup";
@@ -60,6 +62,33 @@ export function LoginScreen() {
   const { toggleTheme } = useAdminUI();
 
   const [step, setStep] = useState<Step>("login");
+
+  // M9: 브랜드 동적화 — 마운트 시 same-origin GET /api/settings(공개·무인증)로 사이트명·모노그램 갱신.
+  // "use client" 라 서버 fetch 불가(components/admin/Brand 와 동일 패턴). fetch 실패 시 정적 폴백 유지.
+  const [branding, setBranding] = useState<PublicBranding>(DEFAULT_BRANDING);
+  useEffect(() => {
+    let alive = true;
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE ?? "";
+    fetch(`${apiBase}/api/settings`, {
+      headers: { Accept: "application/json" },
+      credentials: "include",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { branding?: PublicBranding | null } | null) => {
+        if (alive && data?.branding) setBranding(data.branding);
+      })
+      .catch(() => {
+        // 무시 — 정적 폴백 유지(로그인 화면은 항상 렌더).
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // 브랜드 마크 글자(모노그램) — logoMode 무관, 모노그램 또는 사이트명 첫 글자.
+  const brandMark = branding.monogram || branding.nameKo.slice(0, 1) || "W";
+  // 로그인 타이틀 — 동적 사이트명 + " Admin"(폴백 "와우인포").
+  const brandName = branding.nameKo || DEFAULT_BRANDING.nameKo;
 
   // Step1 입력.
   const [username, setUsername] = useState("");
@@ -241,11 +270,11 @@ export function LoginScreen() {
         >
           <div className="login-brand">
             <span className="mark" aria-hidden="true">
-              W
+              {brandMark}
             </span>
             <div style={{ textAlign: "center" }}>
               <div className="ttl">
-                와우<b>인포</b> Admin
+                <b>{brandName}</b> Admin
               </div>
               <div className="sub">운영자 로그인</div>
             </div>
@@ -313,7 +342,7 @@ export function LoginScreen() {
         >
           <div className="login-brand">
             <span className="mark" aria-hidden="true">
-              W
+              {brandMark}
             </span>
           </div>
           <div className="login-step-ttl">
@@ -373,7 +402,7 @@ export function LoginScreen() {
         >
           <div className="login-brand">
             <span className="mark" aria-hidden="true">
-              W
+              {brandMark}
             </span>
           </div>
           <div className="login-step-ttl">

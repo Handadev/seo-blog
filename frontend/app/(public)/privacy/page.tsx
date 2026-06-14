@@ -8,11 +8,8 @@
  */
 
 import type { Metadata } from "next";
-
-export const metadata: Metadata = {
-  title: "개인정보처리방침 — 와우인포",
-  robots: { index: true, follow: true },
-};
+import { getSiteName } from "@/lib/site";
+import { getPublicSettings } from "@/lib/api";
 
 // ── 임의 운영 placeholder 상수 (실 등록 후 교체) ──────────────────────────
 /** 시행일·최종 개정일 (임의값: 2026-06-13 기준) */
@@ -21,19 +18,36 @@ const EFFECTIVE_DATE = "2026. 6. 13.";
 const INQUIRY_RETENTION = "1년";
 /** 호스팅/인프라 수탁업체 — 없으면 대체 문구 사용 */
 const HOSTING_VENDOR: string | null = null; // null → 위탁 없음 대체 문구
-/** 개인정보 보호책임자 성명 (임의값) */
-const PRIVACY_OFFICER = "강편집";
-/** 문의 이메일 (임의값) */
-const CONTACT_EMAIL = "contact@wowinfo.example";
+/** 개인정보 보호책임자 폴백(businessInfo.privacyOfficer 미설정 시). */
+const FALLBACK_OFFICER = "강편집";
+/** 문의 이메일 폴백(businessInfo.email 미설정 시). */
+const FALLBACK_EMAIL = "contact@wowinfo.example";
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default function PrivacyPage() {
+export async function generateMetadata(): Promise<Metadata> {
+  const siteName = await getSiteName();
+  return {
+    title: `개인정보처리방침 — ${siteName}`,
+    robots: { index: true, follow: true },
+  };
+}
+
+export default async function PrivacyPage() {
+  const [siteName, settings] = await Promise.all([
+    getSiteName(),
+    getPublicSettings().catch(() => null),
+  ]);
+  // M9.2: 보호책임자·문의 이메일을 사업자 정보에서 동적으로(미설정 시 폴백).
+  const privacyOfficer =
+    settings?.businessInfo?.privacyOfficer || FALLBACK_OFFICER;
+  const contactEmail = settings?.businessInfo?.email || FALLBACK_EMAIL;
+
   return (
     <main className="legal-page">
       <div className="lp-head">
         <h1>개인정보처리방침</h1>
         <p className="lp-sub">
-          〈와우인포〉(이하 &apos;사이트&apos;)는 「개인정보 보호법」 제30조에 따라
+          〈{siteName}〉(이하 &apos;사이트&apos;)는 「개인정보 보호법」 제30조에 따라
           정보주체의 개인정보를 보호하고 이와 관련한 고충을 신속하게 처리할 수
           있도록 다음과 같이 개인정보처리방침을 수립·공개합니다.
         </p>
@@ -312,8 +326,8 @@ export default function PrivacyPage() {
         같이 개인정보 보호책임자를 지정하고 있습니다.
       </p>
       <ul>
-        <li>개인정보 보호책임자: {PRIVACY_OFFICER}</li>
-        <li>연락처(이메일): <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></li>
+        <li>개인정보 보호책임자: {privacyOfficer}</li>
+        <li>연락처(이메일): <a href={`mailto:${contactEmail}`}>{contactEmail}</a></li>
       </ul>
       <p>
         정보주체는 사이트의 서비스를 이용하면서 발생한 모든 개인정보 보호 관련

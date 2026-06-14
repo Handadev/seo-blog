@@ -12,7 +12,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getCategories, getPosts, getTags } from "@/lib/api";
 import type { CategoryDto, PageResponse, PostSummary } from "@/lib/types";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { SITE_URL, getSiteName } from "@/lib/site";
 import { buildListMetadata } from "@/lib/seo/metadata";
 import {
   GCard,
@@ -40,12 +40,16 @@ const emptyPage: PageResponse<PostSummary> = {
 };
 
 // 리뷰 허브 메타(§3.1) — title="리뷰 — 사이트명", canonical=/reviews(?category= 필터 뷰도
-// 동일), index,follow. searchParams 비의존이라 정적 metadata 로 충분.
-export const metadata: Metadata = buildListMetadata({
-  title: `리뷰 — ${SITE_NAME}`,
-  description: REVIEW_INTRO,
-  canonical: `${SITE_URL}/reviews`,
-});
+// 동일), index,follow. M9: 사이트명 동적이라 generateMetadata 로 전환(settings 캐시 공유).
+export async function generateMetadata(): Promise<Metadata> {
+  const siteName = await getSiteName();
+  return buildListMetadata({
+    title: `리뷰 — ${siteName}`,
+    description: REVIEW_INTRO,
+    canonical: `${SITE_URL}/reviews`,
+    siteName,
+  });
+}
 
 export default async function ReviewsPage({
   searchParams,

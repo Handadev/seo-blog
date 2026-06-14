@@ -8,16 +8,24 @@
  *  - score/overallScore 는 string(BigDecimal) → ratingValue 는 Number() 변환.
  *  - 클라이언트 주입 금지(크롤러 가시성) — 호출은 서버 컴포넌트에서만.
  */
-import {
-  LOGO_URL,
-  OG_DEFAULT,
-  SITE_NAME,
-  SITE_URL,
-  absoluteUrl,
-} from "@/lib/site";
+import { OG_DEFAULT, SITE_URL, absoluteUrl, logoUrlOf } from "@/lib/site";
+import type { PublicBranding } from "@/lib/types";
 
 /** JSON-LD 노드(임의 키). */
 type LdNode = Record<string, unknown>;
+
+/**
+ * Organization 노드 — 발행처(Article/Review publisher 와 동일 형태).
+ * M9: 브랜드명·로고를 settings.branding 에서 파생(빌드 상수 제거).
+ */
+function organizationNode(branding: PublicBranding): LdNode {
+  return {
+    "@type": "Organization",
+    name: branding.nameKo,
+    url: `${SITE_URL}/`,
+    logo: { "@type": "ImageObject", url: logoUrlOf(branding) },
+  };
+}
 
 /**
  * undefined·null·"" 값을 가진 키를 재귀적으로 제거한다(배열 요소도 정리).
@@ -62,13 +70,6 @@ export function jsonLdScript(data: unknown): string {
     .replace(/&/g, "\\u0026");
 }
 
-const ORGANIZATION: LdNode = {
-  "@type": "Organization",
-  name: SITE_NAME,
-  url: `${SITE_URL}/`,
-  logo: { "@type": "ImageObject", url: LOGO_URL },
-};
-
 // ── Article / NewsArticle (§4.1, D-1) ─────────────────────────
 
 export interface ArticleLdInput {
@@ -83,6 +84,8 @@ export interface ArticleLdInput {
   authorName: string;
   categoryName: string;
   canonicalUrl: string;
+  /** 발행처 브랜드 — M9 동적(publisher Organization 파생). */
+  branding: PublicBranding;
 }
 
 /** og_image → cover_image → OG_DEFAULT 폴백 후 절대 URL 로(메타 og:image 폴백과 일관). */
@@ -103,7 +106,7 @@ export function buildArticleLd(p: ArticleLdInput): LdNode {
     datePublished: p.publishedAt,
     dateModified: p.updatedAt || p.publishedAt,
     author: { "@type": "Person", name: p.authorName },
-    publisher: ORGANIZATION,
+    publisher: organizationNode(p.branding),
     articleSection: p.categoryName,
   };
 }
@@ -120,6 +123,8 @@ export interface ReviewLdInput {
   verdictSummary: string;
   authorName: string;
   publishedAt: string;
+  /** 발행처 브랜드 — M9 동적(publisher Organization 파생). */
+  branding: PublicBranding;
 }
 
 export function buildReviewLd(p: ReviewLdInput): LdNode {
@@ -141,7 +146,7 @@ export function buildReviewLd(p: ReviewLdInput): LdNode {
     reviewBody: p.verdictSummary,
     author: { "@type": "Person", name: p.authorName },
     datePublished: p.publishedAt,
-    publisher: ORGANIZATION,
+    publisher: organizationNode(p.branding),
   };
 }
 
@@ -178,11 +183,11 @@ export function buildBreadcrumbLd(items: BreadcrumbItem[]): LdNode {
  * SearchAction 은 사용자가 입력한 쿼리로 결과 페이지를 여는 '동작'을 기술할 뿐
  * 해당 URL 의 색인을 요구하지 않으므로 모순이 아니다(Google sitelinks searchbox).
  */
-export function buildWebsiteLd(): LdNode {
+export function buildWebsiteLd(branding: PublicBranding): LdNode {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: SITE_NAME,
+    name: branding.nameKo,
     url: `${SITE_URL}/`,
     // M5: /search 구현으로 재추가 — query-input 의 {query} 가 urlTemplate 에 치환된다.
     potentialAction: {
@@ -196,10 +201,10 @@ export function buildWebsiteLd(): LdNode {
   };
 }
 
-/** Organization — 발행처(Article/Review publisher 와 동일 형태). */
-export function buildOrganizationLd(): LdNode {
+/** Organization — 발행처(Article/Review publisher 와 동일 형태). M9: branding 파생. */
+export function buildOrganizationLd(branding: PublicBranding): LdNode {
   return {
     "@context": "https://schema.org",
-    ...ORGANIZATION,
+    ...organizationNode(branding),
   };
 }

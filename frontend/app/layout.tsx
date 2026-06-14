@@ -4,8 +4,8 @@ import {
   OG_DEFAULT,
   SITE_DESCRIPTION,
   SITE_LOCALE,
-  SITE_NAME,
   SITE_URL,
+  getSiteBranding,
 } from "@/lib/site";
 import "./globals.css";
 
@@ -30,26 +30,36 @@ const pretendard = localFont({
 
 // 루트 메타(§3.1) — metadataBase 로 상대 OG/canonical 을 절대화하고, 하위 라우트
 // generateMetadata 가 덮어쓸 기본값(title.template·기본 OG·robots index)을 둔다.
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: {
-    default: SITE_NAME,
-    template: `%s · ${SITE_NAME}`,
-  },
-  description: SITE_DESCRIPTION,
-  robots: { index: true, follow: true },
-  openGraph: {
-    type: "website",
-    siteName: SITE_NAME,
-    locale: SITE_LOCALE,
-    url: `${SITE_URL}/`,
-    images: [{ url: OG_DEFAULT, width: 1200, height: 630, alt: SITE_NAME }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    images: [OG_DEFAULT],
-  },
-};
+// M9: 사이트명·파비콘 동적 — getSiteBranding(settings 태그 캐시 공유). fetch 실패 시 기본 브랜드 폴백.
+// 파비콘: branding.faviconUrl 있으면 그 URL 을 <link rel=icon> 으로(정적 app/icon.png 대체),
+// 없으면 icons 미지정 → App Router 가 정적 app/icon.png·favicon.ico 를 자동 link(폴백).
+export async function generateMetadata(): Promise<Metadata> {
+  const branding = await getSiteBranding();
+  const siteName = branding.nameKo;
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: {
+      default: siteName,
+      template: `%s · ${siteName}`,
+    },
+    description: SITE_DESCRIPTION,
+    robots: { index: true, follow: true },
+    ...(branding.faviconUrl
+      ? { icons: { icon: branding.faviconUrl } }
+      : {}),
+    openGraph: {
+      type: "website",
+      siteName,
+      locale: SITE_LOCALE,
+      url: `${SITE_URL}/`,
+      images: [{ url: OG_DEFAULT, width: 1200, height: 630, alt: siteName }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      images: [OG_DEFAULT],
+    },
+  };
+}
 
 export default function RootLayout({
   children,

@@ -7,7 +7,12 @@
  */
 import Link from "next/link";
 import { getCategories } from "@/lib/api";
-import type { CategoryDto } from "@/lib/types";
+import type {
+  CategoryDto,
+  PublicBranding,
+  PublicBusinessInfo,
+} from "@/lib/types";
+import { DEFAULT_BRANDING } from "@/lib/site";
 import { Brand } from "./Brand";
 import { SOCIAL_ICONS } from "@/components/public/icons";
 import {
@@ -16,11 +21,17 @@ import {
   FOOTER_COMPANY_LINKS,
   FOOTER_LEGAL_LINKS,
   FOOTER_BOTTOM_LINKS,
-  COPYRIGHT,
-  BUSINESS_INFO,
+  copyrightOf,
+  formatBusinessInfo,
 } from "@/lib/site-constants";
 
-export async function SiteFooter() {
+export async function SiteFooter({
+  branding,
+  businessInfo,
+}: {
+  branding?: PublicBranding | null;
+  businessInfo?: PublicBusinessInfo | null;
+}) {
   let categories: CategoryDto[] = [];
   try {
     const res = await getCategories();
@@ -29,11 +40,14 @@ export async function SiteFooter() {
     // 실패 시 콘텐츠 컬럼은 리뷰 링크만.
   }
 
+  const siteName = (branding ?? DEFAULT_BRANDING).nameKo || DEFAULT_BRANDING.nameKo;
+  const bizLine = formatBusinessInfo(businessInfo ?? null);
+
   return (
     <footer className="site-footer">
       <div className="wrap footer-top">
         <div className="footer-brand">
-          <Brand />
+          <Brand branding={branding} />
           <p>{SITE_TAGLINE}</p>
           <div className="footer-social">
             {SOCIAL_LINKS.map((s) => {
@@ -102,8 +116,8 @@ export async function SiteFooter() {
               </Link>
             ))}
           </div>
-          <span style={{ marginLeft: "auto" }}>{COPYRIGHT}</span>
-          <div className="footer-biz">{BUSINESS_INFO}</div>
+          <span style={{ marginLeft: "auto" }}>{copyrightOf(siteName)}</span>
+          {bizLine && <div className="footer-biz">{bizLine}</div>}
         </div>
       </div>
     </footer>
