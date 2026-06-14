@@ -407,6 +407,17 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .prose strong { font-weight: 700; }
 /* 본문 일반 링크(에디터 링크 — class 없는 a) */
 .prose a { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 2px; }
+/* 내부 글 링크(M10 — a.post-link, 에디터 WYSIWYG 와 동형) */
+.prose a.post-link {
+  text-decoration: none; font-weight: 600; background: var(--accent-soft); color: var(--accent-strong);
+  padding: 1px 7px 1px 5px; border-radius: 6px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.prose a.post-link::before {
+  content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -1px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Cpath d='M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Cpath d='M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1'/%3E%3C/svg%3E") center/contain no-repeat;
+}
 /* 본문 이미지(에디터 이미지 노드) */
 .prose img { max-width: 100%; height: auto; border-radius: var(--radius-sm); margin: 8px 0; }
 /* 표(에디터 table 노드) */

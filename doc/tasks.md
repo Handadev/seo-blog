@@ -734,6 +734,26 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
+## M10 — 에디터 내부 글 링크 (발행 글 검색·삽입)  ✅ 구현 완료(2026-06-14, `feat/m10-editor-postlink`)
+
+> 목표: 에디터에서 **내가 발행한 글을 검색해 내부 링크로 삽입** — 두 방법 다 제공. ① 툴바 "내 글" 버튼→검색 모달, ② 본문에서 `[[` 입력→캐럿 인라인 팝업(노션/워드프레스 스타일).
+> 레퍼런스 프로토타입 `doc/reference/admin/editor.html`(두 방법·키보드/마우스 UX·캐럿 보존·팝업 위치계산 완비 — contenteditable 데모)이 출처. 실제는 **TipTap `@tiptap/suggestion` + `insertContent`/`setLink`**로 동일 UX 구현(프로토타입 주석에 명시). 검색은 기존 `GET /api/admin/posts?q=`(M6 T6.10) 재사용.
+
+### M10.1 백엔드 — 살균 정합 + 발행글 검색 — S
+- **작업**: `HtmlSanitizer.ALLOWED_A_CLASSES`에 `"post-link"` 추가(내부 링크 class 보존 — 현재 `{"btn"}`만이라 발행 시 class 제거됨, M6-FE-3 정합 패턴). 내부 상대경로 href(`/posts/{slug}`)는 이미 허용(`isAllowedLinkHref`의 `startsWith("/")`) — 확인만. 검색은 기존 `GET /api/admin/posts?q=&status=PUBLISHED`(발행글만) 재사용 — 추가 엔드포인트 불필요, 필터 동작 확인.
+- **AC**: [x] `a.post-link` 살균 통과(class·상대경로 href 보존) · [x] XSS 페이로드(post-link 위장한 javascript: 등)는 여전히 차단 · [x] 발행글 검색 필터
+
+### M10.2 프론트 — TipTap suggestion + 툴바 모달 + 내부링크 노드 — M
+- **작업**: `@tiptap/suggestion` 의존성 추가. ① 툴바 "내 글" 버튼 → 검색 모달(`postsApi.list({q, status:PUBLISHED})`, 키보드 ↑↓↵Esc·마우스·최근발행순·썸네일·메타). ② `[[` 트리거 suggestion(캐럿 위치 팝업, 디바운스 검색·키보드 내비·선택 삽입·외부클릭/스크롤 닫기). 삽입 결과는 **내부 링크 `<a class="post-link" href="/posts/{slug}" data-internal>제목</a>`**(TipTap Link 확장 또는 커스텀 마크). 공개 `.prose`에 `a.post-link` 스타일 추가(WYSIWYG 일치 — M6-FE-3 패턴). 레퍼런스 `editor.html` 마크업·인터랙션 이식.
+- **참조**: `doc/reference/admin/editor.html`(프로토타입), M6 에디터(`components/admin/editor/{BodyEditor,nodes,EditorModals}.tsx`), api-spec §5.1.4(글 검색).
+- **AC**: [x] 툴바 버튼·`[[` 두 방법으로 발행글 검색·삽입 · [x] 발행 후 공개 상세에서 내부 링크 정상 렌더(살균 후 class·href 보존) · [x] WYSIWYG(에디터↔공개 동일 스타일)
+
+### M10.3 [검증] — S
+- **작업**: 기사에 두 방법으로 내부 링크 삽입→발행→공개 상세에서 링크 클릭→대상 글 이동 확인. 살균 회귀(post-link 보존·XSS 차단) 테스트.
+- **AC**: [ ] 두 방법 E2E · [ ] 살균 정합 테스트 그린
+
+---
+
 ## 9. 테스트 전략 요약 (NFR-13)
 
 | 레벨 | 대상 | 도입 시점 |

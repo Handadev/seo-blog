@@ -56,3 +56,11 @@ export const IconMinus = (p: IconProps) => (
 export const IconUpload = (p: IconProps) => (
   <Svg {...p}><path d="M12 5v10M7 10l5-5 5 5M5 19h14" /></Svg>
 );
+// "내 글" 버튼 — 문서 + 링크(reference btn-insert-post).
+export const IconPostLink = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 3h9l5 5v13H5z" />
+    <path d="M14 3v5h5" />
+    <path d="M9.5 14.5a2 2 0 0 0 2.8 0l1-1a2 2 0 0 0-2.8-2.8M11.5 13.5a2 2 0 0 0-2.8 0l-1 1a2 2 0 0 0 2.8 2.8" />
+  </Svg>
+);

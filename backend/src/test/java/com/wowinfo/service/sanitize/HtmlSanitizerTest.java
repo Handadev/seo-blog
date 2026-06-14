@@ -120,4 +120,42 @@ class HtmlSanitizerTest {
         assertThat(sanitizer.sanitize(null)).isEmpty();
         assertThat(sanitizer.sanitize("   ")).isEmpty();
     }
+
+    // ── M10: post-link class 정합 ──
+
+    @Test
+    void preservesPostLinkClassAndRelativeHref() {
+        // 에디터(TipTap)가 산출하는 내부 링크 — class·href 모두 보존되어야 한다.
+        String out = sanitizer.sanitize("<a class=\"post-link\" href=\"/posts/my-slug\">관련 글</a>");
+        assertThat(out).contains("class=\"post-link\"")
+                .contains("href=\"/posts/my-slug\"")
+                .contains("관련 글");
+    }
+
+    @Test
+    void preservesDataInternalMarkerOnPostLink() {
+        // data-internal 은 편집 재로드 시 내부링크 식별 마커 — class·href·속성 셋 다 보존(M10).
+        String out = sanitizer.sanitize(
+                "<a class=\"post-link\" href=\"/posts/my-slug\" data-internal>관련 글</a>");
+        assertThat(out).contains("class=\"post-link\"")
+                .contains("href=\"/posts/my-slug\"")
+                .contains("data-internal")
+                .contains("관련 글");
+    }
+
+    @Test
+    void stripsJavascriptHrefEvenWithPostLinkClass() {
+        // post-link class 위장 + javascript: href — href 는 제거(XSS 차단)되어야 한다.
+        String out = sanitizer.sanitize("<a class=\"post-link\" href=\"javascript:alert(1)\">공격</a>");
+        assertThat(out).doesNotContain("javascript:")
+                .contains("공격");
+    }
+
+    @Test
+    void preservesBtnClassUnaffectedByPostLink() {
+        // post-link 추가 후에도 기존 a.btn 보존 회귀.
+        String out = sanitizer.sanitize("<a class=\"btn\" href=\"https://example.com\">CTA</a>");
+        assertThat(out).contains("class=\"btn\"").contains("href=\"https://example.com\"")
+                .contains("CTA");
+    }
 }

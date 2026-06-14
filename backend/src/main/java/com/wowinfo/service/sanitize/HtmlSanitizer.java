@@ -44,7 +44,7 @@ public class HtmlSanitizer {
             "img.youtube.com");
 
     /** 커스텀 노드 class 화이트리스트(§6.4) — 임의 마크업 유입 차단. */
-    private static final Set<String> ALLOWED_A_CLASSES = Set.of("btn");
+    private static final Set<String> ALLOWED_A_CLASSES = Set.of("btn", "post-link");
     private static final Set<String> ALLOWED_DIV_CLASSES = Set.of("callout");
     private static final Set<String> ALLOWED_FIGURE_CLASSES = Set.of("embed");
 
@@ -136,8 +136,8 @@ public class HtmlSanitizer {
                 // 텍스트 태그군 — 속성 없음.
                 .addTags("p", "h2", "h3", "h4", "blockquote", "ul", "ol", "li",
                         "strong", "em", "s", "code", "pre", "br", "hr")
-                // 링크.
-                .addTags("a").addAttributes("a", "href", "title", "target", "rel", "class")
+                // 링크. data-internal 은 내부링크 마커(값 없음, XSS 무관) — 편집 재로드 식별용(M10).
+                .addTags("a").addAttributes("a", "href", "title", "target", "rel", "class", "data-internal")
                 // 이미지.
                 .addTags("img").addAttributes("img", "src", "alt", "width", "height", "loading")
                 // 표 태그군.
