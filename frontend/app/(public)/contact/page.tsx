@@ -1,31 +1,41 @@
 /*
- * 문의하기 페이지 (T4.9 — SSG 정적).
+ * 문의하기 페이지 (T4.9 — SSG 정적, M9.2 사업자 정보 동적화).
  *
  * 콘텐츠 소스: doc/legal/contact-full.md
  * 시각 기준: doc/reference/contact.html (.legal-page/.lp-email — globals.css 이식됨)
  *
- * placeholder 는 아래 상수로 대체(임의 운영값 — 실 이메일 확정 전 교체 필요).
+ * M9: 문의 이메일·사이트명을 settings.businessInfo·branding 에서 동적으로 읽는다(폴백 유지).
  */
 
 import type { Metadata } from "next";
+import { getSiteName, getSiteBranding } from "@/lib/site";
+import { getPublicSettings } from "@/lib/api";
 
-export const metadata: Metadata = {
-  title: "문의하기 — 와우인포",
-  robots: { index: true, follow: true },
-};
+/** 미설정·fetch 실패 시 문의 이메일 폴백. */
+const FALLBACK_EMAIL = "contact@wowinfo.example";
 
-// ── 임의 운영 placeholder 상수 (실 Gmail 확정 후 교체) ────────────────────
-/** 문의 이메일 (임의값) */
-const CONTACT_EMAIL = "contact@wowinfo.example";
-// ─────────────────────────────────────────────────────────────────────────────
+export async function generateMetadata(): Promise<Metadata> {
+  const siteName = await getSiteName();
+  return {
+    title: `문의하기 — ${siteName}`,
+    robots: { index: true, follow: true },
+  };
+}
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const [branding, settings] = await Promise.all([
+    getSiteBranding(),
+    getPublicSettings().catch(() => null),
+  ]);
+  const siteName = branding.nameKo;
+  const contactEmail = settings?.businessInfo?.email || FALLBACK_EMAIL;
+
   return (
     <main className="legal-page">
       <div className="lp-head">
         <h1>문의하기</h1>
         <p className="lp-sub">
-          〈와우인포〉에 궁금한 점이나 제안할 내용이 있으신가요? 아래
+          〈{siteName}〉에 궁금한 점이나 제안할 내용이 있으신가요? 아래
           이메일로 보내주시면 확인 후 답변드리겠습니다.
         </p>
       </div>
@@ -33,8 +43,8 @@ export default function ContactPage() {
       <h2>이메일 문의</h2>
       <p>
         <strong>이메일</strong>:{" "}
-        <a className="lp-email" href={`mailto:${CONTACT_EMAIL}`}>
-          {CONTACT_EMAIL}
+        <a className="lp-email" href={`mailto:${contactEmail}`}>
+          {contactEmail}
         </a>
       </p>
       <p>

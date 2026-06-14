@@ -8,6 +8,8 @@ import com.wowinfo.service.auth.CurrentAdmin;
 import com.wowinfo.service.cache.CacheInvalidationService;
 import com.wowinfo.service.sanitize.HtmlSanitizer;
 import com.wowinfo.web.dto.admin.settings.AnalyticsConfig;
+import com.wowinfo.web.dto.admin.settings.BrandingConfig;
+import com.wowinfo.web.dto.admin.settings.BusinessInfo;
 import com.wowinfo.web.dto.admin.settings.SiteSettingsDto;
 import com.wowinfo.web.dto.admin.settings.SiteVerificationEntry;
 import com.wowinfo.web.error.ApiException;
@@ -48,10 +50,15 @@ public class SettingsAdminService {
     static final String KEY_BODY_SCRIPTS = "body_scripts";
     static final String KEY_ADSENSE = "adsense_code";
     static final String KEY_ADS_TXT = "ads_txt";
+    static final String KEY_BRANDING = "branding";
+    static final String KEY_BUSINESS_INFO = "business_info";
+
+    static final Set<String> LOGO_MODES = Set.of("monogram", "image");
 
     /** 이 서비스가 관할하는 고정 키 집합(home_layout·theme_config 제외). */
     private static final Set<String> MANAGED_KEYS = Set.of(
-            KEY_SITE_VERIFICATION, KEY_ANALYTICS, KEY_HEAD_SCRIPTS, KEY_BODY_SCRIPTS, KEY_ADSENSE, KEY_ADS_TXT);
+            KEY_SITE_VERIFICATION, KEY_ANALYTICS, KEY_HEAD_SCRIPTS, KEY_BODY_SCRIPTS, KEY_ADSENSE, KEY_ADS_TXT,
+            KEY_BRANDING, KEY_BUSINESS_INFO);
 
     private final SiteSettingRepository siteSettingRepository;
     private final HtmlSanitizer htmlSanitizer;
@@ -91,13 +98,17 @@ public class SettingsAdminService {
         List<String> bodyScripts = readValue(rows.get(KEY_BODY_SCRIPTS), new TypeReference<List<String>>() {});
         String adsense = readValue(rows.get(KEY_ADSENSE), new TypeReference<String>() {});
         String adsTxt = readValue(rows.get(KEY_ADS_TXT), new TypeReference<String>() {});
+        BrandingConfig branding = readValue(rows.get(KEY_BRANDING), new TypeReference<BrandingConfig>() {});
+        BusinessInfo businessInfo = readValue(rows.get(KEY_BUSINESS_INFO), new TypeReference<BusinessInfo>() {});
         return new SiteSettingsDto(
                 verification == null ? List.of() : verification,
                 analytics,
                 headScripts == null ? List.of() : headScripts,
                 bodyScripts == null ? List.of() : bodyScripts,
                 adsense,
-                adsTxt);
+                adsTxt,
+                branding,
+                businessInfo);
     }
 
     // ─────────────────────────────── 갱신 (§5.6 PUT) ───────────────────────────────
@@ -128,6 +139,12 @@ public class SettingsAdminService {
         }
         if (req.adsTxt() != null) {
             toSave.add(row(KEY_ADS_TXT, req.adsTxt()));
+        }
+        if (req.branding() != null) {
+            toSave.add(row(KEY_BRANDING, validateBranding(req.branding())));
+        }
+        if (req.businessInfo() != null) {
+            toSave.add(row(KEY_BUSINESS_INFO, validateBusinessInfo(req.businessInfo())));
         }
 
         if (toSave.isEmpty()) {
@@ -175,6 +192,72 @@ public class SettingsAdminService {
             out.add(new SiteVerificationEntry(e.provider(), normalized.get()));
         }
         return out;
+    }
+
+    /**
+     * 브랜딩 검증 (M9.1) — {@code nameKo} 필수(공백 불가), {@code logoMode} 는 {@code monogram|image} enum,
+     * {@code monogram} 은 (값이 있을 때) 1~2자. {@code logoUrl}·{@code faviconUrl} 은 non-null 이면
+     * <b>업로드 경로({@code /uploads/} 시작)만</b> 허용한다(base64·외부 URL 금지 — BrandingConfig javadoc 불변식·
+     * security 연계: faviconUrl→{@code <link rel=icon>}, logoUrl→{@code <img>}·JSON-LD {@code logo.url}).
+     * 또 {@code logoMode=image} 면 {@code logoUrl} 이 필수다(image 인데 빈 logoUrl 저장 시 내부 불일치 방지).
+     * 일반 텍스트라 metaTag 같은 HTML 검증은 하지 않는다. 하나라도 위반이면 422.
+     */
+    private BrandingConfig validateBranding(BrandingConfig b) {
+        if (b.nameKo() == null || b.nameKo().isBlank()) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of("branding.nameKo", "사이트명(한글)은 필수입니다."));
+        }
+        if (b.logoMode() == null || !LOGO_MODES.contains(b.logoMode())) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of("branding.logoMode", "logoMode 는 monogram 또는 image 여야 합니다."));
+        }
+        if (b.monogram() != null && (b.monogram().isEmpty() || b.monogram().length() > 2)) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of("branding.monogram", "모노그램은 1~2자여야 합니다."));
+        }
+        requireUploadUrl(b.logoUrl(), "branding.logoUrl");
+        requireUploadUrl(b.faviconUrl(), "branding.faviconUrl");
+        if ("image".equals(b.logoMode()) && (b.logoUrl() == null || b.logoUrl().isBlank())) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of("branding.logoUrl", "logoMode 가 image 면 업로드된 로고 URL 이 필요합니다."));
+        }
+        return b;
+    }
+
+    /** 업로드 이미지 URL 가드 — non-null 이면 {@code /uploads/} 로 시작해야 한다(base64·외부 URL 거부). null 은 허용. */
+    private void requireUploadUrl(String url, String field) {
+        if (url != null && !url.startsWith("/uploads/")) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of(field, "업로드된 이미지 URL(/uploads/...)만 허용됩니다."));
+        }
+    }
+
+    /**
+     * 사업자 정보 검증 (M9.2) — 법적 페이지·푸터 표기 계약 강제. business_info 는 키 단위 통째 저장이라(부분
+     * 필드 merge 아님) 전송 시 핵심 필드가 모두 채워져 있어야 한다: {@code companyName·ceo·bizRegNo·address·email}
+     * 필수(공백 불가), {@code mailOrderNo·phone·privacyOfficer} 는 선택(null 허용). 위반 시 422.
+     */
+    private BusinessInfo validateBusinessInfo(BusinessInfo b) {
+        Map<String, String> required = new LinkedHashMap<>();
+        if (b.companyName() == null || b.companyName().isBlank()) {
+            required.put("businessInfo.companyName", "상호는 필수입니다.");
+        }
+        if (b.ceo() == null || b.ceo().isBlank()) {
+            required.put("businessInfo.ceo", "대표자명은 필수입니다.");
+        }
+        if (b.bizRegNo() == null || b.bizRegNo().isBlank()) {
+            required.put("businessInfo.bizRegNo", "사업자등록번호는 필수입니다.");
+        }
+        if (b.address() == null || b.address().isBlank()) {
+            required.put("businessInfo.address", "주소는 필수입니다.");
+        }
+        if (b.email() == null || b.email().isBlank()) {
+            required.put("businessInfo.email", "이메일은 필수입니다.");
+        }
+        if (!required.isEmpty()) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(), required);
+        }
+        return b;
     }
 
     // ─────────────────────────────── 직렬화 헬퍼 ───────────────────────────────

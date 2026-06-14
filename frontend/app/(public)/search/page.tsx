@@ -11,7 +11,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getSearch, getTags } from "@/lib/api";
 import type { PageResponse, PostSummary, SearchSort } from "@/lib/types";
-import { SITE_NAME } from "@/lib/site";
+import { getSiteName } from "@/lib/site";
 import {
   CoverFallback,
   PostChips,
@@ -62,7 +62,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const sp = await searchParams;
   const q = sp.q?.trim();
-  const title = q ? `‘${q}’ 검색 결과 — ${SITE_NAME}` : `검색 — ${SITE_NAME}`;
+  const siteName = await getSiteName();
+  const title = q ? `‘${q}’ 검색 결과 — ${siteName}` : `검색 — ${siteName}`;
   return {
     // absolute 로 layout 의 title.template(`%s · 와우인포`) 접미사 중복을 막는다.
     title: { absolute: title },

@@ -1,32 +1,86 @@
 /*
  * 사이트 전역 설정 — SEO(메타·JSON-LD·sitemap·robots·RSS)·OG 공용 단일 소스.
  * M4에서 lead가 생성: 여러 레인(seo·feeds·legal)이 읽기 전용으로 공유한다.
- * 공개 절대 URL 은 환경변수 NEXT_PUBLIC_SITE_URL(.env.example) 에서 주입,
- * 미설정 시 로컬 폴백. 프로덕션 배포(M8)에서 실도메인 주입.
+ *
+ * M9(브랜드 동적화): 사이트명·로고·파비콘을 빌드 상수 → DB(GET /api/settings.branding) 기반으로.
+ * SITE_NAME 같은 동기 상수는 비동기 헬퍼(getSiteBranding/siteName/...)로 대체된다.
+ * 공개 절대 URL(SITE_URL)만 환경변수 유지(도메인은 .env, 멀티 인스턴스 배포 M9.3).
+ * fetch 실패 시 DEFAULT_* 정적 폴백으로 graceful degrade(읽기 가용성 유지).
  */
 
-import { SITE_BRAND } from "./site-constants";
+import { getPublicSettings } from "./api";
+import type { ApiFetchOptions } from "./api";
+import type { PublicBranding } from "./types";
 
-/** 공개 사이트 절대 URL (끝 슬래시 없음). 메타·sitemap·OG·canonical 의 기준. */
+/** 공개 사이트 절대 URL (끝 슬래시 없음). 메타·sitemap·OG·canonical 의 기준. 환경변수 유지(M9.3). */
 export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
 ).replace(/\/+$/, "");
 
-/** 사이트명 — 메타 title 템플릿·JSON-LD publisher/Organization 공용. */
-export const SITE_NAME = SITE_BRAND.full; // "와우인포"
+/** 콘텐츠 로케일. */
+export const SITE_LOCALE = "ko_KR";
 
-/** 기본 메타 설명(폴백). */
+// ── 정적 폴백(설정 미설정·fetch 실패 시) ──────────────────────────
+
+/** 브랜드 기본값 — DB 미설정·fetch 실패 시 폴백. M4 의 "와우인포" 기본 브랜드. */
+export const DEFAULT_BRANDING: PublicBranding = {
+  nameKo: "와우인포",
+  nameEn: null,
+  logoMode: "monogram",
+  monogram: "W",
+  logoUrl: null,
+  faviconUrl: null,
+};
+
+/** 기본 메타 설명(폴백). 브랜드명과 독립인 사이트 소개 — 동적화 대상 아님. */
 export const SITE_DESCRIPTION =
   "자동차·IT 기기의 새로운 소식과 솔직한 리뷰 — 와우인포";
 
-/** 기본 OG 이미지(1200×630). 글 og_image·cover_image 폴백 체인의 최종 기본값. */
+/** 기본 OG 이미지(1200×630). 글 og_image·cover_image 폴백 체인의 최종 기본값. 정적 자산. */
 export const OG_DEFAULT = `${SITE_URL}/og-default.png`;
 
-/** 조직 로고 URL(512×512) — JSON-LD Organization/publisher. App Router 자동 link 의 icon.png. */
-export const LOGO_URL = `${SITE_URL}/icon.png`;
+/** 정적 폴백 로고 URL(512×512) — branding.logoUrl 미설정 시. App Router 자동 link 의 icon.png. */
+export const DEFAULT_LOGO_URL = `${SITE_URL}/icon.png`;
 
-/** 콘텐츠 로케일. */
-export const SITE_LOCALE = "ko_KR";
+// ── 동적 브랜드 조회(설정 태그 캐시 공유) ─────────────────────────
+
+/**
+ * 공개 브랜드 설정 — getPublicSettings(settings 태그) 기반. fetch·branding 누락 시 DEFAULT_BRANDING.
+ * 모든 generateMetadata·sitemap·rss·레이아웃·헤더/푸터가 이 단일 헬퍼로 브랜드를 읽는다.
+ * settings 태그를 공유하므로 한 요청 내 dedupe(Next fetch 캐시) + 설정 변경 시 일괄 무효화.
+ */
+export async function getSiteBranding(
+  opts: ApiFetchOptions = {},
+): Promise<PublicBranding> {
+  try {
+    const settings = await getPublicSettings(opts);
+    return settings.branding ?? DEFAULT_BRANDING;
+  } catch {
+    return DEFAULT_BRANDING;
+  }
+}
+
+/** 사이트명 — branding.nameKo. 메타 title 템플릿·JSON-LD publisher 공용(비동기). */
+export async function getSiteName(opts: ApiFetchOptions = {}): Promise<string> {
+  return (await getSiteBranding(opts)).nameKo || DEFAULT_BRANDING.nameKo;
+}
+
+/**
+ * 조직 로고 URL — branding.logoMode/logoUrl 기반. 이미지 로고면 그 URL(절대화), 아니면 정적 폴백.
+ * JSON-LD Organization/publisher logo 용.
+ */
+export function logoUrlOf(branding: PublicBranding): string {
+  // 업로드 로고는 same-origin 상대경로(/uploads/...)만 — 백엔드가 검증 강화(임의 외부 URL 불가).
+  // JSON-LD logo 는 절대 URL 이 필요하므로 same-origin 으로 절대화한다(http 절대 URL 분기 제거).
+  if (
+    branding.logoMode === "image" &&
+    branding.logoUrl &&
+    branding.logoUrl.startsWith("/uploads/")
+  ) {
+    return absoluteUrl(branding.logoUrl);
+  }
+  return DEFAULT_LOGO_URL;
+}
 
 /** 절대 URL 헬퍼 — 경로(슬래시 시작)를 절대 URL 로. 한글 slug 는 호출측에서 encodeURIComponent. */
 export function absoluteUrl(path: string): string {

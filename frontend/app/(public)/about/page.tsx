@@ -8,29 +8,34 @@
  */
 
 import type { Metadata } from "next";
-
-export const metadata: Metadata = {
-  title: "사이트 소개 — 와우인포",
-  robots: { index: true, follow: true },
-};
+import { getSiteName } from "@/lib/site";
 
 // ── 임의 운영 placeholder 상수 (실 운영 정책 확정 후 교체) ─────────────────
 /** 다루는 주제 (임의값) */
 const TOPICS = "자동차 신차·리뷰, 모빌리티, 테크 제품·트렌드";
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default function AboutPage() {
+export async function generateMetadata(): Promise<Metadata> {
+  const siteName = await getSiteName();
+  return {
+    title: `사이트 소개 — ${siteName}`,
+    robots: { index: true, follow: true },
+  };
+}
+
+export default async function AboutPage() {
+  const siteName = await getSiteName();
   return (
     <main className="legal-page">
       <div className="lp-head">
         <h1>사이트 소개</h1>
         <p className="lp-sub">
-          〈와우인포〉는 자동차와 테크 분야의 핵심 소식을 빠르고 깔끔하게 전하는
+          〈{siteName}〉는 자동차와 테크 분야의 핵심 소식을 빠르고 깔끔하게 전하는
           콘텐츠 사이트입니다.
         </p>
       </div>
 
-      <h2>와우인포는 어떤 곳인가요</h2>
+      <h2>{siteName}는 어떤 곳인가요</h2>
       <p>
         복잡한 정보 속에서 독자가 꼭 알아야 할 내용만 추려, 누구나 쉽게
         이해할 수 있도록 정리해 전달하는 것을 목표로 합니다.
@@ -46,7 +51,7 @@ export default function AboutPage() {
       </ul>
 
       <h2>콘텐츠 작성 원칙</h2>
-      <p>와우인포는 다음 원칙에 따라 콘텐츠를 제작합니다.</p>
+      <p>{siteName}는 다음 원칙에 따라 콘텐츠를 제작합니다.</p>
       <ol>
         <li>
           <strong>정확성과 출처</strong>: 사실 확인을 거쳐 콘텐츠를 작성하며,
@@ -68,7 +73,7 @@ export default function AboutPage() {
 
       <h2>운영 방식과 수익 모델</h2>
       <p>
-        와우인포는 독자에게 콘텐츠를 무료로 제공하며, 운영비는 광고와 제휴
+        {siteName}는 독자에게 콘텐츠를 무료로 제공하며, 운영비는 광고와 제휴
         마케팅을 통해 충당합니다. 광고·제휴와 관련한 투명한 안내는{" "}
         <a href="/affiliate">제휴 표시 안내</a>에서 확인할 수 있습니다.
       </p>

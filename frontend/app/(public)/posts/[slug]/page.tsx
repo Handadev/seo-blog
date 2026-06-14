@@ -11,8 +11,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getPost, getPosts, getRedirect, getRanking } from "@/lib/api";
-import type { PostDetail, PostSummary } from "@/lib/types";
-import { SITE_URL, absoluteUrl } from "@/lib/site";
+import type { PostDetail, PostSummary, PublicBranding } from "@/lib/types";
+import { SITE_URL, absoluteUrl, getSiteBranding } from "@/lib/site";
 import { buildPostMetadata } from "@/lib/seo/metadata";
 import { JsonLd } from "@/lib/seo/LdScript";
 import { decodeSlugParam } from "@/lib/seo/slug";
@@ -58,6 +58,8 @@ export async function generateMetadata({
   const post = await getPost(slug);
   if (!post) return {};
 
+  const branding = await getSiteBranding();
+
   return buildPostMetadata({
     slug: post.slug,
     title: post.title,
@@ -73,6 +75,7 @@ export async function generateMetadata({
     updatedAt: post.updatedAt,
     sectionName: post.category?.name,
     tagNames: post.tags?.map((t) => t.name),
+    siteName: branding.nameKo,
   });
 }
 
@@ -80,7 +83,13 @@ export async function generateMetadata({
  * 글 상세 JSON-LD(§4) — ARTICLE→NewsArticle / REVIEW→Review + 공통 BreadcrumbList.
  * 서버 렌더 <script> 1개로 배열 삽입(이미지·점수 절대화·string→Number 변환은 빌더가 처리).
  */
-function PostJsonLd({ post }: { post: PostDetail }) {
+function PostJsonLd({
+  post,
+  branding,
+}: {
+  post: PostDetail;
+  branding: PublicBranding;
+}) {
   const isReview = post.type === "REVIEW";
   const canonical = post.canonicalUrl || `${SITE_URL}/posts/${post.slug}`;
 
@@ -94,6 +103,7 @@ function PostJsonLd({ post }: { post: PostDetail }) {
           verdictSummary: post.review.verdictSummary,
           authorName: post.author.displayName,
           publishedAt: post.publishedAt,
+          branding,
         })
       : buildArticleLd({
           slug: post.slug,
@@ -106,6 +116,7 @@ function PostJsonLd({ post }: { post: PostDetail }) {
           authorName: post.author.displayName,
           categoryName: post.category.name,
           canonicalUrl: canonical,
+          branding,
         });
 
   // breadcrumb: 홈 › (리뷰허브 | 카테고리) › 글제목 (X-32).
@@ -268,6 +279,9 @@ export default async function PostDetailPage({ params }: PageParams) {
   const isSingle = post.layout === "SINGLE";
   const isReview = post.type === "REVIEW";
 
+  // JSON-LD publisher 브랜드(M9) — settings 태그 캐시 공유. fetch 실패 시 기본 브랜드 폴백.
+  const branding = await getSiteBranding();
+
   // STANDARD 만 관련 기사·사이드바 랭킹을 서버 렌더(ISR). SINGLE 은 양 레일 제거(§4.3).
   let related: PostSummary[] = [];
   let ranking: PostSummary[] = [];
@@ -297,7 +311,7 @@ export default async function PostDetailPage({ params }: PageParams) {
   if (isSingle) {
     return (
       <main className="wrap" style={{ paddingBlock: "36px 60px" }}>
-        <PostJsonLd post={post} />
+        <PostJsonLd post={post} branding={branding} />
         <ArticleColumn post={post} related={[]} />
       </main>
     );
@@ -306,7 +320,7 @@ export default async function PostDetailPage({ params }: PageParams) {
   // STANDARD: 3컬럼(ad-rail · article-wrap · sidebar).
   return (
     <main className="wrap layout">
-      <PostJsonLd post={post} />
+      <PostJsonLd post={post} branding={branding} />
       <aside className="ad-rail">
         <AdSkyscraper />
       </aside>

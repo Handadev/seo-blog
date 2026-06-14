@@ -18,7 +18,7 @@ import {
   getTags,
 } from "@/lib/api";
 import type { CategoryDto, PageResponse, PostSummary } from "@/lib/types";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { SITE_URL, getSiteName } from "@/lib/site";
 import { buildListMetadata } from "@/lib/seo/metadata";
 import { decodeSlugParam } from "@/lib/seo/slug";
 import {
@@ -72,18 +72,20 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug: rawSlug } = await params;
   const slug = decodeSlugParam(rawSlug);
-  const { content: categories } = await getCategories().catch(() => ({
-    content: [] as CategoryDto[],
-  }));
+  const [{ content: categories }, siteName] = await Promise.all([
+    getCategories().catch(() => ({ content: [] as CategoryDto[] })),
+    getSiteName(),
+  ]);
   const category = categories.find((c) => c.slug === slug);
   const name = category?.name ?? slug;
 
   return buildListMetadata({
-    title: `${name} — ${SITE_NAME}`,
+    title: `${name} — ${siteName}`,
     description: category
       ? categoryDescription(category)
       : `${slug} 카테고리의 최신 소식과 깊이 있는 이야기를 전합니다.`,
     canonical: `${SITE_URL}/category/${encodeURIComponent(slug)}`,
+    siteName,
   });
 }
 

@@ -1,0 +1,319 @@
+/*
+ * 브랜드 설정 탭 (M9.1) — 사이트명(ko 필수·en 선택)·로고(모노그램/이미지)·파비콘.
+ * 레퍼런스 doc/reference/admin/settings.html 브랜드 탭 + branding-settings.js·admin.js(genFavicon) 이식.
+ *
+ * 차이: localStorage 폐기 → 부모(settings/page.tsx)가 PUT /api/admin/settings 로 저장.
+ * 이미지(로고·파비콘)는 base64 대신 uploadImage(M6) 로 업로드해 URL 만 보관(api-spec §5).
+ * 모노그램 파비콘은 클라이언트 canvas 로 생성해 다운로드(서버 저장 없음 — faviconUrl 우선·폴백 모노그램).
+ */
+"use client";
+
+import { useRef, useState } from "react";
+import { useToast, IconPlus } from "@/components/admin";
+import { uploadImage } from "@/lib/admin/upload";
+import { AdminApiError } from "@/lib/admin";
+import type { BrandingConfig } from "@/lib/admin/settings";
+
+/** 모노그램 → 정사각 PNG dataURL(canvas). 파비콘 다운로드·미리보기용. admin.js genFavicon 이식. */
+function genFavicon(branding: BrandingConfig, size = 128): string {
+  if (typeof document === "undefined") return "";
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+  // 배경 — 브랜드 강조색 대용으로 진한 단색(라이트/다크 무관 가독성).
+  ctx.fillStyle = "#111418";
+  ctx.fillRect(0, 0, size, size);
+  const text = (branding.monogram || "W").slice(0, 2).toUpperCase();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `700 ${Math.round(size * (text.length > 1 ? 0.48 : 0.62))}px system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, size / 2, size / 2 + size * 0.04);
+  return canvas.toDataURL("image/png");
+}
+
+function download(src: string, name: string) {
+  const a = document.createElement("a");
+  a.href = src;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+interface BrandTabProps {
+  value: BrandingConfig;
+  onChange: (patch: Partial<BrandingConfig>) => void;
+}
+
+export function BrandTab({ value, onChange }: BrandTabProps) {
+  const { toast } = useToast();
+  const logoFileRef = useRef<HTMLInputElement>(null);
+  const favFileRef = useRef<HTMLInputElement>(null);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [uploadingFav, setUploadingFav] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  // 미리보기 — 이미지 로고면 업로드 URL, 아니면 모노그램.
+  const useImage = value.logoMode === "image" && !!value.logoUrl;
+  // 파비콘 미리보기 — 업로드본 우선, 없으면 모노그램 canvas 생성.
+  const favPreview = value.faviconUrl || genFavicon(value, 128);
+
+  async function handleUpload(
+    file: File | undefined,
+    kind: "logo" | "favicon",
+  ) {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) {
+      toast("이미지 파일만 업로드할 수 있습니다", "err");
+      return;
+    }
+    const setBusy = kind === "logo" ? setUploadingLogo : setUploadingFav;
+    setBusy(true);
+    try {
+      const result = await uploadImage(file, kind === "logo" ? "사이트 로고" : "파비콘");
+      if (kind === "logo") {
+        onChange({ logoUrl: result.url, logoMode: "image" });
+        toast("로고 이미지를 업로드했습니다");
+      } else {
+        onChange({ faviconUrl: result.url });
+        toast("파비콘을 업로드했습니다");
+      }
+    } catch (err) {
+      const msg =
+        err instanceof AdminApiError ? err.message : "업로드에 실패했습니다";
+      toast(msg || "업로드에 실패했습니다", "err");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card card-pad" style={{ maxWidth: 640 }}>
+      {/* 미리보기 락업 */}
+      <div className="bd-preview" style={{ marginBottom: 18 }}>
+        <div className="bd-lockup flex items-center" style={{ gap: 12 }}>
+          <span className={`mark${useImage ? " has-img" : ""}`} aria-hidden="true">
+            {useImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img alt="logo" src={value.logoUrl ?? ""} />
+            ) : (
+              value.monogram || "W"
+            )}
+          </span>
+          <span className="bd-name" style={{ fontWeight: 800, fontSize: 18 }}>
+            {value.nameKo || "와우인포"}
+          </span>
+        </div>
+        <div className="faint" style={{ fontSize: 12, marginTop: 6 }}>
+          헤더·사이드바·푸터·로그인에 동일하게 적용됩니다.
+        </div>
+      </div>
+
+      {/* 사이트 이름 */}
+      <div className="field">
+        <label className="label">
+          사이트 이름 (한국어) <span className="req">*</span>
+        </label>
+        <input
+          className="input"
+          placeholder="사이트 이름"
+          value={value.nameKo}
+          onChange={(e) => onChange({ nameKo: e.target.value })}
+          aria-label="사이트 이름(한국어)"
+        />
+      </div>
+      <div className="field">
+        <label className="label">
+          사이트 이름 (English){" "}
+          <span className="faint" style={{ fontWeight: 500 }}>
+            선택
+          </span>
+        </label>
+        <input
+          className="input"
+          placeholder="WowInfo"
+          value={value.nameEn ?? ""}
+          onChange={(e) => onChange({ nameEn: e.target.value || null })}
+          aria-label="사이트 이름(영문)"
+        />
+        <p className="hint">비워두면 영문 표시 시에도 한국어 이름을 사용합니다.</p>
+      </div>
+
+      <div className="bd-hr" style={{ margin: "18px 0" }} />
+
+      {/* 로고 형식 */}
+      <div className="field">
+        <label className="label">로고 형식</label>
+        <div className="seg-full" style={{ display: "flex", gap: 6 }}>
+          <button
+            type="button"
+            className={`tab${value.logoMode === "monogram" ? " on" : ""}`}
+            aria-pressed={value.logoMode === "monogram"}
+            onClick={() => onChange({ logoMode: "monogram" })}
+          >
+            모노그램 (글자)
+          </button>
+          <button
+            type="button"
+            className={`tab${value.logoMode === "image" ? " on" : ""}`}
+            aria-pressed={value.logoMode === "image"}
+            onClick={() => onChange({ logoMode: "image" })}
+          >
+            이미지 로고
+          </button>
+        </div>
+      </div>
+
+      {/* 모노그램 모드 */}
+      {value.logoMode === "monogram" && (
+        <div className="field">
+          <label className="label">로고 글자</label>
+          <input
+            className="input"
+            maxLength={2}
+            style={{ maxWidth: 120 }}
+            value={value.monogram ?? ""}
+            onChange={(e) =>
+              onChange({ monogram: e.target.value.trim() || "W" })
+            }
+            aria-label="로고 글자(1~2자)"
+          />
+          <div className="bd-actions" style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                download(genFavicon(value, 256), "favicon.png");
+                toast("모노그램 파비콘(256px)을 내려받았습니다");
+              }}
+            >
+              파비콘으로 다운로드 (.png)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 이미지 로고 모드 */}
+      {value.logoMode === "image" && (
+        <div className="field">
+          <div
+            className={`dropzone${dragging ? " drag" : ""}`}
+            onClick={() => logoFileRef.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              void handleUpload(e.dataTransfer.files[0], "logo");
+            }}
+            role="button"
+            tabIndex={0}
+            style={{ cursor: "pointer" }}
+          >
+            <IconPlus />
+            <span>
+              {uploadingLogo
+                ? "업로드 중…"
+                : "이미지를 드래그하거나 클릭해 업로드 (권장 512×512px PNG)"}
+            </span>
+          </div>
+          <input
+            ref={logoFileRef}
+            type="file"
+            accept="image/png,image/svg+xml,image/webp,image/jpeg"
+            hidden
+            onChange={(e) => {
+              void handleUpload(e.target.files?.[0], "logo");
+              e.target.value = "";
+            }}
+          />
+          {value.logoUrl && (
+            <div
+              className="bd-current flex items-center"
+              style={{ gap: 10, marginTop: 10 }}
+            >
+              <span className="thumb mark has-img">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img alt="현재 로고" src={value.logoUrl} />
+              </span>
+              <button
+                type="button"
+                className="btn sm bare"
+                onClick={() => onChange({ logoUrl: null })}
+              >
+                제거
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="bd-hr" style={{ margin: "18px 0" }} />
+
+      {/* 파비콘 */}
+      <div className="field">
+        <label className="label">파비콘 (Favicon)</label>
+        <div className="bd-fav flex items-center" style={{ gap: 14 }}>
+          <span className="fav-prev mark has-img" aria-hidden="true">
+            {favPreview && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img alt="파비콘 미리보기" src={favPreview} />
+            )}
+          </span>
+          <div className="flex" style={{ gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => favFileRef.current?.click()}
+              disabled={uploadingFav}
+            >
+              {uploadingFav ? "업로드 중…" : "이미지 업로드"}
+            </button>
+            <input
+              ref={favFileRef}
+              type="file"
+              accept="image/png,image/x-icon,image/svg+xml,image/webp"
+              hidden
+              onChange={(e) => {
+                void handleUpload(e.target.files?.[0], "favicon");
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                if (!favPreview) return;
+                download(favPreview, "favicon.png");
+                toast("파비콘을 내려받았습니다");
+              }}
+            >
+              현재 파비콘 다운로드
+            </button>
+            {value.faviconUrl && (
+              <button
+                type="button"
+                className="btn sm ghost"
+                onClick={() => {
+                  onChange({ faviconUrl: null });
+                  toast("파비콘을 모노그램 자동 생성으로 되돌립니다");
+                }}
+              >
+                모노그램으로 자동 생성
+              </button>
+            )}
+          </div>
+        </div>
+        <p className="hint">
+          이미지를 업로드하지 않으면 모노그램으로 자동 생성됩니다. 권장 512×512px PNG.
+        </p>
+      </div>
+    </div>
+  );
+}

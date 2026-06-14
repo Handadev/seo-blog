@@ -11,7 +11,7 @@
  * 메타 fetch 는 본문과 동일 lib/api 함수를 재사용해 캐시 태그를 공유한다(별도 fetch 금지).
  */
 import type { Metadata } from "next";
-import { OG_DEFAULT, SITE_LOCALE, SITE_NAME, SITE_URL } from "@/lib/site";
+import { OG_DEFAULT, SITE_LOCALE, SITE_URL } from "@/lib/site";
 
 /** OG 이미지 규격(§3.2 고정). */
 const OG_WIDTH = 1200;
@@ -44,6 +44,8 @@ export interface PostMetaInput {
   sectionName?: string;
   /** og article:tag */
   tagNames?: string[];
+  /** 사이트명(og:site_name) — M9 동적 브랜드. 호출측이 getSiteName() 결과를 주입. */
+  siteName: string;
 }
 
 /** 글 상세 generateMetadata 본체(§3.1·3.2·3.3). */
@@ -64,7 +66,7 @@ export function buildPostMetadata(p: PostMetaInput): Metadata {
       title,
       description,
       url: canonical,
-      siteName: SITE_NAME,
+      siteName: p.siteName,
       locale: SITE_LOCALE,
       images: ogImage(image, imageAlt),
       publishedTime: p.publishedAt,
@@ -92,6 +94,8 @@ export interface ListMetaInput {
   canonical: string;
   index?: boolean;
   follow?: boolean;
+  /** 사이트명(og:site_name·OG 이미지 alt) — M9 동적 브랜드. 호출측이 getSiteName() 주입. */
+  siteName: string;
 }
 
 export function buildListMetadata({
@@ -100,6 +104,7 @@ export function buildListMetadata({
   canonical,
   index = true,
   follow = true,
+  siteName,
 }: ListMetaInput): Metadata {
   return {
     title,
@@ -111,9 +116,9 @@ export function buildListMetadata({
       title,
       description,
       url: canonical,
-      siteName: SITE_NAME,
+      siteName,
       locale: SITE_LOCALE,
-      images: ogImage(OG_DEFAULT, SITE_NAME),
+      images: ogImage(OG_DEFAULT, siteName),
     },
     twitter: {
       card: "summary_large_image",

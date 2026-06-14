@@ -180,6 +180,189 @@ sudo cp deploy/backup/wowinfo-backup.cron /etc/cron.d/wowinfo-backup
 
 ---
 
+## 7. 신규 브랜드 사이트 부트스트랩 (멀티 인스턴스 — M9.3)
+
+> 동일 서버에서 코드베이스 하나로 도메인이 다른 N개 사이트를 충돌 없이 운영하는 절차.
+> 핵심: `COMPOSE_PROJECT_NAME` + `INSTANCE` 변수가 컨테이너명·네트워크·볼륨·포트를 모두 격리한다.
+
+### 7-1. 전제 — 기존 인스턴스(wowinfo) 동작 확인
+
+신규 인스턴스를 추가하기 전, 기존 `wowinfo` 인스턴스가 정상 실행 중인지 확인.
+
+```bash
+docker compose --env-file /opt/wowinfo/.env ps
+# 3서비스(postgres·backend·frontend) healthy 확인
+```
+
+### 7-2. 새 인스턴스 디렉토리·환경 준비
+
+```bash
+# 1) 앱 코드 배치 (동일 리포를 새 경로에 클론)
+sudo mkdir -p /opt/brand2
+cd /opt/brand2
+git clone <repo-url> .          # 또는 git pull origin main
+
+# 2) 업로드·백업 디렉토리 생성 (인스턴스별 독립 경로)
+sudo mkdir -p /data/brand2/uploads /data/backups/brand2
+sudo chown -R $USER:$USER /opt/brand2
+
+# 3) .env 작성
+cp .env.example .env.brand2
+chmod 600 .env.brand2
+```
+
+### 7-3. .env.brand2 핵심 변수 설정
+
+`.env.brand2`에서 반드시 바꿔야 할 값:
+
+```dotenv
+# ── 인스턴스 격리 (충돌 방지 핵심) ──
+COMPOSE_PROJECT_NAME=brand2        # 컨테이너명·네트워크·볼륨 prefix
+INSTANCE=brand2                    # 컨테이너명: brand2-pg / brand2-be / brand2-fe
+
+# ── 포트 (기존 wowinfo와 겹치지 않게) ──
+PG_PORT=5433
+BE_PORT=8081
+FE_PORT=3001
+
+# ── 업로드 경로 (인스턴스별 분리) ──
+UPLOAD_DIR=/data/uploads
+UPLOAD_DIR_HOST=/data/brand2/uploads
+
+# ── DB (새 DB 이름·비밀번호) ──
+POSTGRES_USER=brand2
+POSTGRES_PASSWORD=<openssl rand -base64 32>
+POSTGRES_DB=brand2
+R2DBC_URL=r2dbc:postgresql://brand2-pg:5432/brand2
+JDBC_URL=jdbc:postgresql://brand2-pg:5432/brand2
+
+# ── 도메인 ──
+SITE_URL=https://brand2.com
+NEXT_PUBLIC_SITE_URL=https://brand2.com
+CORS_ORIGIN=https://brand2.com
+NEXT_PUBLIC_API_BASE=              # [PROD] 공란 — same-origin nginx 경유
+
+# ── 나머지 시크릿 (모두 새로 생성) ──
+JWT_PRIVATE_KEY=<새 개인키>
+JWT_PUBLIC_KEY=<새 공개키>
+OTP_ENC_KEY=<openssl rand -base64 32>
+COOKIE_SECRET=<openssl rand -base64 32>
+PREVIEW_SECRET=<openssl rand -base64 32>
+REVALIDATE_SECRET=<openssl rand -base64 32>
+OTP_ISSUER=Brand2
+
+# ── Cloudflare (별도 zone 또는 공유 zone의 다른 도메인) ──
+CF_API_TOKEN=<brand2용 토큰>
+CF_ZONE_ID=<brand2.com zone ID>
+CF_PURGE_ENABLED=true
+```
+
+> `R2DBC_URL` / `JDBC_URL` 의 host 는 반드시 `INSTANCE`-pg 형태(`brand2-pg`)로 맞춰야 한다.
+> compose 내부 네트워크에서 컨테이너 이름으로 통신하기 때문.
+
+### 7-4. Flyway 마이그레이션·시드 전략 (V2__seed.sql 불변)
+
+> `V2__seed.sql` 은 **checksum 보호** 파일이므로 수정 불가.
+> 신규 인스턴스는 V2 기본 시드(SUPER_ADMIN + 카테고리 car/it/news + 기본 테마)로 부팅됩니다.
+
+브랜드별 카테고리 교체 절차:
+1. 첫 부팅 후 `https://brand2.com/admin` 에 접속 (초기 비번 변경).
+2. 관리자 UI → **카테고리** 탭에서 `car / it / news` 를 브랜드 주제에 맞게 편집·삭제·추가.
+3. (선택) 기본 테마 토큰도 **사이트 설정 → 브랜드** 탭에서 덮어쓰기.
+
+카테고리 시드를 완전히 빈 상태로 시작하고 싶다면 별도 V3 마이그레이션 SQL을 작성해야 합니다
+(기존 V2 checksum 을 건드리지 않는 신규 파일 추가 방식). 현재 표준 절차는 위 관리자 UI 교체입니다.
+
+### 7-5. compose 실행 (--env-file 지정)
+
+```bash
+cd /opt/brand2
+
+# 이미지 빌드
+docker compose --env-file .env.brand2 build backend frontend
+
+# 순서대로 기동
+docker compose --env-file .env.brand2 up -d postgres
+# healthy 확인 후
+docker compose --env-file .env.brand2 up -d backend   # Flyway 자동 실행(V1 스키마+V2 시드)
+docker compose --env-file .env.brand2 up -d frontend
+
+# 상태 확인
+docker compose --env-file .env.brand2 ps
+# brand2-pg / brand2-be / brand2-fe 모두 healthy
+
+# 스모크
+curl -fsS http://127.0.0.1:8081/actuator/health     # {"status":"UP"}
+curl -fsS http://127.0.0.1:3001/api/health
+```
+
+### 7-6. nginx — 도메인별 server 블록 추가
+
+기존 `wow-infos.conf` 를 복사해 도메인·포트만 치환:
+
+```bash
+sudo cp deploy/nginx/wow-infos.conf /etc/nginx/conf.d/brand2.conf
+sudo sed -i 's/wow-infos\.com/brand2.com/g'       /etc/nginx/conf.d/brand2.conf
+sudo sed -i 's/127\.0\.0\.1:3000/127.0.0.1:3001/' /etc/nginx/conf.d/brand2.conf
+sudo sed -i 's/127\.0\.0\.1:8080/127.0.0.1:8081/' /etc/nginx/conf.d/brand2.conf
+# 업로드 정적 경로(alias) 수정
+sudo sed -i 's|alias /data/uploads/|alias /data/brand2/uploads/|' /etc/nginx/conf.d/brand2.conf
+
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+> 파일을 직접 편집해 내용을 검토하는 것을 권장합니다. 위 sed 는 1회성 빠른 치환 가이드입니다.
+
+### 7-7. cloudflared — 도메인 추가
+
+기존 터널에 도메인 경로만 추가하면 됩니다(터널 재생성 불필요):
+
+```bash
+# 기존 wowinfo 터널에 brand2.com 라우팅 추가
+cloudflared tunnel route dns wowinfo brand2.com
+cloudflared tunnel route dns wowinfo www.brand2.com
+
+# /etc/cloudflared/config.yml 에 ingress 항목 추가 (서비스 재시작 필요)
+sudo vi /etc/cloudflared/config.yml
+```
+
+`/etc/cloudflared/config.yml` ingress 수정 예시:
+
+```yaml
+ingress:
+  - hostname: wow-infos.com
+    service: http://127.0.0.1:80
+  - hostname: www.wow-infos.com
+    service: http://127.0.0.1:80
+  # brand2 추가
+  - hostname: brand2.com
+    service: http://127.0.0.1:80
+  - hostname: www.brand2.com
+    service: http://127.0.0.1:80
+  - service: http_status:404
+```
+
+```bash
+sudo systemctl restart cloudflared
+sudo systemctl status cloudflared    # active (running) 확인
+```
+
+> nginx가 `server_name` 으로 도메인을 분기하므로 모든 트래픽을 동일 `:80` 으로 받아도 무방.
+
+### 7-8. 관리자 첫 설정 체크리스트
+
+```
+[ ] https://brand2.com/admin/login 접속 → SUPER_ADMIN 초기 비번 변경
+[ ] OTP 앱(Google Authenticator 등) 등록
+[ ] 관리자 → 사이트 설정 → 브랜드: 사이트명·로고·파비콘 업로드
+[ ] 관리자 → 카테고리: car/it/news 를 브랜드 주제로 교체
+[ ] 관리자 → 사이트 설정 → SEO: Search Console·GA4 코드 입력
+[ ] Cloudflare 대시보드: brand2.com SSL Full, Always HTTPS On
+[ ] UptimeRobot: https://brand2.com/ 모니터 등록
+```
+
+---
+
 ## 부록: 일상 운영
 
 ```bash

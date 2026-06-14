@@ -12,7 +12,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getPosts, getRanking, getTags } from "@/lib/api";
 import type { PageResponse, PostSummary } from "@/lib/types";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { SITE_URL, getSiteName } from "@/lib/site";
 import { buildListMetadata } from "@/lib/seo/metadata";
 import { decodeSlugParam } from "@/lib/seo/slug";
 import {
@@ -46,12 +46,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug: rawSlug } = await params;
   const slug = decodeSlugParam(rawSlug);
+  const siteName = await getSiteName();
   return buildListMetadata({
-    title: `#${slug} — ${SITE_NAME}`,
+    title: `#${slug} — ${siteName}`,
     description: `'${slug}' 태그가 달린 글 모음입니다.`,
     canonical: `${SITE_URL}/tag/${encodeURIComponent(slug)}`,
     index: false,
     follow: true,
+    siteName,
   });
 }
 

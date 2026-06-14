@@ -38,17 +38,84 @@
     </header>
 
     <main class="page-body narrow" data-tabs>
-      <div class="page-h"><h1>사이트 설정</h1><p>코드 수정 없이 검증 메타·애널리틱스·스크립트·광고 코드를 주입합니다.</p></div>
+      <div class="page-h"><h1>사이트 설정</h1><p>브랜드(사이트명·로고·파비콘)와 소유 확인·애널리틱스·스크립트·광고 코드를 관리합니다.</p></div>
 
       <div class="tabs">
-        <div class="tab on" data-tab="verify">소유 확인</div>
+        <div class="tab on" data-tab="brand">브랜드</div>
+        <div class="tab" data-tab="verify">소유 확인</div>
         <div class="tab" data-tab="analytics">애널리틱스</div>
         <div class="tab" data-tab="scripts">커스텀 스크립트</div>
         <div class="tab" data-tab="ads">광고</div>
       </div>
 
+      <!-- 브랜드 -->
+      <div class="tab-panel on" data-panel="brand">
+        <div class="card card-pad" style="max-width:760px">
+          <div class="bd-preview">
+            <div class="bd-lockup"><span class="mark" id="bd-mark">W</span><span class="bd-name" id="bd-name">와우인포</span></div>
+            <div class="bd-cap">헤더·사이드바·푸터·로그인에<br>동일하게 적용됩니다</div>
+          </div>
+
+          <div class="field"><label class="label">사이트 이름 (한국어) <span class="req">*</span></label><input class="input" id="bd-ko" value="와우인포" placeholder="사이트 이름"></div>
+          <div class="field"><label class="label">사이트 이름 (English) <span class="faint" style="font-weight:500;white-space:nowrap">선택</span></label><input class="input" id="bd-en" placeholder="WowInfo"><p class="hint">비워두면 영문 표시 시에도 한국어 이름을 사용합니다.</p></div>
+
+          <div class="bd-hr"></div>
+
+          <div class="field">
+            <label class="label">로고 형식</label>
+            <div class="seg-full" id="bd-logo-mode">
+              <button class="on" data-mode="monogram">모노그램 (글자)</button>
+              <button data-mode="image">이미지 로고</button>
+            </div>
+          </div>
+
+          <div id="bd-mode-monogram">
+            <div class="field bd-mono-input"><label class="label">로고 글자</label><input class="input" id="bd-mono" maxlength="2" value="W"></div>
+            <p class="hint">네모 안에 들어갈 한·두 글자를 권장합니다. 예) <b>W</b> → <b>I</b> 또는 <b>와</b></p>
+            <div class="bd-actions">
+              <button class="btn sm" id="bd-dl-mono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>파비콘으로 다운로드 (.png)</button>
+            </div>
+          </div>
+
+          <div id="bd-mode-image" class="hide">
+            <label class="label">로고 이미지</label>
+            <div class="dropzone" id="bd-logo-drop">
+              <div class="dz-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v10M7 10l5-5 5 5M5 19h14"/></svg></div>
+              <div class="dz-main">로고 이미지를 끌어다 놓거나 클릭해 선택</div>
+              <div class="dz-sub">정사각형 PNG 권장 · 최소 128×128px (권장 256×256px) · 투명 배경</div>
+            </div>
+            <input type="file" id="bd-logo-file" accept="image/png,image/svg+xml,image/webp,image/jpeg" hidden>
+            <div class="bd-current hide" id="bd-logo-current">
+              <div class="thumb"><img id="bd-logo-thumb" alt=""></div>
+              <div class="meta"><div class="nm" id="bd-logo-nm">logo.png</div><div class="dim" id="bd-logo-dim">—</div></div>
+              <button class="icon-btn sm bare" id="bd-logo-rm" title="제거"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
+            </div>
+          </div>
+
+          <div class="bd-hr"></div>
+
+          <div class="field" style="margin-bottom:10px"><label class="label">파비콘 (Favicon)</label></div>
+          <div class="bd-fav">
+            <div class="fav-prev"><img id="bd-fav-img" alt="파비콘"></div>
+            <div class="fav-actions">
+              <button class="btn sm" id="bd-fav-upload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V7M7 12l5-5 5 5M5 21h14"/></svg>이미지 업로드</button>
+              <input type="file" id="bd-fav-file" accept="image/png,image/x-icon,image/svg+xml,image/webp" hidden>
+              <button class="btn sm" id="bd-fav-dl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>현재 파비콘 다운로드</button>
+              <button class="btn sm ghost hide" id="bd-fav-reset">모노그램으로 자동 생성</button>
+            </div>
+          </div>
+          <p class="hint">이미지를 업로드하지 않으면 모노그램으로 자동 생성됩니다. 권장 512×512px PNG.</p>
+
+          <div class="bd-hr"></div>
+          <div class="flex items-center" style="justify-content:flex-end;gap:10px">
+            <button class="btn" id="bd-reset">기본값으로</button>
+            <button class="btn primary" id="bd-save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 13l4 4L19 7"/></svg>브랜드 저장 및 적용</button>
+          </div>
+        </div>
+      </div>
+
       <!-- 소유 확인 -->
-      <div class="tab-panel on" data-panel="verify">
+      <div class="tab-panel" data-panel="verify">
         <div class="card card-pad" style="max-width:680px">
           <div class="flex items-center" style="justify-content:space-between;gap:12px;margin-bottom:16px">
             <div>
@@ -137,5 +204,6 @@
 </template>
 
 <script src="assets/admin.js"></script>
+<script src="assets/branding-settings.js"></script>
 </body>
 </html>

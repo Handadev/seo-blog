@@ -11,7 +11,12 @@
  */
 
 import { getPosts } from "@/lib/api";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
+import {
+  SITE_DESCRIPTION,
+  SITE_URL,
+  absoluteUrl,
+  getSiteName,
+} from "@/lib/site";
 import type { PostSummary } from "@/lib/types";
 
 /** 시간기반 재생성(초). */
@@ -50,9 +55,12 @@ function renderItem(p: PostSummary): string {
 }
 
 export async function GET(): Promise<Response> {
-  const posts = await getPosts({ sort: "latest", size: 20 })
-    .then((r) => r.content)
-    .catch(() => [] as PostSummary[]);
+  const [posts, siteName] = await Promise.all([
+    getPosts({ sort: "latest", size: 20 })
+      .then((r) => r.content)
+      .catch(() => [] as PostSummary[]),
+    getSiteName(),
+  ]);
 
   const items = posts.map(renderItem).join("\n");
   const lastBuildDate = new Date().toUTCString();
@@ -60,7 +68,7 @@ export async function GET(): Promise<Response> {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
-    <title>${cdata(SITE_NAME)}</title>
+    <title>${cdata(siteName)}</title>
     <link>${SITE_URL}</link>
     <description>${cdata(SITE_DESCRIPTION)}</description>
     <language>ko-kr</language>

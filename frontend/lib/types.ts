@@ -221,10 +221,42 @@ export interface AnalyticsConfig {
 }
 
 /**
+ * 브랜드 설정 공개 미러 (M9.1 / PublicBranding) — 공개 사이트명·로고·파비콘.
+ * 공개 응답이라 항상 채워져 내려오지만, fetch 실패 시 호출측이 정적 기본값으로 폴백한다.
+ */
+export interface PublicBranding {
+  nameKo: string;
+  nameEn: string | null;
+  logoMode: "monogram" | "image";
+  /** 1~2자 모노그램 — 미설정 시 null(호출측이 nameKo 첫 글자/기본값 폴백). */
+  monogram: string | null;
+  logoUrl: string | null;
+  faviconUrl: string | null;
+}
+
+/**
+ * 사업자 정보 공개 미러 (M9.2 / PublicBusinessInfo) — 푸터·법적페이지 표기.
+ * 선택 필드(null)는 표기에서 생략한다.
+ */
+export interface PublicBusinessInfo {
+  companyName: string;
+  ceo: string;
+  bizRegNo: string;
+  mailOrderNo: string | null;
+  address: string;
+  email: string;
+  phone: string | null;
+  privacyOfficer: string | null;
+}
+
+/**
  * 공개 사이트 설정 (PublicSettingsDto) — 공개 페이지 head/body 주입용. 모두 SUPER_ADMIN 이 저장한 신뢰 값.
  * List 필드는 항상 배열([]), 스칼라(analytics·adsenseCode·adsTxt)는 미설정 시 null.
+ * branding·businessInfo(M9)는 공개 응답에 항상 동반되나, 구버전·미설정 대비 nullable 로 둔다.
  */
 export interface PublicSettingsDto {
+  branding: PublicBranding | null;
+  businessInfo: PublicBusinessInfo | null;
   siteVerification: SiteVerificationEntry[];
   analytics: AnalyticsConfig | null;
   headScripts: string[];

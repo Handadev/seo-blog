@@ -8,7 +8,7 @@
  * 카테고리 fetch 실패 시 빈 목록으로 폴백(헤더는 항상 렌더 — 읽기 가용성).
  */
 import { getCategories } from "@/lib/api";
-import type { CategoryDto } from "@/lib/types";
+import type { CategoryDto, PublicBranding } from "@/lib/types";
 import { Brand } from "./Brand";
 import { NavLinks } from "./NavLinks";
 import { MobileNav, type NavItem } from "./MobileNav";
@@ -26,7 +26,11 @@ function buildNavItems(categories: CategoryDto[]): NavItem[] {
   return [{ label: "홈", href: "/" }, ...cats, REVIEW_ITEM];
 }
 
-export async function SiteHeader() {
+export async function SiteHeader({
+  branding,
+}: {
+  branding?: PublicBranding | null;
+}) {
   let categories: CategoryDto[] = [];
   try {
     const res = await getCategories();
@@ -40,7 +44,7 @@ export async function SiteHeader() {
     <header className="site-header">
       <div className="wrap header-inner">
         <MobileNav items={items} />
-        <Brand />
+        <Brand branding={branding} />
         <NavLinks items={items} variant="main-nav" />
         <div className="header-tools">
           <HeaderSearch />

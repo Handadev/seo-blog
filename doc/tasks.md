@@ -706,6 +706,34 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
+## M9 — 멀티브랜드 / 화이트라벨  ✅ 구현 완료(2026-06-14, `feat/m9-multibrand`)
+
+> 목표: **하나의 코드베이스로 도메인마다 다른 브랜드·테마의 사이트를 양산**. 신규 도메인 = "새 인스턴스 배포(.env) + 관리자 초기 설정(테마·브랜드)"만으로(코드 수정 0).
+> **운영 모델: 인스턴스당 1사이트 1DB (코드 1벌 · N배포)** — 멀티테넌시 아님.
+> 토대(테마·홈 구성·콘텐츠·설정)는 이미 `site_setting`+DB+UI 기반 → 인스턴스(DB) 분리만으로 자동 분리. 본 마일스톤은 **남은 하드코딩 동적화 + 배포 파라미터화**.
+> 검증: 백엔드 225 tests green · 프론트 next build green · `docker compose config` 통과. team(백엔드/프론트/배포 3워커) + 독립 code-review 후 fix 반영.
+
+### M9.1 브랜드 설정 — 사이트명·로고·파비콘 동적화 — L ⭐ ✅
+- **백엔드**: `site_setting` 허용키에 `branding` 추가(MANAGED_KEYS·PUBLIC_KEYS) — `BrandingConfig{nameKo(필수),nameEn?,logoMode(monogram|image),monogram(1~2자),logoUrl?,faviconUrl?}`. 검증: nameKo 필수·logoMode enum·monogram 길이·**logoUrl/faviconUrl은 `/uploads/`만(base64·외부 URL 422)**·image모드 시 logoUrl 필수. 공개 `GET /api/settings` 노출, 변경 시 invalidateAll.
+- **프론트(공개)**: `lib/site.ts` SITE_NAME 동기상수 폐기 → `getSiteBranding/getSiteName`(비동기, `settings` 태그 캐시 공유·graceful fallback). 모든 generateMetadata·sitemap·rss·layout·헤더(Brand)·푸터·JSON-LD·관리자 셸·로그인이 동적 브랜드 사용. SITE_URL은 환경변수 유지. 파비콘은 `branding.faviconUrl`(없으면 정적 폴백).
+- **프론트(관리자)**: 사이트 설정에 브랜드 탭(모노그램 1~2자·이미지 로고 드롭존·파비콘 업로드/다운로드/canvas 생성). 이미지는 M6 uploadImage 재사용(URL, base64 금지). 레퍼런스 `doc/reference/admin/{settings.html,branding-settings.js,admin.js}` 이식.
+- **AC**: [x] 사이트명 변경→관리자+공개 전 페이지·메타·OG·title·파비콘 반영(서버 영속) · [x] 모노그램 변경·파비콘 다운로드 · [x] 로고/파비콘 이미지 업로드·다운로드 · [x] 업로드 URL(base64 미저장)·전체 무효화·SUPER_ADMIN
+
+### M9.2 사업자정보·법적 페이지 동적화 — M ✅
+- **백엔드**: `site_setting` `business_info` 키 — `BusinessInfo{companyName,ceo,bizRegNo,address,email(필수 5), mailOrderNo?,phone?,privacyOfficer?(선택)}`. 핵심 5필드 non-blank 검증(422).
+- **프론트**: `lib/site-constants.ts` BUSINESS_INFO 폐기 → `formatBusinessInfo/copyrightOf` 동적 헬퍼. 푸터·법적페이지(privacy 개인정보보호책임자·이메일, contact 이메일, terms 도메인, about/affiliate 사이트명) 동적화. 관리자 사업자 탭 신규.
+- **AC**: [x] 사업자정보 변경→푸터·법적페이지 반영(코드 수정 0) · [x] 신규 사이트 자기 사업자정보 표기
+
+### M9.3 멀티 인스턴스 배포 파라미터화 — M ✅
+- **작업**: docker-compose 컨테이너명(`${INSTANCE:-wowinfo}-pg/be/fe`)·네트워크·볼륨(COMPOSE_PROJECT_NAME prefix)·포트(`${PG_PORT:-5432}` 등)·업로드 경로·**DB host 자동 정합**(R2DBC/JDBC URL을 `${INSTANCE}-pg`로 compose 조립 — footgun 제거) 변수화. 기본값으로 단일 배포 회귀 0. `.env.example` 인스턴스 변수 + deploy/README 신규 사이트 부트스트랩 절차(§7). V2 시드는 불변(checksum) → 신규 사이트는 관리자 UI로 카테고리 교체(문서 안내).
+- **AC**: [x] 같은 서버에 2사이트 동시 구동 충돌 0(wowinfo/brand2 시뮬레이션) · [x] 신규 사이트 .env만으로 부팅
+
+### M9.4 [검증] 신규 브랜드 사이트 부트스트랩 1회 — S
+- **작업**: 실제 더미 도메인(또는 로컬 2번째 인스턴스)으로 코드 동일·.env+관리자 설정만 다른 사이트를 띄워 독립 반영·무간섭 확인.
+- **AC**: [ ] 2개 브랜드 사이트 코드 변경 없이 독립 운영(실배포 검증 — 운영자 수행) · [ ] 부트스트랩 절차 재현
+
+---
+
 ## 9. 테스트 전략 요약 (NFR-13)
 
 | 레벨 | 대상 | 도입 시점 |

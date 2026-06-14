@@ -7,7 +7,8 @@
  * theme fetch 실패 시 globals.css 기본 토큰만으로 폴백(읽기 가용성).
  */
 import { getPublicSettings, getTheme } from "@/lib/api";
-import type { PublicSettingsDto } from "@/lib/types";
+import type { PublicBranding, PublicBusinessInfo, PublicSettingsDto } from "@/lib/types";
+import { DEFAULT_BRANDING } from "@/lib/site";
 import { deriveTheme, type DerivedTheme } from "@/lib/theme";
 import { ThemeScript } from "@/components/public/layout/ThemeScript";
 import { ThemeStyle } from "@/components/public/layout/ThemeStyle";
@@ -44,10 +45,14 @@ export default async function PublicLayout({
   const settings: PublicSettingsDto | null =
     settingsResult.status === "fulfilled" ? settingsResult.value : null;
 
+  // 브랜드·사업자 정보(M9) — settings 누락·fetch 실패 시 정적 폴백/표기 생략.
+  const branding: PublicBranding = settings?.branding ?? DEFAULT_BRANDING;
+  const businessInfo: PublicBusinessInfo | null = settings?.businessInfo ?? null;
+
   return (
     <>
-      {/* 루트 공통 JSON-LD — WebSite(+SearchAction)·Organization (§4.4, 배열 1 script). */}
-      <JsonLd data={[buildWebsiteLd(), buildOrganizationLd()]} />
+      {/* 루트 공통 JSON-LD — WebSite(+SearchAction)·Organization (§4.4, 배열 1 script). M9: 동적 브랜드. */}
+      <JsonLd data={[buildWebsiteLd(branding), buildOrganizationLd(branding)]} />
 
       {/* 소유확인 메타(서버 렌더 → <head> 호이스트, 크롤러 가시). 신뢰 코드 주입은 클라이언트(11장). */}
       {settings && (
@@ -64,7 +69,7 @@ export default async function PublicLayout({
       <ThemeScript defaultMode={theme?.defaultMode ?? "light"} />
       {theme && <ThemeStyle theme={theme} />}
 
-      <SiteHeader />
+      <SiteHeader branding={branding} />
 
       <div className="wrap" style={{ paddingTop: 18 }}>
         <AdLeaderboard />
@@ -76,7 +81,7 @@ export default async function PublicLayout({
         <TaboolaWidget />
       </div>
 
-      <SiteFooter />
+      <SiteFooter branding={branding} businessInfo={businessInfo} />
 
       <AdStickyFoot />
 
