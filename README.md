@@ -4,7 +4,7 @@
 
 - **명세(SSOT)**: [`doc/base_concept.md`](doc/base_concept.md), [`doc/spec/`](doc/spec/), 결정 로그 [`doc/spec/README.md`](doc/spec/README.md)
 - **개발 태스크**: [`doc/tasks.md`](doc/tasks.md) (M0~M8)
-- **현재 단계**: **M9 완료(멀티브랜드/화이트라벨)** — 사이트명·로고·파비콘·사업자정보 동적화(site_setting 기반) + 멀티 인스턴스 배포 파라미터화. 한 코드로 도메인마다 다른 브랜드 사이트를 .env+관리자 설정만으로 양산(백엔드 225 tests green·프론트 build green·compose config OK). M7(구조/설정·홈빌더·테마)·M8(실서버 배포 인프라)까지 완료. 남은 검증: 실환경 E2E(T6.22·T7.13·M9.4)는 실배포 시 운영자 수행
+- **현재 단계**: **M10 완료(에디터 내부 글 링크)** — 발행 글을 ① 툴바 검색 모달 ② `[[` 인라인 트리거 두 방법으로 검색해 내부 링크로 삽입(TipTap suggestion·살균 정합, 백엔드 229 tests green·프론트 build green). M7~M9(구조/설정·배포 인프라·멀티브랜드)까지 완료. 남은 검증: 실환경 E2E(T6.22·T7.13·M9.4·M10.3)는 실배포 시 운영자 수행
 
 ## 저장소 구조
 
@@ -75,6 +75,7 @@ docker compose down -v         # 볼륨(pgdata)까지 삭제 — DB 초기화
 | M7 | 구조/설정 관리(카테고리·태그·계정·사이트설정) + 홈 빌더 + 테마 스튜디오 + 공개 설정 주입 (T7.1~7.12) | ✅ 완료 |
 | M8 | 실서버 배포 인프라(Docker·compose·nginx·cloudflared Tunnel·백업) | ✅ 완료 |
 | M9 | 멀티브랜드/화이트라벨(사이트명·로고·파비콘·사업자정보 동적화 + 멀티 인스턴스 배포 파라미터화) | ✅ 완료 |
+| M10 | 에디터 내부 글 링크(발행 글 검색·삽입 — 툴바 모달 + `[[` 트리거) | ✅ 완료 |
 
 ## 결정 기록 / 규약
 
@@ -100,3 +101,4 @@ docker compose down -v         # 볼륨(pgdata)까지 삭제 — DB 초기화
 - **결정 M7-FE-2 (공개 설정 주입 — T7.12)**: 공개 사이트는 별도 **무인증 `GET /api/settings`**(공개 노출 키만: site_verification·analytics·head/body scripts·adsense·ads_txt)를 읽어 주입(admin 엔드포인트와 분리). `site_verification`은 metaTag 파싱→실제 `<meta>` React 렌더(head 호이스트·크롤러 가시), GA4/Clarity는 `next/script`. **`excludeAdmin`**: HttpOnly `access_token`은 JS 불가 → 관리자 로그인 시 발급되는 `csrf_token`(non-HttpOnly) 유무로 관리자 세션 판정해 추적 스크립트 미주입(클라 판정이라 정적 캐시 무파괴, null/미설정 시 fail-safe 제외 ON). head/body 임의 스크립트는 SUPER_ADMIN 신뢰 코드 전제로 script 엘리먼트 재생성 실행. `/ads.txt` route handler(`max-age=300`+SWR). 공개 layout은 theme·settings를 `Promise.allSettled` 병렬 fetch(각 graceful fallback).
 - **결정 M8 (배포 토폴로지 — Cloudflare Tunnel)**: 가정/NAT 서버라 **인바운드 포트 개방 없이** `cloudflared` 터널로 Cloudflare↔오리진 연결(I-1, 오리진 IP 은닉). TLS는 **3구간 분리** — 사용자↔Cloudflare는 Universal SSL(자동), Cloudflare↔cloudflared는 터널 자체 암호화, cloudflared↔nginx는 같은 서버 루프백(`127.0.0.1:80` 평문) → **nginx에 Origin 인증서 불필요**. nginx는 경로 라우팅·정적 서빙·보안헤더 단일출처(I-8)·CSP report-only. backend Dockerfile은 JDK25 bootJar→JRE25-alpine(SIGTERM exec로 조회수 flush X-28), frontend는 `output:standalone`. 노출 포트 전부 `127.0.0.1` 바인딩. 산출물은 `deploy/`(nginx·cloudflared·백업·README 배포 가이드).
 - **결정 M9 (멀티브랜드/화이트라벨 — 인스턴스당 1사이트)**: 운영 모델은 **코드 1벌·N배포**(인스턴스마다 별도 .env·DB·터널) — 멀티테넌시(1인스턴스 N도메인) 아님(인증·조회수버퍼·캐시가 단일 사이트 전제 X-9). 테마·홈구성·콘텐츠는 이미 `site_setting`+DB+UI 기반이라 DB 분리만으로 자동 분리됨 → M9는 **남은 하드코딩 동적화**: 사이트명·로고·파비콘(`site_setting.branding`)·사업자정보(`business_info`)를 DB로 옮기고, `lib/site.ts`의 `SITE_NAME` **동기 상수→비동기**(`getSiteName`, `settings` 태그 캐시 공유·전역 graceful fallback)로 전환해 모든 generateMetadata·sitemap·rss·헤더·푸터·법적페이지·로그인이 동적 브랜드 사용(SITE_URL은 환경변수 유지). 이미지는 업로드 URL(`/uploads/`만, base64 금지). **배포 파라미터화**: docker-compose 컨테이너명·네트워크·볼륨·포트·DB host를 `${INSTANCE}`/`COMPOSE_PROJECT_NAME`로 변수화(한 서버 N사이트 충돌 0, 단일 배포 기본값 회귀 0). 신규 브랜드 사이트 = `.env` + 관리자 초기 설정(브랜드·테마·카테고리)만으로 부팅.
+- **결정 M10 (에디터 내부 글 링크 — 두 방법·살균 정합)**: 발행 글을 본문에 내부 링크로 삽입하는 두 경로 — ① 툴바 "내 글" 버튼→검색 모달, ② `[[` 인라인 트리거(노션/워드프레스 스타일). TipTap **`@tiptap/suggestion`**(Mention 패턴) + 커스텀 `findSuggestionMatch`(`/\[\[.../`)로 `[[` 두 글자 트리거, suggestion 생명주기를 React controller로 브리지(stable `useMemo`·cleanup ref null·`AbortController` 검색 취소). 검색은 기존 `GET /api/admin/posts?q=&status=PUBLISHED` 재사용. 삽입 마크업은 **내부 링크 `<a class="post-link" href="/posts/{slug}" data-internal>`**(내부링크는 `rel`/`nofollow` 미부여 — 같은 사이트라 SEO상 불필요, 외부 링크만 `nofollow`). 살균 정합(M6-FE-3 패턴): `HtmlSanitizer.ALLOWED_A_CLASSES`에 `post-link` + a 허용속성에 `data-internal` 추가(class·상대경로 href·data-internal 보존), **href 프로토콜 게이트는 불변**(post-link로 위장한 `javascript:`도 차단 — 적대적 회귀테스트로 검증). 공개 `.prose`에 `a.post-link` 스타일 추가(WYSIWYG 일치). code/codeBlock 컨텍스트에서는 `[[` 트리거 차단(suggestion `allow` 가드).

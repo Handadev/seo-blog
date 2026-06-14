@@ -543,6 +543,64 @@
 }
 .admin-root .tt-body .callout p:last-child, .admin-root .prose-preview .callout p:last-child { margin-bottom: 0; }
 .admin-root .tt-body.ProseMirror:focus { outline: none; }
+
+/* =========================================================
+   내부 글 링크 (M10) — 툴바 "내 글" 버튼 · post-link 마크 ·
+   검색 모달(.ps-*) · [[ 인라인 팝업(.pi-*)
+   ========================================================= */
+/* 툴바 "내 글" 라벨 버튼 */
+.admin-root .tt-btn.tt-labeled { width: auto; gap: 5px; padding: 0 11px; font-size: 12.5px; font-weight: 700; color: var(--accent-strong); background: var(--accent-soft); }
+.admin-root .tt-btn.tt-labeled:hover { color: var(--accent-strong); filter: brightness(.97); }
+.admin-root .tt-btn.tt-labeled svg { width: 15px; height: 15px; }
+
+/* 본문 내부 링크(에디터·미리보기 WYSIWYG) */
+.admin-root .tt-body a.post-link, .admin-root .prose-preview a.post-link {
+  text-decoration: none; font-weight: 600; background: var(--accent-soft); color: var(--accent-strong);
+  padding: 1px 7px 1px 5px; border-radius: 6px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.admin-root .tt-body a.post-link::before, .admin-root .prose-preview a.post-link::before {
+  content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -1px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Cpath d='M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Cpath d='M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+
+/* 검색 모달 — 검색 입력·힌트·결과 리스트 */
+.admin-root .ps-search { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 13px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
+.admin-root .ps-search:focus-within { border-color: var(--accent); background: var(--surface); }
+.admin-root .ps-search svg { width: 18px; height: 18px; color: var(--text-faint); flex-shrink: 0; }
+.admin-root .ps-input { flex: 1; border: none; background: none; outline: none; font-size: 14.5px; color: var(--text); }
+.admin-root .ps-hint-row { display: flex; justify-content: space-between; align-items: center; margin: 11px 2px 9px; font-size: 12px; }
+.admin-root .ps-kbd-hint kbd { font-family: inherit; background: var(--surface-3); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; font-size: 11px; margin: 0 1px; }
+.admin-root .ps-list { display: flex; flex-direction: column; gap: 3px; max-height: 46vh; overflow-y: auto; margin: 0 -6px; padding: 2px 6px; }
+.admin-root .ps-row { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; padding: 9px 10px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.admin-root .ps-row.active { background: var(--surface-2); border-color: var(--border); }
+.admin-root .ps-thumb { width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0; display: grid; place-items: center; color: var(--tint, var(--accent-strong)); background: color-mix(in oklch, var(--tint, var(--accent)) 13%, transparent); }
+.admin-root .ps-thumb svg { width: 18px; height: 18px; }
+.admin-root .ps-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.admin-root .ps-title { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-root .ps-meta { display: flex; align-items: center; gap: 8px; }
+.admin-root .ps-meta .chip { font-size: 10.5px; padding: 1px 7px; color: var(--tint, var(--accent-strong)); background: color-mix(in oklch, var(--tint, var(--accent)) 13%, transparent); }
+.admin-root .ps-meta .faint { font-size: 11.5px; }
+.admin-root .ps-url { font-size: 11.5px; color: var(--text-faint); white-space: nowrap; flex-shrink: 0; }
+.admin-root .ps-go { font-size: 11.5px; font-weight: 700; color: var(--accent-strong); background: var(--accent-soft); padding: 3px 9px; border-radius: 6px; flex-shrink: 0; opacity: 0; }
+.admin-root .ps-row.active .ps-go { opacity: 1; }
+.admin-root .ps-empty { text-align: center; color: var(--text-faint); font-size: 13px; padding: 34px 0; }
+@media (max-width: 640px) { .admin-root .ps-url { display: none; } }
+
+/* [[ 인라인 팝업 — fixed 위치(JS 좌표 주입) */
+.admin-root .pi-pop { position: fixed; z-index: 200; width: 344px; max-width: calc(100vw - 24px); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); overflow: hidden; }
+.admin-root .pi-pop-head { font-size: 11px; font-weight: 700; letter-spacing: .02em; color: var(--text-faint); padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 6px; }
+.admin-root .pi-pop-head b { color: var(--accent-strong); font-family: ui-monospace, monospace; }
+.admin-root .pi-pop-list { max-height: 248px; overflow-y: auto; padding: 5px; display: flex; flex-direction: column; gap: 2px; }
+.admin-root .pi-row { display: flex; align-items: center; gap: 9px; text-align: left; width: 100%; padding: 8px 9px; border: none; border-radius: 7px; background: none; cursor: pointer; }
+.admin-root .pi-row.active { background: var(--accent-soft); }
+.admin-root .pi-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--tint, var(--accent)); }
+.admin-root .pi-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-root .pi-row.active .pi-title { color: var(--accent-strong); }
+.admin-root .pi-cat { font-size: 11px; flex-shrink: 0; }
+.admin-root .pi-empty { padding: 18px 12px; text-align: center; font-size: 12.5px; color: var(--text-faint); }
+
 /* 본문 미리보기(공개 prose 일부 토큰만 admin 스코프에서 보강) */
 .admin-root .prose-preview h1 { letter-spacing: -0.02em; }
 .admin-root .prose-preview .dek { font-size: 16px; margin: 0 0 18px; }

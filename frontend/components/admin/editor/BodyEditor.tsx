@@ -11,11 +11,12 @@
  */
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import { uploadApi, AdminApiError } from "@/lib/admin";
+import type { AdminPostSummary } from "@/lib/admin";
 import { useToast } from "@/components/admin";
 import {
   IconLink,
@@ -25,9 +26,20 @@ import {
   IconCta,
   IconEmbed,
   IconCallout,
+  IconPostLink,
 } from "./editor-icons";
 import { CtaBlock, EmbedBlock, CalloutBlock, toEmbedSrc } from "./nodes";
+import { PostLink } from "./post-link";
+import {
+  PostLinkSuggestion,
+  type PostLinkSuggestionController,
+} from "./post-link-suggestion";
 import { LinkModal, ImageModal, CtaModal, EmbedModal } from "./EditorModals";
+import {
+  PostSearchModal,
+  PostLinkPopup,
+  type PostLinkPopupState,
+} from "./PostLinkUI";
 
 /** 허용 이미지 MIME(api 5.2 / security §7 정합) — JPG·PNG·WebP·GIF. */
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -46,11 +58,45 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
   const [imageOpen, setImageOpen] = useState(false);
   const [ctaOpen, setCtaOpen] = useState(false);
   const [embedOpen, setEmbedOpen] = useState(false);
+  // "내 글" 검색 모달(① 툴바) 열림 상태.
+  const [searchOpen, setSearchOpen] = useState(false);
+  // `[[` 인라인 팝업(② 트리거) 상태 — null 이면 닫힘.
+  const [popup, setPopup] = useState<PostLinkPopupState | null>(null);
+  // 팝업이 등록하는 키 핸들러(suggestion onKeyDown → 팝업의 ↑↓↵).
+  const popupKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   // onChange 를 ref 로 잡아 editor 재생성 없이 최신 콜백 사용(effect 에서 동기화).
   const onChangeRef = useRef(onChange);
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  // suggestion 생명주기 → React 팝업 상태 브리지. command 는 매 onStart/onUpdate 에
+  // 최신 props.command 로 교체된다(트리거 텍스트 범위를 마크로 치환).
+  const controller = useMemo<PostLinkSuggestionController>(
+    () => ({
+      onStart: (props) =>
+        setPopup({
+          query: props.query,
+          clientRect: props.clientRect,
+          onCommand: props.command,
+        }),
+      onUpdate: (props) =>
+        setPopup({
+          query: props.query,
+          clientRect: props.clientRect,
+          onCommand: props.command,
+        }),
+      onKeyDown: ({ event }) => {
+        if (event.key === "Escape") {
+          setPopup(null);
+          return true;
+        }
+        return popupKeyRef.current?.(event) ?? false;
+      },
+      onExit: () => setPopup(null),
+    }),
+    [],
+  );
 
   const editor = useEditor({
     immediatelyRender: false, // Next SSR — 하이드레이션 불일치 방지.
@@ -58,12 +104,18 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
       StarterKit.configure({
         // H2 만 사용(레퍼런스 툴바). 코드블록·HR 등은 유지하되 툴바엔 노출 안 함.
         heading: { levels: [2, 3] },
-        link: {
-          openOnClick: false,
-          autolink: true,
-          HTMLAttributes: { rel: "noopener noreferrer nofollow" },
-        },
+        // StarterKit 의 link 를 끄고 PostLink(class·data-internal 왕복)로 대체.
+        link: false,
       }),
+      PostLink.configure({
+        openOnClick: false,
+        autolink: true,
+        HTMLAttributes: { rel: "noopener noreferrer nofollow" },
+      }),
+      // controller 는 useMemo 로 안정적이며, 내부 popupKeyRef 는 suggestion onKeyDown
+      // (이벤트 시점)에서만 읽힌다 — 렌더 중 ref 접근이 아니므로 안전.
+      // eslint-disable-next-line react-hooks/refs
+      PostLinkSuggestion.configure({ controller }),
       Image.configure({ inline: false, HTMLAttributes: { loading: "lazy" } }),
       CtaBlock,
       EmbedBlock,
@@ -174,6 +226,41 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
     [editor, toast],
   );
 
+  // ── 내부 글 링크 삽입(① 툴바 모달 선택) ───────────────────────
+  // 현재 캐럿 위치에 <a class="post-link" href="/posts/{slug}" data-internal>제목</a> + 공백.
+  const insertPostLink = useCallback(
+    (post: AdminPostSummary) => {
+      if (!editor) return;
+      editor
+        .chain()
+        .focus()
+        .insertContent([
+          {
+            type: "text",
+            text: post.title,
+            marks: [
+              {
+                type: "link",
+                attrs: {
+                  href: `/posts/${post.slug}`,
+                  class: "post-link",
+                  dataInternal: "",
+                  target: null,
+                  rel: null,
+                },
+              },
+            ],
+          },
+          { type: "text", text: " " },
+        ])
+        .run();
+      setSearchOpen(false);
+      const label = post.title.length > 16 ? `${post.title.slice(0, 16)}…` : post.title;
+      toast(`“${label}” 내부 링크 삽입됨`);
+    },
+    [editor, toast],
+  );
+
   if (!editor) {
     return <div className="tt-body" style={{ minHeight: 380 }} aria-busy />;
   }
@@ -183,11 +270,19 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
       <Toolbar
         editor={editor}
         onLink={() => setLinkOpen(true)}
+        onInsertPost={() => setSearchOpen(true)}
         onImage={() => setImageOpen(true)}
         onCta={() => setCtaOpen(true)}
         onEmbed={() => setEmbedOpen(true)}
       />
       <EditorContent editor={editor} />
+
+      <PostSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onPick={insertPostLink}
+      />
+      <PostLinkPopup state={popup} keyHandlerRef={popupKeyRef} />
 
       <LinkModal
         open={linkOpen}
@@ -219,12 +314,14 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
 function Toolbar({
   editor,
   onLink,
+  onInsertPost,
   onImage,
   onCta,
   onEmbed,
 }: {
   editor: Editor;
   onLink: () => void;
+  onInsertPost: () => void;
   onImage: () => void;
   onCta: () => void;
   onEmbed: () => void;
@@ -270,6 +367,16 @@ function Toolbar({
       {btn(editor.isActive("bulletList"), "목록", () => editor.chain().focus().toggleBulletList().run(), <IconList />)}
       <span className="tt-sep" />
       {btn(editor.isActive("link"), "링크", onLink, <IconLink />)}
+      <button
+        type="button"
+        className="tt-btn tt-labeled"
+        title="내가 발행한 글 삽입 · 본문에서 [[ 입력으로도 가능합니다"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onInsertPost}
+      >
+        <IconPostLink />
+        <span>내 글</span>
+      </button>
       {btn(false, "이미지", onImage, <IconImage />)}
       <span className="tt-sep" />
       {btn(false, "버튼(CTA)", onCta, <IconCta />)}
