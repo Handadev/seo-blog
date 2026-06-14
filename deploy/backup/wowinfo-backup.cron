@@ -1,0 +1,5 @@
+# WowInfo DB 백업 cron (infra §7.1) — 매일 04:00 KST
+# 배치: sudo cp deploy/backup/wowinfo-backup.cron /etc/cron.d/wowinfo-backup
+#       (파일 끝 개행 필수, 소유 root:root, 권한 644)
+# 서버 타임존이 Asia/Seoul 인지 `timedatectl` 로 확인할 것.
+0 4 * * *  root  /opt/wowinfo/backup/pg_backup.sh >> /var/log/wowinfo-backup.log 2>&1

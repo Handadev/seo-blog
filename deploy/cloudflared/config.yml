@@ -1,0 +1,27 @@
+# ============================================================================
+# Cloudflare Tunnel (cloudflared) 설정 템플릿 (infra §2.3, I-1)
+# 가정/NAT 서버에서 인바운드 포트 개방 없이 Cloudflare → 오리진(nginx) 연결.
+# 배치: /etc/cloudflared/config.yml  (또는 ~/.cloudflared/config.yml)
+#
+# 사전 작업(서버에서 직접):
+#   1) cloudflared 설치
+#   2) cloudflared tunnel login                 # 브라우저로 Cloudflare 계정 인증
+#   3) cloudflared tunnel create wowinfo        # 터널 생성 → <TUNNEL_UUID>.json 자격증명 발급
+#   4) 아래 <TUNNEL_UUID> 2곳·credentials-file 경로를 실제 값으로 치환
+#   5) cloudflared tunnel route dns wowinfo wow-infos.com
+#      cloudflared tunnel route dns wowinfo www.wow-infos.com
+#   6) sudo cloudflared service install         # systemd 등록 → 부팅 시 자동 실행
+# ============================================================================
+
+tunnel: <TUNNEL_UUID>
+credentials-file: /etc/cloudflared/<TUNNEL_UUID>.json
+
+# 오리진 연결: 모든 호스트네임 트래픽을 로컬 nginx(평문 :80)로 전달.
+# nginx 가 경로 라우팅(/ → Next, /api → WebFlux, /uploads → 정적)을 담당.
+ingress:
+  - hostname: wow-infos.com
+    service: http://127.0.0.1:80
+  - hostname: www.wow-infos.com
+    service: http://127.0.0.1:80
+  # 그 외 모든 요청 차단(필수 — 마지막 catch-all)
+  - service: http_status:404
