@@ -900,7 +900,9 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
-## M16 — 사이트 설명(기본 메타 설명) 동적화  📋 계획(미착수)
+## M16 — 사이트 설명(기본 메타 설명) 동적화  ✅ 완료(검증됨)
+
+> **완료 요약(2026-06-16, lead 직접·브랜치 feat/m16-site-description)**: `BrandingConfig` record + `description`(≤200자 검증)·프론트 `getSiteDescription()`(branding.description→SITE_DESCRIPTION 폴백, getSiteName 동형)·소비처 3곳(app/layout·(public)/page·rss.xml route — `lib/seo/metadata.ts`는 실제 SITE_DESCRIPTION 미사용이라 제외)·`BrandTab` 사이트 설명 textarea(탭별 저장 흐름 그대로). 공개 GET /api/settings·관리자 PUT 모두 같은 record라 자동 노출. 검증: 백엔드 303 tests green(description 왕복·공개노출·200자 422 신규 2건)·프론트 tsc/build green. RSS는 cdata·메타는 Next 이스케이프로 XSS 안전.
 
 > 목표: 브랜드 설정에 **사이트 설명(site description / 태그라인)** 필드 추가 — 현재 `lib/site.ts`의 `SITE_DESCRIPTION` **하드코딩 상수**를 사이트명(M9)처럼 DB(`branding`) 기반 동적값으로 전환. **사이트 전역 기본 메타 설명**(검색 스니펫·og:description)이며, 글 단위 SEO 메타 설명과는 별개.
 >

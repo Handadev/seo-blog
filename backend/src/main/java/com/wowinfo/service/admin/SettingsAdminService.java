@@ -225,6 +225,10 @@ public class SettingsAdminService {
             throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
                     Map.of("branding.monogram", "모노그램은 1~2자여야 합니다."));
         }
+        if (b.description() != null && b.description().length() > 200) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of("branding.description", "사이트 설명은 200자 이하여야 합니다."));
+        }
         requireUploadUrl(b.logoUrl(), "branding.logoUrl");
         requireUploadUrl(b.faviconUrl(), "branding.faviconUrl");
         if ("image".equals(b.logoMode()) && (b.logoUrl() == null || b.logoUrl().isBlank())) {

@@ -42,6 +42,8 @@ export interface BrandingConfig {
   nameKo: string;
   /** 사이트명(영문) — 선택. 비우면 한국어 이름으로 폴백. */
   nameEn: string | null;
+  /** 사이트 기본 메타 설명/태그라인(M16) — 선택(≤200자). 검색 스니펫·og:description·RSS 기본값. */
+  description: string | null;
   /** 로고 표시 방식. */
   logoMode: "monogram" | "image";
   /** 모노그램 글자(1~2자). logoMode="monogram" 일 때 마크에 표시. 백엔드 nullable(미설정 null). */

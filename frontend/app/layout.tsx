@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import {
   OG_DEFAULT,
-  SITE_DESCRIPTION,
   SITE_LOCALE,
   SITE_URL,
   getSiteBranding,
+  getSiteDescription,
 } from "@/lib/site";
 import "./globals.css";
 
@@ -36,13 +36,16 @@ const pretendard = localFont({
 export async function generateMetadata(): Promise<Metadata> {
   const branding = await getSiteBranding();
   const siteName = branding.nameKo;
+  // M16: 사이트 설명 동적 — branding.description, 미설정 시 SITE_DESCRIPTION 상수 폴백.
+  // getSiteBranding 과 settings 태그 fetch 캐시를 공유해 한 요청 내 중복 호출은 dedupe 된다.
+  const description = await getSiteDescription();
   return {
     metadataBase: new URL(SITE_URL),
     title: {
       default: siteName,
       template: `%s · ${siteName}`,
     },
-    description: SITE_DESCRIPTION,
+    description,
     robots: { index: true, follow: true },
     ...(branding.faviconUrl
       ? { icons: { icon: branding.faviconUrl } }

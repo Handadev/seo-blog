@@ -227,6 +227,8 @@ export interface AnalyticsConfig {
 export interface PublicBranding {
   nameKo: string;
   nameEn: string | null;
+  /** 사이트 기본 메타 설명/태그라인(M16) — 미설정 시 호출측이 SITE_DESCRIPTION 상수로 폴백. */
+  description: string | null;
   logoMode: "monogram" | "image";
   /** 1~2자 모노그램 — 미설정 시 null(호출측이 nameKo 첫 글자/기본값 폴백). */
   monogram: string | null;

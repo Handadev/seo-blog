@@ -198,6 +198,41 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
                 .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
     }
 
+    /** AC(M16): branding.description PUT→GET 왕복 + 공개 GET 노출. */
+    @Test
+    void branding_description_putGet_andPublicExposure() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "와우인포", "logoMode", "monogram", "monogram", "W",
+                        "description", "자동차·IT 새 소식과 솔직한 리뷰")))
+                .exchange()
+                .expectStatus().isOk();
+
+        superAdmin().get().uri("/api/admin/settings").exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.branding.description").isEqualTo("자동차·IT 새 소식과 솔직한 리뷰");
+
+        // 공개 GET /api/settings 에도 노출(branding 은 PUBLIC_KEY).
+        client.get().uri("/api/settings").exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.branding.description").isEqualTo("자동차·IT 새 소식과 솔직한 리뷰");
+    }
+
+    /** AC(M16): description 200자 초과는 422. */
+    @Test
+    void branding_descriptionTooLong_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "이름", "logoMode", "monogram", "monogram", "W",
+                        "description", "가".repeat(201))))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
     /** AC(M9.1): logoMode enum 위반은 422. */
     @Test
     void branding_invalidLogoMode_returns422() {
