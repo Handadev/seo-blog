@@ -53,6 +53,49 @@ cd frontend && npm install && npm run dev
 > `.env` 를 export 하지 않아도 `./gradlew bootRun` 이 그대로 붙는다(기본 계정 `wowinfo`/`wowinfo`).
 > 운영(`prod`) 및 컨테이너 구동 시에는 compose 가 `SPRING_R2DBC_URL`·`SPRING_FLYWAY_URL` 등으로 주입한다.
 
+### 로컬에서 관리자(`/admin`) 사용하기
+
+운영에선 nginx 가 `/api/*`·`/uploads/*` 를 백엔드로 보내고, OTP 암호화 키 등 시크릿을 주입한다.
+로컬엔 nginx 가 없고 시크릿이 자동생성(ephemeral)이라, 관리자 로그인·이미지 표시를 위해 두 가지를 챙긴다.
+
+**1) 프론트 — `/api`·`/uploads` 프록시 (`frontend/.env.local`, gitignore)**
+
+관리자 클라이언트는 상대경로 `/api/admin/*` 를 호출하므로, dev 에선 Next 가 백엔드로 프록시해야 한다
+(`next.config.ts` 의 `rewrites` 가 `DEV_API_PROXY` 설정 시에만 동작 — 운영 무영향).
+
+```dotenv
+# frontend/.env.local
+DEV_API_PROXY=http://localhost:8080   # /api/*·/uploads/* 를 백엔드로 프록시(nginx 대체)
+NEXT_PUBLIC_API_BASE=                  # 빈 값 = same-origin 상대경로(위 rewrite 경유)
+INTERNAL_API_BASE=http://localhost:8080
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+SITE_URL=http://localhost:3000
+```
+
+**2) 백엔드 — 고정 `OTP_ENC_KEY` (재시작 시 OTP 유지)**
+
+OTP 시크릿은 `app.otp.enc-key`(AES-GCM)로 암호화돼 DB 에 저장된다. 로컬에서 이 키를 비워두면
+부팅마다 **임시 키**가 생성돼, 백엔드를 재시작하면 이전에 등록한 OTP 를 복호화하지 못한다
+(`AEADBadTagException`). 고정 키를 주면 재시작에도 OTP 등록이 유지된다.
+
+Spring 이 `local` 프로파일에서 `backend/config/application-local.yml` 을 자동 로드하므로(gitignore 권장),
+거기에 고정 키를 둔다:
+
+```yaml
+# backend/config/application-local.yml  (커밋 금지)
+app:
+  otp:
+    enc-key: "<openssl rand -base64 32 로 1회 생성한 고정값>"
+```
+
+> `echo "backend/config/" >> .gitignore` 로 제외. 또는 `OTP_ENC_KEY=<키> ./gradlew bootRun` 처럼 env 로 줘도 된다.
+
+**3) 첫 로그인 — 시드 계정 + OTP 등록**
+
+시드 SUPER_ADMIN 은 `admin` / `admin1234!`(운영 전 변경). 첫 로그인 시 OTP 미등록 상태라
+**OTP 등록 화면(QR)** 으로 넘어간다 — 인증 앱(Google Authenticator 등)으로 스캔 후 6자리 코드 입력.
+키를 바꾸거나 기존 등록이 깨졌다면 `UPDATE admin_user SET otp_enabled=false, otp_secret=NULL WHERE username='admin';` 로 재등록을 유도할 수 있다.
+
 ## 정리
 
 ```bash
