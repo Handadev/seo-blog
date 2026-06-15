@@ -86,6 +86,16 @@ app:
       enabled: ${CF_PURGE_ENABLED:false}
       api-token: ${CF_API_TOKEN:}
       zone-id: ${CF_ZONE_ID:}
+  # orphan 미디어 GC (M14) — 미참조 media 레코드 + 순수 orphan /uploads 파일 정리. ⚠️ 파괴적.
+  # 보존기간(N일) 미만 미참조분은 제외(작성 중 글 보호). 수동 API(SUPER_ADMIN)는 dryRun 기본 true.
+  # 스케줄러는 opt-in(enabled 기본 false)이며 활성해도 dry-run 기본 true(운영자가 false 로 실삭제 전환).
+  media:
+    gc:
+      retention-days: ${MEDIA_GC_RETENTION_DAYS:7}
+      scheduler:
+        enabled: ${MEDIA_GC_SCHEDULER_ENABLED:false}
+        cron: ${MEDIA_GC_SCHEDULER_CRON:0 0 4 * * *}
+        dry-run: ${MEDIA_GC_SCHEDULER_DRY_RUN:true}
 
 # ── Actuator (헬스체크) ──
 management:

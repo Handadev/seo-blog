@@ -118,6 +118,10 @@ public class SecurityConfig {
                         // logout 은 인증 필요(현재 세션 폐기).
                         .pathMatchers("/api/admin/auth/logout").authenticated()
                         // ── SUPER_ADMIN 전용 (security-spec §4.1) ──
+                        // orphan 미디어 GC(M14)는 파괴적이라 미디어 라이브러리(EDITOR↑)보다 강한 SUPER_ADMIN 라인으로
+                        // 분리하고, 더 일반적인 /media/** 규칙보다 먼저 둬 우선 매칭시킨다.
+                        .pathMatchers("/api/admin/media/gc", "/api/admin/media/gc/**")
+                        .hasRole(SUPER_ADMIN)
                         .pathMatchers("/api/admin/users/**", "/api/admin/categories/**", "/api/admin/tags/**",
                                 "/api/admin/settings/**", "/api/admin/home-layout/**", "/api/admin/theme/**")
                         .hasRole(SUPER_ADMIN)

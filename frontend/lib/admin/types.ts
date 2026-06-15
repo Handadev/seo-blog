@@ -314,6 +314,47 @@ export interface MediaListParams {
   q?: string;
 }
 
+// ── media GC (M14 — orphan 정리) ──────────────────────────────
+
+/** GC 리포트 샘플 레코드(미참조 media 레코드 일부 미리보기). */
+export interface MediaGcSampleRecord {
+  id: number;
+  url: string;
+  filename: string;
+  sizeBytes: number;
+  /** ISO-8601 UTC. */
+  createdAt: string;
+}
+
+/**
+ * POST /api/admin/media/gc 응답 (M14 — SUPER_ADMIN).
+ * dryRun=true 면 후보 집계·샘플만(deleted* 는 0), false 면 실삭제 결과(deleted*·freedBytes).
+ * retentionDays 이내 최근 업로드는 skippedRecent 로 자동 보호된다.
+ */
+export interface MediaGcReport {
+  dryRun: boolean;
+  /** 보존기간(일) — 이 기간 이내 업로드는 정리 대상에서 제외. */
+  retentionDays: number;
+  /** 본문·설정 스캔으로 산출한 참조 URL 수. */
+  referencedUrlCount: number;
+  /** 어디에도 참조되지 않는 media 레코드 수. */
+  unreferencedRecords: number;
+  /** media 레코드 없는 순수 orphan 디스크 파일 수. */
+  orphanFiles: number;
+  /** 보존기간 이내라 제외된 수. */
+  skippedRecent: number;
+  /** 실제 삭제된 레코드 수(dryRun 이면 0). */
+  deletedRecords: number;
+  /** 실제 삭제된 파일 수(dryRun 이면 0). */
+  deletedFiles: number;
+  /** 확보된 바이트 수(dryRun 이면 0). */
+  freedBytes: number;
+  /** 미참조 레코드 샘플(미리보기). */
+  sampleRecords: MediaGcSampleRecord[];
+  /** 순수 orphan 파일 경로 샘플. */
+  sampleOrphanFiles: string[];
+}
+
 // ── 에러 ──────────────────────────────────────────────────────
 
 /** 표준 에러 코드 (api-spec §1.5). */

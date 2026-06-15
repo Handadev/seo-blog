@@ -70,6 +70,29 @@ public class MediaRepositoryImpl implements MediaRepositoryCustom {
     }
 
     @Override
+    public Flux<String> findReferenceTexts() {
+        // 글: body·cover_image·og_image 를 한 블롭으로 합쳐 url 부분문자열 매칭(NULL 은 공백으로). 설정: value JSONB
+        // 를 text 캐스팅(로고·파비콘·홈빌더 블록 이미지 url 포함). 관리자 아바타: admin_user.avatar TEXT 는
+        // 업로드 미디어 URL 을 직접 저장하므로 반드시 포함. 리뷰 판결문·카테고리 설명도 포함(운영자 직접 입력
+        // 가능 엣지 + "최대 포괄 누락=오삭제" 불변식, M14-D1).
+        String sql = """
+                SELECT coalesce(body, '') || ' ' || coalesce(cover_image, '') || ' ' || coalesce(og_image, '') AS ref
+                FROM post
+                UNION ALL
+                SELECT value::text AS ref FROM site_setting
+                UNION ALL
+                SELECT coalesce(avatar, '') AS ref FROM admin_user WHERE avatar IS NOT NULL
+                UNION ALL
+                SELECT coalesce(verdict_summary, '') AS ref FROM review_detail WHERE verdict_summary IS NOT NULL
+                UNION ALL
+                SELECT coalesce(description, '') AS ref FROM category WHERE description IS NOT NULL
+                """;
+        return client.sql(sql)
+                .map((row, meta) -> row.get("ref", String.class))
+                .all();
+    }
+
+    @Override
     public Mono<Boolean> isReferencedByAnyPost(String url) {
         // url 의 % _ \ 는 리터럴로 취급(escapeLike + ESCAPE '\') — '%' 같은 url 부분문자열 오매칭/주입 방지.
         return client.sql("SELECT 1 FROM post WHERE body LIKE :pattern ESCAPE '\\' LIMIT 1")

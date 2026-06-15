@@ -854,19 +854,32 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
-## M14 — orphan 업로드 파일 GC (별도·후속)  📋 계획(미착수)
+## M14 — orphan 업로드 파일 GC (별도·후속)  ✅ 완료(검증됨·실배포 정리 운영자)
+
+> **완료 요약(2026-06-16, team 2워커·opus, 브랜치 feat/m14-orphan-gc)**: `MediaGcService`(참조집합 스캔→미참조 media 레코드·순수 orphan 파일 산출→보존기간 가드→dry-run 리포트 or 삭제·실행 가드 AtomicBoolean) + `POST /api/admin/media/gc?dryRun=`(**SUPER_ADMIN 전용**·dryRun 기본 true·중복 실행 409) + `MediaGcScheduler`(opt-in `app.media.gc.scheduler.enabled` 기본 false·dry-run 기본 true·cron) + 프론트 설정 미디어탭 "미사용 미디어 정리"(미리보기→확인 모달→삭제·SUPER_ADMIN 게이트). 참조 소스 = post.body/cover/og + site_setting(JSONB) + **admin_user.avatar + review_detail.verdict_summary + category.description**(최대 포괄). freedBytes=삭제 파일 실크기 합산. **검증**: 백엔드 301 tests green·프론트 tsc/build green·verifier(lead 직접 재현)·security LOW(0 blocking, 4대 위협 차단)·code-review APPROVE(0 blocker/high). 결정 M14-D1~D5. **실제 정리 실행(실삭제)은 실배포 시 운영자가 dry-run 확인 후 수행.**
 
 > 목표: **어느 글 본문에서도 참조되지 않는 미디어**(디스크 `/uploads` 파일 + `media` 레코드)를 안전하게 정리. 파괴적 작업이라 에디터 기능과 분리해 독립 설계·검증.
 >
-> **결정(확정):** M13이 영구 `media` 테이블을 두지만, 레코드 존재 ≠ 본문 참조다 — 라이브러리에 올렸다 어느 글에도 안 쓴 이미지(미참조 레코드)와, 본문에서 뺐지만 파일이 남은 orphan이 누적된다. GC는 ① 전(全) 글 본문 스캔으로 참조 집합 산출 → ② `media` 레코드·디스크 파일과 차집합 = 미참조 → 정리. **공유 파일 삭제 위험(여러 글 참조)** 때문에 ref-count 방식 필수. M13.1의 `DELETE` 즉시삭제(참조 중 차단)와 상보적 — GC는 미참조분의 일괄·자동 정리 담당.
+> **결정(확정):** M13이 영구 `media` 테이블을 두지만, 레코드 존재 ≠ 본문 참조다 — 라이브러리에 올렸다 어느 글에도 안 쓴 이미지(미참조 레코드)와, 본문에서 뺐지만 파일이 남은 orphan이 누적된다. GC는 ① 전(全) 글 본문·설정 스캔으로 참조 집합 산출 → ② `media` 레코드·디스크 파일과 차집합 = 미참조 → 정리. **공유 파일 삭제 위험(여러 글 참조)** 때문에 ref-count 방식 필수. M13.1의 `DELETE` 즉시삭제(참조 중 차단)와 상보적 — GC는 미참조분의 일괄·자동 정리 담당.
+>
+> **결정 상세(확정):**
+> - **M14-D1 참조 소스 = 최대 포괄(구현 확정)**: `post.body`(figure img src·내부링크) + `post.cover_image` + `post.og_image` + **`site_setting` 전 값(JSONB·중첩 홈빌더 블록 포함)** + **`admin_user.avatar`** + **`review_detail.verdict_summary`** + **`category.description`**. 어디든 `/uploads` URL이 나오면 사용 중(인메모리 substring contains). 누락=오삭제 직결이라 최대 포괄(스키마 전 텍스트/이미지 컬럼 망라). media 레코드는 **base url 또는 variant url 중 하나라도** 참조되면 보존.
+> - **M14-D2 정리 대상 2종**: ① 어디에도 참조 안 된 **media 레코드** → 레코드 + variants 파일 전부 삭제. ② media 레코드도 없고 참조도 없는 **순수 orphan 디스크 파일**(M13 이전 잔재·스트레이) → 파일 삭제. (D6 백필 없음이라 과거 글 이미지는 본문 참조로 보호됨.)
+> - **M14-D3 트리거 = 수동 API+버튼 & cron 둘 다**: ① `POST /api/admin/media/gc?dryRun=`(**SUPER_ADMIN 전용**, dryRun 기본 true=목록만, `dryRun=false`로 실삭제) + 관리자 UI 버튼(미리보기→확인 후 삭제). ② 스케줄러 `@Scheduled`(cron 설정 — `app.media.gc.scheduler.enabled` 기본 **false**·opt-in, `app.media.gc.scheduler.cron` 기본 "0 0 4 * * *", `app.media.gc.scheduler.dry-run` 기본 **true**=enabled여도 로그만, 운영자가 false로 실삭제 전환).
+> - **M14-D4 보존기간 = 설정값(기본 7일)**: `app.media.gc.retention-days`(기본 7). 업로드(`media.created_at`) N일 미만 미참조 레코드/파일은 **제외**(작성 중 글·방금 올린 라이브러리 이미지 보호). 순수 orphan 파일은 파일 mtime 기준.
+> - **M14-D5 안전**: dry-run 기본·삭제 로그(개수·경로) 남김·복구 가이드 README. 트래버설/루트이탈 차단(M13 `LocalStorageService.delete`/`keyFor` 재사용). 멀티 인스턴스는 DB+`/uploads` 볼륨 분리라 인스턴스별 독립 실행.
 
-### M14.1 백엔드 — orphan 스캔·정리 배치 — M ⚠️
-- **작업**: 전(全) 글 본문(+커버·OG·설정 이미지) 스캔 → 참조된 `/uploads` 상대경로 집합 산출 → 스토리지 파일 목록 **및 `media` 레코드**와 차집합 = 미참조(orphan 파일 + 미참조 레코드) → 파일·레코드 함께 정리. **안전장치**: ① dry-run 기본(목록만 로그) ② 보존기간(예: 업로드 N일 미만 제외 — 작성 중 글·방금 올린 라이브러리 이미지 보호) ③ 삭제 로그·복구 가이드. 수동 트리거 or cron. 멀티 인스턴스(공유 pg/업로드 분리) 고려.
-- **AC**: [ ] 참조 집합 정확(본문·커버·OG·설정 전부) · [ ] dry-run·보존기간 가드 · [ ] 사용 중 파일 미삭제(오삭제 0) · [ ] 로그
+### M14.1 백엔드 — orphan 스캔·정리 서비스 + 관리자 API + 스케줄러 — M ⚠️
+- **작업**: `MediaGcService`(참조집합 스캔 D1 → 미참조 media 레코드·orphan 파일 산출 D2 → 보존기간 가드 D4 → dry-run 리포트 or 삭제). `AdminMediaGcController` `POST /api/admin/media/gc?dryRun=`(SUPER_ADMIN, 리포트 응답). 스케줄러 빈(D3 config 플래그). config 키 `app.media.gc.*`. 삭제는 M13 `MediaService`/`StorageService` 재사용(레코드+variants·트래버설 차단). 로그(삭제 개수·경로). 테스트(참조집합 정확·보존기간 가드·dry-run 미삭제·실삭제 orphan만·참조중 보존·SUPER_ADMIN 인가·orphan 디스크파일).
+- **AC**: [ ] 참조 집합 정확(본문·커버·OG·설정 전부·variant 포함) · [ ] dry-run·보존기간 가드 · [ ] 사용 중 파일 미삭제(오삭제 0) · [ ] SUPER_ADMIN 전용 · [ ] 스케줄러 opt-in·dry-run 기본 · [ ] 로그
 
-### M14.2 [검증] — S
-- **작업**: 시드+업로드 후 orphan 생성→dry-run 확인→실삭제→참조 파일 보존 확인. 작성 중(보존기간 내) 파일 미삭제.
-- **AC**: [ ] orphan만 삭제 · [ ] 참조·신규 파일 보존
+### M14.2 프론트 — 관리자 미사용 미디어 정리 UI — S
+- **작업**: 설정 › 미디어 탭(또는 유지보수 섹션)에 "미사용 미디어 정리" — 미리보기(dry-run) 버튼 → 결과(미참조 개수·목록·보존기간 제외 수) 표시 → "삭제 실행" 확인 모달 → `dryRun=false` 호출. SUPER_ADMIN만 노출. `lib/admin` API 클라이언트 추가.
+- **AC**: [ ] dry-run 미리보기 · [ ] 확인 후 삭제 · [ ] SUPER_ADMIN 게이트 · [ ] tsc/build green
+
+### M14.3 [검증] — S
+- **작업**: 시드+업로드 후 orphan 생성→dry-run 확인→실삭제→참조 파일 보존 확인. 작성 중(보존기간 내) 파일 미삭제. SUPER_ADMIN 인가.
+- **AC**: [ ] orphan만 삭제 · [ ] 참조·신규 파일 보존 · [ ] 백엔드 test green·프론트 build green
 
 ---
 
