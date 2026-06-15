@@ -9,6 +9,11 @@ spring:
     url: ${JDBC_URL:jdbc:postgresql://localhost:5432/wowinfo}
     # M1(T1.3): 개발 더미는 db/migration-dev 로 분리, local 에서만 적재
     locations: classpath:db/migration,classpath:db/migration-dev
+    # 로컬 한정: dev seed 가 V100 으로 먼저 적용돼 있어, 이후 추가되는 운영 마이그레이션
+    # (V3 media 등)은 V100 보다 낮은 버전 = out-of-order 라 기본값(false)이면 적용되지 않는다.
+    # local 에서만 out-of-order 허용해 신규 마이그레이션이 dev DB 에도 반영되게 한다.
+    # (운영은 db/migration-dev 미적재 → V100 없음 → 항상 순서대로 적용되므로 무영향.)
+    out-of-order: true
 
 logging:
   level:
