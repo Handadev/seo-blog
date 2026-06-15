@@ -12,16 +12,21 @@ package com.wowinfo.web.dto.admin.settings;
  * 금지하며 위반 시 422 다(faviconUrl→{@code <link rel=icon>}, logoUrl→{@code <img>}·JSON-LD {@code logo.url} 주입).
  * {@code logoMode=image} 면 {@code logoUrl} 이 필수다(image 인데 빈 logoUrl 저장 시 내부 불일치 방지 — 위반 시 422).
  *
- * @param nameKo     한글 사이트명(필수)
- * @param nameEn     영문 사이트명(선택)
- * @param logoMode   로고 표현 방식({@code "monogram"} 모노그램 글자 | {@code "image"} 업로드 이미지)
- * @param monogram   모노그램 글자(1~2자, 선택) — {@code logoMode=monogram} 일 때 표시
- * @param logoUrl    업로드된 로고 이미지 URL({@code /uploads/...}) — {@code logoMode=image} 면 필수
- * @param faviconUrl 업로드된 파비콘 이미지 URL({@code /uploads/...}, 선택)
+ * {@code description} 은 사이트 전역 기본 메타 설명(검색 스니펫·og:description·RSS channel — M16)으로, 글 단위
+ * SEO 메타 설명과는 별개다. 일반 텍스트(권장 ≤160자, 검증 ≤200자)이며 미설정 시 프론트가 정적 상수로 폴백한다.
+ *
+ * @param nameKo      한글 사이트명(필수)
+ * @param nameEn      영문 사이트명(선택)
+ * @param description 사이트 기본 메타 설명/태그라인(선택, ≤200자 — M16)
+ * @param logoMode    로고 표현 방식({@code "monogram"} 모노그램 글자 | {@code "image"} 업로드 이미지)
+ * @param monogram    모노그램 글자(1~2자, 선택) — {@code logoMode=monogram} 일 때 표시
+ * @param logoUrl     업로드된 로고 이미지 URL({@code /uploads/...}) — {@code logoMode=image} 면 필수
+ * @param faviconUrl  업로드된 파비콘 이미지 URL({@code /uploads/...}, 선택)
  */
 public record BrandingConfig(
         String nameKo,
         String nameEn,
+        String description,
         String logoMode,
         String monogram,
         String logoUrl,

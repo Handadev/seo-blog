@@ -12,9 +12,9 @@
 
 import { getPosts } from "@/lib/api";
 import {
-  SITE_DESCRIPTION,
   SITE_URL,
   absoluteUrl,
+  getSiteDescription,
   getSiteName,
 } from "@/lib/site";
 import type { PostSummary } from "@/lib/types";
@@ -55,11 +55,12 @@ function renderItem(p: PostSummary): string {
 }
 
 export async function GET(): Promise<Response> {
-  const [posts, siteName] = await Promise.all([
+  const [posts, siteName, description] = await Promise.all([
     getPosts({ sort: "latest", size: 20 })
       .then((r) => r.content)
       .catch(() => [] as PostSummary[]),
     getSiteName(),
+    getSiteDescription(),
   ]);
 
   const items = posts.map(renderItem).join("\n");
@@ -70,7 +71,7 @@ export async function GET(): Promise<Response> {
   <channel>
     <title>${cdata(siteName)}</title>
     <link>${SITE_URL}</link>
-    <description>${cdata(SITE_DESCRIPTION)}</description>
+    <description>${cdata(description)}</description>
     <language>ko-kr</language>
     <lastBuildDate>${lastBuildDate}</lastBuildDate>
 ${items}

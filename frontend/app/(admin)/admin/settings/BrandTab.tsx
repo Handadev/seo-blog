@@ -145,6 +145,28 @@ export function BrandTab({ value, onChange }: BrandTabProps) {
         <p className="hint">비워두면 영문 표시 시에도 한국어 이름을 사용합니다.</p>
       </div>
 
+      {/* 사이트 설명 (M16) — 검색 스니펫·SNS 공유 기본 설명 */}
+      <div className="field">
+        <label className="label">
+          사이트 설명{" "}
+          <span className="faint" style={{ fontWeight: 500 }}>
+            선택
+          </span>
+        </label>
+        <textarea
+          className="textarea"
+          rows={2}
+          maxLength={200}
+          placeholder="자동차·IT 기기의 새로운 소식과 솔직한 리뷰"
+          value={value.description ?? ""}
+          onChange={(e) => onChange({ description: e.target.value || null })}
+          aria-label="사이트 설명"
+        />
+        <p className="hint">
+          검색 결과·SNS 공유 시 기본 설명으로 쓰입니다(글 단위 메타 설명과 별개). 권장 ~160자. 비우면 기본 문구를 사용합니다.
+        </p>
+      </div>
+
       <div className="bd-hr" style={{ margin: "18px 0" }} />
 
       {/* 로고 형식 */}

@@ -26,13 +26,14 @@ export const SITE_LOCALE = "ko_KR";
 export const DEFAULT_BRANDING: PublicBranding = {
   nameKo: "와우인포",
   nameEn: null,
+  description: null,
   logoMode: "monogram",
   monogram: "W",
   logoUrl: null,
   faviconUrl: null,
 };
 
-/** 기본 메타 설명(폴백). 브랜드명과 독립인 사이트 소개 — 동적화 대상 아님. */
+/** 기본 메타 설명(폴백). branding.description 미설정·fetch 실패 시 getSiteDescription 이 이 상수로 폴백. */
 export const SITE_DESCRIPTION =
   "자동차·IT 기기의 새로운 소식과 솔직한 리뷰 — 와우인포";
 
@@ -63,6 +64,16 @@ export async function getSiteBranding(
 /** 사이트명 — branding.nameKo. 메타 title 템플릿·JSON-LD publisher 공용(비동기). */
 export async function getSiteName(opts: ApiFetchOptions = {}): Promise<string> {
   return (await getSiteBranding(opts)).nameKo || DEFAULT_BRANDING.nameKo;
+}
+
+/**
+ * 사이트 기본 메타 설명 — branding.description(M16). 미설정·공백·fetch 실패 시 SITE_DESCRIPTION 상수 폴백.
+ * 루트/홈 메타 description·og:description·RSS channel description 공용(getSiteName 과 동형, settings 태그 캐시 공유).
+ */
+export async function getSiteDescription(
+  opts: ApiFetchOptions = {},
+): Promise<string> {
+  return (await getSiteBranding(opts)).description?.trim() || SITE_DESCRIPTION;
 }
 
 /**
