@@ -52,13 +52,18 @@ public class SettingsAdminService {
     static final String KEY_ADS_TXT = "ads_txt";
     static final String KEY_BRANDING = "branding";
     static final String KEY_BUSINESS_INFO = "business_info";
+    static final String KEY_MEDIA_FORMAT = "media.default_format";
 
     static final Set<String> LOGO_MODES = Set.of("monogram", "image");
+    /** 업로드 기본 저장 포맷 허용값(M11.2) — auto/original 은 사이트 기본값으로 부적절. */
+    static final Set<String> MEDIA_FORMATS = Set.of("webp", "avif");
+    /** {@code media.default_format} 부재 시 코드 기본값(V2 시드 checksum 불변이라 행 추가 대신 코드 fallback). */
+    static final String DEFAULT_MEDIA_FORMAT = "webp";
 
     /** 이 서비스가 관할하는 고정 키 집합(home_layout·theme_config 제외). */
     private static final Set<String> MANAGED_KEYS = Set.of(
             KEY_SITE_VERIFICATION, KEY_ANALYTICS, KEY_HEAD_SCRIPTS, KEY_BODY_SCRIPTS, KEY_ADSENSE, KEY_ADS_TXT,
-            KEY_BRANDING, KEY_BUSINESS_INFO);
+            KEY_BRANDING, KEY_BUSINESS_INFO, KEY_MEDIA_FORMAT);
 
     private final SiteSettingRepository siteSettingRepository;
     private final HtmlSanitizer htmlSanitizer;
@@ -100,6 +105,7 @@ public class SettingsAdminService {
         String adsTxt = readValue(rows.get(KEY_ADS_TXT), new TypeReference<String>() {});
         BrandingConfig branding = readValue(rows.get(KEY_BRANDING), new TypeReference<BrandingConfig>() {});
         BusinessInfo businessInfo = readValue(rows.get(KEY_BUSINESS_INFO), new TypeReference<BusinessInfo>() {});
+        String mediaFormat = readValue(rows.get(KEY_MEDIA_FORMAT), new TypeReference<String>() {});
         return new SiteSettingsDto(
                 verification == null ? List.of() : verification,
                 analytics,
@@ -108,7 +114,8 @@ public class SettingsAdminService {
                 adsense,
                 adsTxt,
                 branding,
-                businessInfo);
+                businessInfo,
+                mediaFormat == null ? DEFAULT_MEDIA_FORMAT : mediaFormat);
     }
 
     // ─────────────────────────────── 갱신 (§5.6 PUT) ───────────────────────────────
@@ -145,6 +152,9 @@ public class SettingsAdminService {
         }
         if (req.businessInfo() != null) {
             toSave.add(row(KEY_BUSINESS_INFO, validateBusinessInfo(req.businessInfo())));
+        }
+        if (req.mediaDefaultFormat() != null) {
+            toSave.add(row(KEY_MEDIA_FORMAT, validateMediaFormat(req.mediaDefaultFormat())));
         }
 
         if (toSave.isEmpty()) {
@@ -258,6 +268,19 @@ public class SettingsAdminService {
             throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(), required);
         }
         return b;
+    }
+
+    /**
+     * 업로드 기본 저장 포맷 검증 (M11.2) — {@code webp|avif} 만 허용한다. {@code auto} 는 업로드 요청에서만
+     * 의미가 있는 값(사이트 기본값으로 해석되는 대상)이고, {@code original} 은 사이트 기본 정책으로 부적절하므로
+     * 둘 다 거부한다(422). 통과한 값을 그대로 저장한다.
+     */
+    private String validateMediaFormat(String format) {
+        if (!MEDIA_FORMATS.contains(format)) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of("mediaDefaultFormat", "기본 저장 포맷은 webp 또는 avif 여야 합니다."));
+        }
+        return format;
     }
 
     // ─────────────────────────────── 직렬화 헬퍼 ───────────────────────────────

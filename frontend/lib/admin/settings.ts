@@ -90,6 +90,8 @@ export interface SiteSettingsDto {
   bodyScripts?: string[];
   adsenseCode?: string;
   adsTxt?: string;
+  /** 미디어 기본 저장 포맷 — "webp" | "avif". 미설정 시 서버 기본값(webp). */
+  mediaDefaultFormat?: "webp" | "avif";
 }
 
 /** 설정 조회 — 허용 키 전체. 없는 키는 빈 배열/null. */

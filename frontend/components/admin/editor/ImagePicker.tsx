@@ -38,7 +38,8 @@ export function ImagePicker({
     }
     setBusy(true);
     try {
-      const res = await uploadApi.uploadImage(file, alt);
+      // D3: 커버/OG는 사이트 기본값과 무관하게 webp 고정(카카오·페북 OG 호환성).
+      const res = await uploadApi.uploadImage(file, alt, "webp");
       onUploaded(res.variants.large || res.url);
       toast("이미지가 업로드되었습니다");
     } catch (err) {

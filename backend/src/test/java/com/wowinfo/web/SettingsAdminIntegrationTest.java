@@ -70,7 +70,7 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
         // 메타·스크립트·광고 키는 시드에 없으므로 테스트가 만든 행을 제거.
         db.sql("DELETE FROM site_setting WHERE key IN "
                 + "('site_verification','analytics','head_scripts','body_scripts','adsense_code','ads_txt',"
-                + "'branding','business_info')")
+                + "'branding','business_info','media.default_format')")
                 .fetch().rowsUpdated().block();
         // 카테고리 color 시드 복원(theme write-through 테스트 격리).
         db.sql("UPDATE category SET color = 'oklch(0.62 0.15 250)' WHERE slug = 'car'")
@@ -310,6 +310,58 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.businessInfo.companyName").isEqualTo("상호");
+    }
+
+    // ─────────────────────────────── M11.2 미디어 기본 포맷 ───────────────────────────────
+
+    /** AC(M11.2): 부재 시 기본값 webp. */
+    @Test
+    void mediaDefaultFormat_absent_defaultsWebp() {
+        superAdmin().get().uri("/api/admin/settings")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.mediaDefaultFormat").isEqualTo("webp");
+    }
+
+    /** AC(M11.2): avif 저장 PUT→GET 왕복. */
+    @Test
+    void mediaDefaultFormat_putAvif_roundTrip() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("mediaDefaultFormat", "avif"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.mediaDefaultFormat").isEqualTo("avif");
+
+        superAdmin().get().uri("/api/admin/settings")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.mediaDefaultFormat").isEqualTo("avif");
+    }
+
+    /** AC(M11.2): 허용 외 값(jpg)은 422. */
+    @Test
+    void mediaDefaultFormat_invalidJpg_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("mediaDefaultFormat", "jpg"))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    /** AC(M11.2): auto 는 사이트 기본값으로 부적절 — 422(업로드 요청에서만 의미). */
+    @Test
+    void mediaDefaultFormat_auto_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("mediaDefaultFormat", "auto"))
+                .exchange()
+                .expectStatus().isEqualTo(422);
     }
 
     // ─────────────────────────────── §5.7 홈 레이아웃 ───────────────────────────────

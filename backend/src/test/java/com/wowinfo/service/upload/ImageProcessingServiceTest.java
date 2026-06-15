@@ -1,8 +1,10 @@
 package com.wowinfo.service.upload;
 
+import com.wowinfo.service.upload.ImageProcessingService.TargetFormat;
 import com.wowinfo.web.dto.upload.ProcessedImage;
 import com.wowinfo.web.error.ApiException;
 import com.wowinfo.web.error.ErrorCode;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.IIOImage;
@@ -30,7 +32,8 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
  */
 class ImageProcessingServiceTest {
 
-    private final ImageProcessingService service = new ImageProcessingService(10 * 1024 * 1024);
+    private final AvifEncoder avifEncoder = new AvifEncoder("avifenc", 63, 6);
+    private final ImageProcessingService service = new ImageProcessingService(10 * 1024 * 1024, avifEncoder);
 
     @Test
     void 위장_확장자_php는_415() {
@@ -103,6 +106,89 @@ class ImageProcessingServiceTest {
         assertThat(original.ext()).isEqualTo("gif");
         // 원본 바이트 그대로(재인코딩 안 함).
         assertThat(original.bytes()).isEqualTo(gif);
+    }
+
+    // ── M11.1 포맷 분기 ─────────────────────────────────────
+
+    @Test
+    void ORIGINAL은_포맷_유지하고_리사이즈_없이_1건() throws Exception {
+        byte[] png = png(1200, 600);
+        ProcessedImage result = service.process(png, png.length, TargetFormat.ORIGINAL);
+
+        assertThat(result.base()).isEqualTo("original");
+        assertThat(result.variants()).hasSize(1);
+        ProcessedImage.Variant original = result.variants().get("original");
+        assertThat(original.ext()).isEqualTo("png");          // 원본 포맷 유지
+        // 같은 포맷으로 재인코딩(메타 제거) — 여전히 PNG 시그니처, 리사이즈는 안 함(원본 크기 유지).
+        assertThat(ImageType.detect(original.bytes())).isEqualTo(ImageType.PNG);
+        assertThat(result.width()).isEqualTo(1200);
+        assertThat(result.height()).isEqualTo(600);
+    }
+
+    /** B4: ORIGINAL 도 디코드→재인코딩이라 EXIF/GPS 메타가 결과물에서 제거되어야 한다(프라이버시). */
+    @Test
+    void ORIGINAL도_EXIF_GPS_메타데이터_제거() throws Exception {
+        byte[] jpegWithGps = jpegWithGpsExif(400, 300);
+        assertThat(containsAscii(jpegWithGps, "GPS_TEST_MARKER")).isTrue(); // 픽스처 sanity
+
+        ProcessedImage result = service.process(jpegWithGps, jpegWithGps.length, TargetFormat.ORIGINAL);
+        ProcessedImage.Variant original = result.variants().get("original");
+        assertThat(original.ext()).isEqualTo("jpg");                       // 원본 포맷(JPEG) 유지
+        assertThat(ImageType.detect(original.bytes())).isEqualTo(ImageType.JPEG);
+        // 재인코딩되어 원본 바이트와 다르고, GPS 마커가 남지 않는다.
+        assertThat(original.bytes()).isNotEqualTo(jpegWithGps);
+        assertThat(containsAscii(original.bytes(), "GPS_TEST_MARKER")).isFalse();
+    }
+
+    /** B5(2): 애니메이션 GIF 는 target=AVIF 여도 passthrough(원본 보존·ext gif). */
+    @Test
+    void 애니메이션_GIF는_target_AVIF여도_원본_보존() {
+        byte[] gif = animatedGif();
+        ProcessedImage result = service.process(gif, gif.length, TargetFormat.AVIF);
+
+        assertThat(result.base()).isEqualTo("original");
+        assertThat(result.variants()).hasSize(1);
+        ProcessedImage.Variant original = result.variants().get("original");
+        assertThat(original.ext()).isEqualTo("gif");
+        assertThat(original.bytes()).isEqualTo(gif); // 재인코딩 없이 원본 그대로
+    }
+
+    /** B3: 장축 가드는 통과해도 총 메가픽셀 초과면 422(디코드 작업셋 폭탄 방지). */
+    @Test
+    void 메가픽셀_초과는_422() throws Exception {
+        // 7000x7000 = 49M px > 40M, 장축 7000 < MAX_DIMENSION(12000) — 메가픽셀 가드로만 걸린다.
+        byte[] png = png(7000, 7000);
+        ApiException ex = catchThrowableOfType(ApiException.class,
+                () -> service.process(png, png.length, TargetFormat.WEBP));
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+    }
+
+    /** avifenc 바이너리가 없으면 skip(게이팅) — 있으면 AVIF 매직바이트('ftyp...avif')를 확인. */
+    @Test
+    void AVIF는_다중사이즈로_변환() throws Exception {
+        Assumptions.assumeTrue(avifencAvailable(), "avifenc 미설치 — AVIF 변환 테스트 skip");
+        byte[] png = png(1200, 600);
+        ProcessedImage result = service.process(png, png.length, TargetFormat.AVIF);
+
+        assertThat(result.base()).isEqualTo("body");
+        assertThat(result.variants().keySet()).containsExactly("thumb", "body", "large");
+        result.variants().forEach((name, v) -> {
+            assertThat(v.ext()).isEqualTo("avif");
+            // AVIF == ISOBMFF: 'ftyp' 박스(4~7바이트) + 브랜드에 "avif" 포함.
+            assertThat(new String(v.bytes(), 4, 4, StandardCharsets.US_ASCII)).isEqualTo("ftyp");
+            assertThat(containsAscii(java.util.Arrays.copyOf(v.bytes(), 64), "avif")).isTrue();
+        });
+        assertThat(result.width()).isEqualTo(800);
+        assertThat(result.height()).isEqualTo(400);
+    }
+
+    private static boolean avifencAvailable() {
+        try {
+            Process p = new ProcessBuilder("avifenc", "--version").redirectErrorStream(true).start();
+            return p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // ── 픽스처 ──────────────────────────────────────────────

@@ -17,6 +17,9 @@ import java.util.List;
  * @param adsTxt           {@code /ads.txt} 본문
  * @param branding         브랜딩(사이트명·로고·파비콘 — M9.1, 화이트라벨)
  * @param businessInfo     사업자 정보(푸터·법적 페이지 — M9.2)
+ * @param mediaDefaultFormat 업로드 이미지 기본 저장 포맷(M11.2) — {@code webp|avif}(기본 {@code webp}).
+ *                           업로드 시 {@code format=auto} 가 이 값으로 해석된다. 관리자 전용 키
+ *                           ({@code media.default_format}, 공개 노출 안 함)이며 {@code auto/original} 은 불가.
  */
 public record SiteSettingsDto(
         List<SiteVerificationEntry> siteVerification,
@@ -26,5 +29,6 @@ public record SiteSettingsDto(
         String adsenseCode,
         String adsTxt,
         BrandingConfig branding,
-        BusinessInfo businessInfo) {
+        BusinessInfo businessInfo,
+        String mediaDefaultFormat) {
 }

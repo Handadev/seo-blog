@@ -143,7 +143,7 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
 
   // ── 이미지 업로드(모달·드롭존 공용) ─────────────────────────────
   const doUpload = useCallback(
-    async (file: File, alt: string) => {
+    async (file: File, alt: string, format?: "auto" | "webp" | "avif" | "original") => {
       if (!IMAGE_TYPES.includes(file.type)) {
         toast("JPG·PNG·WebP·GIF 만 업로드할 수 있습니다", "err");
         return;
@@ -153,7 +153,7 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
         return;
       }
       try {
-        const res = await uploadApi.uploadImage(file, alt);
+        const res = await uploadApi.uploadImage(file, alt, format);
         editor
           ?.chain()
           .focus()
