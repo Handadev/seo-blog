@@ -47,6 +47,14 @@ public class HtmlSanitizer {
     private static final Set<String> ALLOWED_A_CLASSES = Set.of("btn", "post-link");
     private static final Set<String> ALLOWED_DIV_CLASSES = Set.of("callout");
     private static final Set<String> ALLOWED_FIGURE_CLASSES = Set.of("embed");
+    /** 체크박스 목록(M12) class 화이트리스트 — TipTap taskList 마크업. */
+    private static final Set<String> ALLOWED_UL_CLASSES = Set.of("task-list");
+    private static final Set<String> ALLOWED_LI_CLASSES = Set.of("task-item");
+
+    /** 정렬(M12) — {@code style} 에서 보존을 허용하는 유일한 속성과 그 허용값. */
+    private static final Set<String> ALLOWED_TEXT_ALIGN_VALUES = Set.of("left", "center", "right", "justify");
+    /** 정렬 후처리를 적용할 블록 태그 — safelist 에서 {@code style} 을 허용한 태그와 일치해야 한다. */
+    private static final Set<String> ALIGNABLE_TAGS = Set.of("p", "h2", "h3", "h4");
 
     /**
      * 소유확인 {@code <meta>} 태그 허용 속성(api-spec §5.6, security-spec §6.1 X-24).
@@ -71,6 +79,8 @@ public class HtmlSanitizer {
         applyImagePolicy(clean);
         applyIframePolicy(clean);
         applyCustomNodeClassPolicy(clean);
+        applyAlignStylePolicy(clean);
+        applyTaskListPolicy(clean);
         clean.outputSettings().prettyPrint(false);
         return clean.body().html();
     }
@@ -133,9 +143,14 @@ public class HtmlSanitizer {
      */
     private Safelist safelist() {
         return new Safelist()
-                // 텍스트 태그군 — 속성 없음.
+                // 텍스트 태그군 — 속성 없음. u(밑줄)·mark(형광펜)는 M12 추가.
                 .addTags("p", "h2", "h3", "h4", "blockquote", "ul", "ol", "li",
-                        "strong", "em", "s", "code", "pre", "br", "hr")
+                        "strong", "em", "s", "u", "mark", "code", "pre", "br", "hr")
+                // 정렬(M12) — 블록 태그에 style 허용. 후처리에서 text-align 화이트리스트만 남긴다.
+                .addAttributes("p", "style").addAttributes("h2", "style")
+                .addAttributes("h3", "style").addAttributes("h4", "style")
+                // 체크박스 목록(M12) — ul.task-list / li.task-item[data-checked]. 후처리로 값 검증.
+                .addAttributes("ul", "class").addAttributes("li", "class", "data-checked")
                 // 링크. data-internal 은 내부링크 마커(값 없음, XSS 무관) — 편집 재로드 식별용(M10).
                 .addTags("a").addAttributes("a", "href", "title", "target", "rel", "class", "data-internal")
                 // 이미지.
@@ -197,6 +212,8 @@ public class HtmlSanitizer {
         filterClasses(doc, "a", ALLOWED_A_CLASSES);
         filterClasses(doc, "div", ALLOWED_DIV_CLASSES);
         filterClasses(doc, "figure", ALLOWED_FIGURE_CLASSES);
+        filterClasses(doc, "ul", ALLOWED_UL_CLASSES);
+        filterClasses(doc, "li", ALLOWED_LI_CLASSES);
     }
 
     private void filterClasses(Document doc, String tag, Set<String> allowed) {
@@ -211,6 +228,76 @@ public class HtmlSanitizer {
                 el.removeAttr("class");
             } else {
                 el.attr("class", String.join(" ", kept));
+            }
+        }
+    }
+
+    /**
+     * 정렬 style 정책(M12) — {@code p/h2/h3/h4} 의 {@code style} 에서 {@code text-align} 선언만,
+     * 그것도 값이 {@link #ALLOWED_TEXT_ALIGN_VALUES} 일 때만 보존한다. 그 외 모든 선언(다른 속성·다른 값,
+     * {@code url()}/{@code javascript:}/{@code expression()} 등 CSS 인젝션 포함)은 제거하고, 결과가
+     * 비면 {@code style} 속성 자체를 제거한다. Safelist 가 style 을 일단 통과시키므로 여기서 강제 정제한다.
+     */
+    private void applyAlignStylePolicy(Document doc) {
+        for (String tag : ALIGNABLE_TAGS) {
+            for (Element el : doc.select(tag)) {
+                if (!el.hasAttr("style")) {
+                    continue;
+                }
+                String safe = sanitizeAlignStyle(el.attr("style"));
+                if (safe.isEmpty()) {
+                    el.removeAttr("style");
+                } else {
+                    el.attr("style", safe);
+                }
+            }
+        }
+    }
+
+    /**
+     * style 선언 문자열에서 허용값을 가진 {@code text-align} 선언 하나만 남겨 정규화한다(없으면 빈 문자열).
+     * 세미콜론으로 선언을 분리해 각 선언의 속성명/값만 보고, 단순 {@code text-align: <허용값>} 패턴만 통과시킨다.
+     * 따라서 {@code text-align:right;position:fixed} 는 text-align 만, {@code text-align:url(...)} 등은 전부 탈락한다.
+     */
+    private String sanitizeAlignStyle(String style) {
+        for (String decl : style.split(";")) {
+            int colon = decl.indexOf(':');
+            if (colon < 0) {
+                continue;
+            }
+            String prop = decl.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+            String value = decl.substring(colon + 1).trim().toLowerCase(Locale.ROOT);
+            if ("text-align".equals(prop) && ALLOWED_TEXT_ALIGN_VALUES.contains(value)) {
+                return "text-align:" + value;
+            }
+        }
+        return "";
+    }
+
+    /**
+     * 체크박스 목록 정책(M12) — TipTap taskList 마크업 정제. class 화이트리스트는
+     * {@link #applyCustomNodeClassPolicy} 의 {@code ul/li} filterClasses 가 이미 처리했고,
+     * 여기선 {@code data-checked} 를 정제한다: <b>task-item li 에만</b> 의미가 있으므로, task-item 이
+     * 아닌 일반 {@code li} 의 {@code data-checked} 는 무조건 제거하고(B1 — 범위 한정), task-item 에서는
+     * 값이 {@code true|false} 일 때만 <b>소문자로 재기록</b>(B2 — {@code TRUE}→{@code true} 정규화로 공개
+     * CSS {@code li.task-item[data-checked="true"]} 정합), 그 외 값은 속성 제거한다.
+     * {@code input/label/span} 은 Safelist 비허용이라 본문에서 자동 제거된다(발행 본문에 input 미포함 = 보안).
+     */
+    private void applyTaskListPolicy(Document doc) {
+        for (Element li : doc.select("li")) {
+            if (!li.hasAttr("data-checked")) {
+                continue;
+            }
+            // task-item 이 아닌 li 의 data-checked 는 의미 없음 — 제거.
+            if (!li.classNames().contains("task-item")) {
+                li.removeAttr("data-checked");
+                continue;
+            }
+            String value = li.attr("data-checked").trim().toLowerCase(Locale.ROOT);
+            if ("true".equals(value) || "false".equals(value)) {
+                li.attr("data-checked", value);
+            } else {
+                li.removeAttr("data-checked");
             }
         }
     }

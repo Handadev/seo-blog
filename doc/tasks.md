@@ -783,6 +783,42 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
+## M12 — 에디터 텍스트 서식 확장 (툴바 8종)  ✅ 구현 완료(2026-06-15, `feat/m12-editor-toolbar`)
+
+> 목표: 본문 에디터(TipTap v3) 툴바에 서식 8종 추가 — **H3 · 순서목록 · 취소선 · 밑줄 · 정렬 · 형광펜 · 표 · 체크박스목록**.
+> 핵심 원칙(M6-FE-3): **에디터 출력 마크업 ↔ 백엔드 `HtmlSanitizer` 허용표 정합**. 살균표에 없는 마크업은 발행 시 제거되므로, 새 서식은 프론트(확장·버튼·`.prose` 스타일)와 백엔드(살균 허용)를 **짝으로** 구현한다.
+>
+> **마크업 계약(불변 — 두 레인 합의):**
+> | 서식 | 마크업 | 살균표 |
+> |---|---|---|
+> | H3 | `<h3>` | 이미 허용(StarterKit heading [2,3]) — 변경 없음 |
+> | 순서목록 | `<ol><li>` | 이미 허용 — 변경 없음 |
+> | 취소선 | `<s>` | 이미 허용 — 변경 없음 |
+> | 밑줄 | `<u>` | **추가**: `u` 태그(속성 없음) |
+> | 정렬 | `style="text-align:left\|center\|right\|justify"` (p·h2·h3·h4) | **추가**: 해당 태그에 `style` 허용 + 후처리로 **`text-align` 4값만** 남기고 나머지 제거(보안) |
+> | 형광펜 | `<mark>` | **추가**: `mark` 태그(속성 없음) |
+> | 표 | `<table><tbody><tr><th><td>` (resizable:false → colgroup·style 없음) | 이미 허용(table~td + colspan/rowspan) — getHTML에 colgroup/style 없게 설정 |
+> | 체크박스목록 | `<ul class="task-list"><li class="task-item" data-checked="true\|false"><div>..</div></li>` | **추가**: ul class=task-list·li class=task-item·li data-checked. **에디터엔 `<input>` 사용(상호작용), 발행 시 input/label 제거**(살균표 미허용→자동 제거), 공개 `.prose`가 `data-checked`로 CSS 체크박스 렌더(비상호작용) |
+>
+> **결정 M12-1(정렬)**: TextAlign 기본 inline-style 방식 채택 + 살균 후처리로 `text-align` 화이트리스트(4값)만 통과 — class 방식 커스텀 확장 회피, 보안은 후처리가 보장.
+> **결정 M12-2(체크박스)**: 발행 본문에 `<input>` 미포함(보안) — 에디터는 TipTap 기본(input 상호작용), 살균이 input/label 제거하고 `li[data-checked]`만 보존, 공개 CSS가 체크 표시 렌더.
+
+### M12.1 프론트 — TipTap 확장 + 툴바 버튼 + 공개 스타일 — L ⭐
+- **작업**: 확장 설치(`@tiptap/extension-text-align`·`highlight`·`table`+`table-row`+`table-header`+`table-cell`·`task-list`+`task-item`). **밑줄은 StarterKit v3 번들(toggleUnderline) — 별도 설치 불필요**(중복 등록 시 "Duplicate extension names" 경고). `BodyEditor` extensions 등록(Highlight multicolor off, TextAlign types:[heading,paragraph], TaskList/TaskItem class=task-list/task-item). **표: 기본 Table은 `resizable:false`여도 getHTML에 colgroup/style을 직렬화하므로 `TableClean`(renderHTML 오버라이드, `table-ext.ts`)으로 제거.** **체크박스: 저장 본문이 살균으로 `data-type` 제거되므로 TaskList/TaskItem `parseHTML`을 class 매처(`ul.task-list`/`li.task-item`)로 오버라이드해 재편집 라운드트립 보존(M10 data-internal 패턴, code-review HIGH 반영).** 툴바 버튼 8종(H3·순서목록·취소선·밑줄·정렬 4종·형광펜·표 삽입+행열 조작·체크박스목록). 공개 `globals.css` `.prose` + 에디터 `admin.css` 스타일(s·u·mark·table·task-list 체크박스 ::before·text-align) — WYSIWYG 일치.
+- **AC**: [x] 8종 툴바 동작 · [x] getHTML 출력이 계약 마크업과 일치(table colgroup/style 없음, taskList class+data-checked) · [x] 공개 `.prose` 스타일 일치 · [x] tsc·build green
+- **소유 파일**: `frontend/components/admin/editor/{BodyEditor,EditorModals,editor-icons}.tsx` 등 editor 디렉터리, `frontend/app/globals.css`, `frontend/app/(admin)/admin.css`, `frontend/package.json`
+
+### M12.2 백엔드 — HtmlSanitizer 허용표 확장 + 정렬 후처리 — M ⭐
+- **작업**: `HtmlSanitizer` safelist에 `u`·`mark` 태그, p/h2/h3/h4에 `style` 속성, ul class·li class+data-checked 추가. 후처리 패스: ① `style`은 `text-align: left|center|right|justify`만 남기고 그 외 속성·값 전부 제거(CSS 인젝션 차단) ② ul class 화이트리스트 `task-list`·li class `task-item`·li `data-checked` 값 검증(true/false). 표는 resizable:false 전제로 기존 허용 유지(필요 시 확인). 살균 테스트: 새 태그/속성 통과 + XSS(style에 `background:url(javascript:)` 등·`<u onclick>`·input 주입) 차단 + 기존 회귀.
+- **AC**: [x] u·mark·정렬·task-list 마크업 살균 통과 · [x] style은 text-align 4값만(allowlist 재조립, 그 외 제거) · [x] input/label/script/on* 차단 · [x] 기존 살균 회귀 0 (34 tests green)
+- **소유 파일**: `backend/.../service/sanitize/HtmlSanitizer.java` + 살균 테스트
+
+### M12.3 [검증] — S
+- **작업**: 각 서식 적용→발행→공개 상세에서 보존·표시 확인(WYSIWYG). 살균 적대 테스트 그린. 단일 gradle clean test + 프론트 build.
+- **AC**: [ ] 8종 발행 후 보존 E2E(실배포 이연) · [x] 살균 적대 테스트(우회·breakout 케이스) · [x] 빌드 green(backend clean test·frontend build)
+
+---
+
 ## 9. 테스트 전략 요약 (NFR-13)
 
 | 레벨 | 대상 | 도입 시점 |

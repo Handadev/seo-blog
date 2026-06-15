@@ -158,4 +158,206 @@ class HtmlSanitizerTest {
         assertThat(out).contains("class=\"btn\"").contains("href=\"https://example.com\"")
                 .contains("CTA");
     }
+
+    // ── M12: 밑줄/형광펜 ──
+
+    @Test
+    void preservesUnderlineTag() {
+        String out = sanitizer.sanitize("<p><u>밑줄</u></p>");
+        assertThat(out).contains("<u>밑줄</u>");
+    }
+
+    @Test
+    void preservesMarkTag() {
+        String out = sanitizer.sanitize("<p><mark>형광펜</mark></p>");
+        assertThat(out).contains("<mark>형광펜</mark>");
+    }
+
+    @Test
+    void stripsAttributesFromUnderlineAndMark() {
+        // u/mark 는 속성 없는 태그 — class/style/on* 은 전부 제거되고 텍스트만 보존.
+        String out = sanitizer.sanitize(
+                "<u class=\"x\" onclick=\"steal()\">밑줄</u><mark style=\"position:fixed\">형광</mark>");
+        assertThat(out).doesNotContain("class=").doesNotContain("onclick")
+                .doesNotContain("steal").doesNotContain("style=");
+        assertThat(out).contains("<u>밑줄</u>").contains("<mark>형광</mark>");
+    }
+
+    // ── M12: 정렬(text-align style 화이트리스트) ──
+
+    @Test
+    void preservesTextAlignCenterOnParagraph() {
+        String out = sanitizer.sanitize("<p style=\"text-align:center\">가운데</p>");
+        assertThat(out).contains("style=\"text-align:center\"").contains("가운데");
+    }
+
+    @Test
+    void preservesTextAlignRightOnHeading() {
+        String out = sanitizer.sanitize("<h2 style=\"text-align:right\">오른쪽</h2>");
+        assertThat(out).contains("style=\"text-align:right\"").contains("오른쪽");
+    }
+
+    @Test
+    void keepsOnlyTextAlignDroppingOtherDeclarations() {
+        // text-align 은 보존, position:fixed 등 다른 선언은 전부 제거.
+        String out = sanitizer.sanitize("<p style=\"text-align:right;position:fixed;color:red\">x</p>");
+        assertThat(out).contains("style=\"text-align:right\"")
+                .doesNotContain("position").doesNotContain("fixed").doesNotContain("color");
+    }
+
+    @Test
+    void dropsInvalidTextAlignValue() {
+        // text-align 이라도 화이트리스트 외 값이면 제거 → style 자체 제거.
+        String out = sanitizer.sanitize("<p style=\"text-align:end\">x</p>");
+        assertThat(out).doesNotContain("style=").contains("x");
+    }
+
+    @Test
+    void blocksCssInjectionInTextAlign() {
+        // text-align 값에 url()/expression()/javascript: 위장 — 화이트리스트 외라 전부 제거.
+        String out = sanitizer.sanitize(
+                "<p style=\"text-align:url(javascript:alert(1))\">a</p>"
+                        + "<h3 style=\"background:url(javascript:alert(1));text-align:left\">b</h3>");
+        assertThat(out).doesNotContain("javascript:").doesNotContain("url(")
+                .doesNotContain("background");
+        // 두 번째는 유효한 text-align:left 가 섞여 있어 그것만 보존되어야 한다.
+        assertThat(out).contains("style=\"text-align:left\"").contains("b");
+        assertThat(out).contains("a");
+    }
+
+    @Test
+    void dropsStyleOnNonAlignableTags() {
+        // style 은 정렬 대상 블록(p/h2/h3/h4)에만 허용 — 그 외 태그엔 애초에 들어오지 못한다(Safelist).
+        String out = sanitizer.sanitize("<blockquote style=\"text-align:center\">인용</blockquote>");
+        assertThat(out).doesNotContain("style=").contains("인용");
+    }
+
+    // ── M12: 체크박스 목록(taskList) ──
+
+    @Test
+    void preservesTaskListMarkup() {
+        String in = "<ul class=\"task-list\"><li class=\"task-item\" data-checked=\"true\">"
+                + "<div><p>할 일</p></div></li></ul>";
+        String out = sanitizer.sanitize(in);
+        assertThat(out).contains("class=\"task-list\"").contains("class=\"task-item\"")
+                .contains("data-checked=\"true\"").contains("<p>할 일</p>");
+    }
+
+    @Test
+    void preservesTaskItemCheckedFalse() {
+        String out = sanitizer.sanitize(
+                "<ul class=\"task-list\"><li class=\"task-item\" data-checked=\"false\">x</li></ul>");
+        assertThat(out).contains("data-checked=\"false\"");
+    }
+
+    @Test
+    void dropsNonBooleanDataChecked() {
+        // data-checked 비-boolean 값은 제거(노드는 유지).
+        String out = sanitizer.sanitize(
+                "<ul class=\"task-list\"><li class=\"task-item\" data-checked=\"maybe\">x</li></ul>");
+        assertThat(out).doesNotContain("data-checked").contains("x");
+    }
+
+    @Test
+    void dropsNonWhitelistedUlAndLiClasses() {
+        // task-list/task-item 외 class 는 제거(노드/텍스트 보존).
+        String out = sanitizer.sanitize(
+                "<ul class=\"evil-list\"><li class=\"evil-item\">항목</li></ul>");
+        assertThat(out).doesNotContain("evil-list").doesNotContain("evil-item").contains("항목");
+    }
+
+    @Test
+    void removesTaskListInputAndLabel() {
+        // TipTap taskList 의 input/label 은 Safelist 비허용 — 발행 본문에서 자동 제거(보안).
+        String in = "<ul class=\"task-list\"><li class=\"task-item\" data-checked=\"true\">"
+                + "<label><input type=\"checkbox\" checked></label><div><p>할 일</p></div></li></ul>";
+        String out = sanitizer.sanitize(in);
+        assertThat(out).doesNotContain("<input").doesNotContain("<label").doesNotContain("checkbox");
+        assertThat(out).contains("class=\"task-item\"").contains("<p>할 일</p>");
+    }
+
+    @Test
+    void stripsOnEventFromTaskItem() {
+        // li 의 on* 핸들러는 제거되고 허용 속성(class·data-checked)만 보존.
+        String out = sanitizer.sanitize(
+                "<ul class=\"task-list\"><li class=\"task-item\" data-checked=\"true\" "
+                        + "onclick=\"steal()\">x</li></ul>");
+        assertThat(out).doesNotContain("onclick").doesNotContain("steal")
+                .contains("class=\"task-item\"").contains("data-checked=\"true\"");
+    }
+
+    // ── M12 보강: style 우회/엣지 회귀 가드 ──
+
+    @Test
+    void dropsTextAlignWithImportant() {
+        // !important 는 허용값(left/center/right/justify) 외 → 전체 제거.
+        String out = sanitizer.sanitize("<p style=\"text-align:right!important\">x</p>");
+        assertThat(out).doesNotContain("style=").doesNotContain("important").contains("x");
+    }
+
+    @Test
+    void dropsTextAlignWithCssComment() {
+        // CSS 주석 삽입(text-align:/**/right) — 값이 토큰 일치 안 함 → 제거.
+        String out = sanitizer.sanitize("<p style=\"text-align:/**/right\">x</p>");
+        assertThat(out).doesNotContain("style=").doesNotContain("/*").contains("x");
+    }
+
+    @Test
+    void styleAttributeBreakoutDoesNotCreateOnclick() {
+        // 속성 breakout 시도 — Jsoup 파싱이 따옴표를 정규화해 onclick 속성이 생기지 않고, text-align 만 남는다.
+        String out = sanitizer.sanitize("<p style=\"text-align:right\" onclick=\"x\">v</p>");
+        assertThat(out).doesNotContain("onclick")
+                .contains("style=\"text-align:right\"").contains("v");
+    }
+
+    @Test
+    void preservesTextAlignLeftAndJustify() {
+        String left = sanitizer.sanitize("<p style=\"text-align:left\">L</p>");
+        String just = sanitizer.sanitize("<p style=\"text-align:justify\">J</p>");
+        assertThat(left).contains("style=\"text-align:left\"").contains("L");
+        assertThat(just).contains("style=\"text-align:justify\"").contains("J");
+    }
+
+    @Test
+    void preservesTextAlignOnH3AndH4() {
+        String h3 = sanitizer.sanitize("<h3 style=\"text-align:center\">3</h3>");
+        String h4 = sanitizer.sanitize("<h4 style=\"text-align:left\">4</h4>");
+        assertThat(h3).contains("<h3 style=\"text-align:center\">").contains("3");
+        assertThat(h4).contains("<h4 style=\"text-align:left\">").contains("4");
+    }
+
+    // ── M12 보강: data-checked 정규화/우회 + 일반 리스트 회귀 ──
+
+    @Test
+    void normalizesUppercaseDataCheckedToLowercase() {
+        // 대문자 TRUE → true 로 재기록(공개 CSS [data-checked="true"] 정합).
+        String out = sanitizer.sanitize(
+                "<ul class=\"task-list\"><li class=\"task-item\" data-checked=\"TRUE\">x</li></ul>");
+        assertThat(out).contains("data-checked=\"true\"").doesNotContain("TRUE");
+    }
+
+    @Test
+    void dataCheckedBreakoutDoesNotCreateOnload() {
+        // breakout 시도 — onload 속성 미생성 + 허용 속성만 보존.
+        String out = sanitizer.sanitize(
+                "<ul class=\"task-list\"><li class=\"task-item\" data-checked=\"true\" "
+                        + "onload=\"x\">v</li></ul>");
+        assertThat(out).doesNotContain("onload").contains("class=\"task-item\"").contains("v");
+    }
+
+    @Test
+    void dropsDataCheckedOnNonTaskItemLi() {
+        // task-item 이 아닌 일반 li 의 data-checked 는 의미 없음 → 제거(B1).
+        String out = sanitizer.sanitize("<ul><li data-checked=\"true\">항목</li></ul>");
+        assertThat(out).doesNotContain("data-checked").contains("<li>항목</li>");
+    }
+
+    @Test
+    void preservesPlainListMarkup() {
+        // class 없는 평범한 ul/ol/li 는 그대로 보존(회귀). 출력 포매팅(개행/들여쓰기) 무관하게 태그·텍스트만 확인.
+        String out = sanitizer.sanitize("<ul><li>하나</li><li>둘</li></ul><ol><li>가</li></ol>");
+        assertThat(out).contains("<ul>").contains("<ol>")
+                .contains("<li>하나</li>").contains("<li>둘</li>").contains("<li>가</li>")
+                .doesNotContain("class=");
+    }
 }
