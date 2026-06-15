@@ -581,6 +581,132 @@
 .admin-root .tt-body ul.task-list li.task-item[data-checked="true"] > div { color: var(--text-faint); text-decoration: line-through; }
 
 /* =========================================================
+   M13 미디어 라이브러리 — 본문 figure · 셀(패널·모달 공용) ·
+   라이브러리 모달 · 업로드 진행 · 사이드 패널.
+   (editor-media.html L10~136 이식, .admin-root 스코프)
+   ========================================================= */
+/* 본문 이미지 figure(에디터·미리보기 WYSIWYG) */
+.admin-root .tt-body figure.tt-figure, .admin-root .prose-preview figure.tt-figure { margin: 18px 0; }
+.admin-root .tt-body figure.tt-figure img, .admin-root .prose-preview figure.tt-figure img {
+  width: 100%; border-radius: 10px; display: block; border: 1px solid var(--border); background: var(--surface-3); margin: 0;
+}
+.admin-root .tt-body figure.tt-figure figcaption, .admin-root .prose-preview figure.tt-figure figcaption {
+  margin-top: 7px; font-size: 12.5px; color: var(--text-faint); text-align: center; outline: none;
+}
+.admin-root .tt-body figure.tt-figure figcaption[data-empty]:empty::before {
+  content: '캡션 입력(선택)'; color: var(--text-faint); opacity: .6;
+}
+
+/* 사이드 패널 개수 배지 */
+.admin-root .media-head-badge {
+  margin-left: auto; font-size: 11px; font-weight: 700; color: var(--accent-strong); background: var(--accent-soft);
+  padding: 2px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; min-width: 22px; text-align: center;
+}
+.admin-root .panel-head .media-head-badge + .chev { margin-left: 8px; }
+.admin-root .media-doc-empty {
+  font-size: 12.5px; color: var(--text-faint); text-align: center; line-height: 1.5; padding: 20px 12px;
+  border: 1px dashed var(--border); border-radius: var(--radius-sm); background: var(--surface-2); margin-bottom: 12px;
+}
+
+/* 라이브러리 셀(패널·모달 공용) */
+.admin-root .lib-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.admin-root .lib-grid.compact { gap: 7px; margin-bottom: 12px; }
+.admin-root .lib-cell {
+  position: relative; aspect-ratio: 4/3; border-radius: 10px; overflow: hidden;
+  border: 1px solid var(--border); background: var(--surface-3); cursor: pointer;
+}
+.admin-root .lib-grid.compact .lib-cell { aspect-ratio: 1; border-radius: 8px; }
+.admin-root .lib-cell img { width: 100%; height: 100%; object-fit: cover; display: block; margin: 0; border-radius: 0; }
+.admin-root .lib-used-badge {
+  position: absolute; top: 7px; left: 7px; z-index: 2; display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10px; font-weight: 800; letter-spacing: .01em; color: #fff; background: var(--ok);
+  padding: 2px 7px 2px 5px; border-radius: 999px; box-shadow: 0 1px 3px rgba(0,0,0,.28);
+}
+.admin-root .lib-used-badge svg { width: 11px; height: 11px; }
+.admin-root .lib-cell-name {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 1px;
+  color: #fff; background: linear-gradient(to top, rgba(0,0,0,0.78), rgba(0,0,0,0.04) 88%, transparent);
+  padding: 20px 9px 7px; pointer-events: none;
+}
+.admin-root .lib-cell-name b { font-size: 11.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-root .lib-cell-name em {
+  font-style: normal; font-size: 10px; font-weight: 500; color: rgba(255,255,255,0.82);
+  font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.admin-root .lib-actions {
+  position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; background: rgba(0,0,0,0.55); opacity: 0; transition: opacity .15s;
+}
+.admin-root .lib-cell:hover .lib-actions { opacity: 1; }
+.admin-root .lib-act {
+  font-family: inherit; font-size: 11.5px; font-weight: 700; color: #1c1c1c; background: #fff; border: none;
+  border-radius: 7px; padding: 6px 13px; cursor: pointer; min-width: 98px; transition: filter .12s, background .12s;
+}
+.admin-root .lib-act:hover { background: #f0f0f0; }
+.admin-root .lib-act.danger { color: #fff; background: var(--danger); }
+.admin-root .lib-act.danger:hover { filter: brightness(1.08); }
+.admin-root .lib-grid.compact .lib-cell-name,
+.admin-root .lib-grid.compact .lib-actions,
+.admin-root .lib-grid.compact .lib-used-badge { display: none; }
+
+/* 라이브러리 모달 — 검색바·탭·더보기·빈상태·foot */
+.admin-root .lib-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.admin-root .lib-search {
+  flex: 1; display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2);
+  transition: border-color .14s, box-shadow .14s, background .14s;
+}
+.admin-root .lib-search:focus-within {
+  border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 20%, transparent);
+}
+.admin-root .lib-search svg { width: 17px; height: 17px; color: var(--text-faint); flex-shrink: 0; }
+.admin-root .lib-search input { flex: 1; border: none; background: none; outline: none; font-size: 14px; color: var(--text); min-width: 0; }
+.admin-root .lib-search input::placeholder { color: var(--text-faint); }
+.admin-root .lib-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.admin-root .lib-tab {
+  font-family: inherit; font-size: 14px; font-weight: 700; color: var(--text-faint); background: none; border: none;
+  padding: 11px 2px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  display: flex; align-items: center; gap: 7px;
+}
+.admin-root .lib-tab:hover { color: var(--text-muted); }
+.admin-root .lib-tab.on { color: var(--text); border-bottom-color: var(--accent); }
+.admin-root .lib-tab-n {
+  font-size: 11px; font-weight: 700; color: var(--text-faint); background: var(--surface-3);
+  border-radius: 999px; padding: 1px 7px; font-variant-numeric: tabular-nums;
+}
+.admin-root .lib-tab.on .lib-tab-n { color: var(--accent-strong); background: var(--accent-soft); }
+.admin-root .lib-more { margin-top: 14px; }
+.admin-root .lib-empty { text-align: center; color: var(--text-faint); padding: 46px 20px; }
+.admin-root .lib-empty .le-ico {
+  width: 46px; height: 46px; margin: 0 auto 14px; border-radius: 13px; background: var(--surface-2);
+  color: var(--text-faint); display: grid; place-items: center;
+}
+.admin-root .lib-empty .le-ico svg { width: 24px; height: 24px; }
+.admin-root .lib-empty .le-ttl { font-size: 14px; font-weight: 700; color: var(--text-muted); margin-bottom: 5px; }
+.admin-root .lib-empty .le-sub { font-size: 12.5px; }
+.admin-root .lib-foot-info { font-size: 12px; color: var(--text-faint); line-height: 1.5; font-variant-numeric: tabular-nums; }
+
+/* 업로드 진행 상태(업로드 모달) — fetch 진행은 indeterminate 바 */
+.admin-root .dz-uploading {
+  display: flex; flex-direction: column; align-items: center; gap: 11px; padding: 26px 22px;
+  border: 1.5px solid var(--border); border-radius: var(--radius); background: var(--surface-2);
+}
+.admin-root .dz-uploading .dzu-name { font-size: 13px; font-weight: 700; color: var(--text); text-align: center; }
+.admin-root .dz-progress { width: 100%; height: 7px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.admin-root .dz-progress > i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.admin-root .dz-progress-indeterminate { width: 40%; animation: dzIndeterminate 1.1s ease-in-out infinite; }
+@keyframes dzIndeterminate {
+  0% { margin-left: -40%; } 100% { margin-left: 100%; }
+}
+
+/* 본문 figure 위치 플래시(locate 액션 — 1.6s amber glow) */
+.admin-root .tt-body figure.tt-figure.media-flash { border-radius: 12px; animation: mediaFlash 1.6s ease; }
+@keyframes mediaFlash {
+  0%,100% { box-shadow: 0 0 0 0 transparent; }
+  12%,42% { box-shadow: 0 0 0 3px var(--accent), 0 0 0 8px var(--accent-soft); }
+}
+
+/* =========================================================
    내부 글 링크 (M10) — 툴바 "내 글" 버튼 · post-link 마크 ·
    검색 모달(.ps-*) · [[ 인라인 팝업(.pi-*)
    ========================================================= */

@@ -9,7 +9,7 @@ import { uploadApi, AdminApiError } from "@/lib/admin";
 import { useToast } from "@/components/admin";
 import { IconImage } from "./editor-icons";
 
-const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 export function ImagePicker({
@@ -29,7 +29,7 @@ export function ImagePicker({
   const handle = async (file: File | null | undefined) => {
     if (!file) return;
     if (!IMAGE_TYPES.includes(file.type)) {
-      toast("JPG·PNG·WebP·GIF 만 업로드할 수 있습니다", "err");
+      toast("JPG·PNG·WebP·AVIF·GIF 만 업로드할 수 있습니다", "err");
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
@@ -38,8 +38,13 @@ export function ImagePicker({
     }
     setBusy(true);
     try {
-      // D3: 커버/OG는 사이트 기본값과 무관하게 webp 고정(카카오·페북 OG 호환성).
-      const res = await uploadApi.uploadImage(file, alt, "webp");
+      // 커버/OG 는 사이트 기본값과 무관하게 webp 고정(M11-D3·M13-D4 — 소셜 스크래퍼 호환).
+      // M13-D7: 커버/OG 업로드도 media 에 기록(usage=cover_og)해 라이브러리에서 재사용 가능.
+      const res = await uploadApi.uploadImage(file, {
+        alt,
+        format: "webp",
+        usage: "cover_og",
+      });
       onUploaded(res.variants.large || res.url);
       toast("이미지가 업로드되었습니다");
     } catch (err) {

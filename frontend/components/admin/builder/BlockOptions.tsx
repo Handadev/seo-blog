@@ -74,7 +74,7 @@ export function BlockOptions({ block, categories, onChange }: Props) {
     if (!file) return;
     setUploading(true);
     try {
-      const res = await uploadImage(file, str(o.alt));
+      const res = await uploadImage(file, { alt: str(o.alt), usage: "cover_og" });
       onChange({ image: res.url });
       toast("이미지를 업로드했습니다");
     } catch (e) {

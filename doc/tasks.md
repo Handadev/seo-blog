@@ -819,6 +819,94 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
+## M13 — 이미지 미디어 라이브러리 (영구·DB 기반)  ✅ 완료(검증됨·실배포 E2E 이연)
+
+> **완료 요약(2026-06-15, team 2워커·opus, 브랜치 feat/m13-media-library)**: 백엔드 `media` 테이블(V3, UNIQUE(content_hash,format)·created_at DESC)·엔티티/JSONB컨버터/리포(dedup·페이징·검색·ref-count LIKE escape)·`AdminUploadController` 확장(filename D8·usage D7·SHA-256 dedup·동시업로드 UNIQUE흡수)·`AdminMediaController`(GET/DELETE 204·409·404)·살균 figure.tt-figure/figcaption(data-media-id 발행제거)·SecurityConfig EDITOR↑ + 프론트 커스텀 Figure 노드(URL기준 사용판정 D2b·라운드트립)·라이브러리 모달(검색·전체/이글 탭·더보기·빈상태3종)·사이드 패널(본문노드 직접도출)·업로드 모달(파일명·진행률·포맷토글)·삭제확인·1.6s 플래시·media API클라이언트. **검증**: 백엔드 290 tests green·프론트 tsc/build green·verifier APPROVE·security LOW(0 blocking)·code-review 0 blocker(MEDIUM 3건 전부 수정: usage계약 cover_og정합·docMedia페이지독립·플래시). 결정 M13-D1~D8. **실환경 E2E(교차포스트 재사용·멀티인스턴스 격리·발행 캡션 보존)는 실배포 시 운영자 검증으로 이연.**
+
+> 목표: 레퍼런스(`doc/reference/admin/assets/editor-media.js` + `editor.html`·`style.css`)의 **미디어 라이브러리** 이식 + **영구화**. 업로드한 이미지를 DB(`media` 테이블)에 기록해, **모든 포스트·모든 세션에 걸쳐** 라이브러리에서 골라 재사용. **figure+figcaption(캡션)** 삽입 + 라이브러리 패널/모달(전체 목록·검색·페이징·삽입·삭제·본문위치) + 업로드 포맷 토글. 현재 실구현은 plain `<img>` + 업로드 후 URL이 본문 HTML에만 존재(DB 기록·목록 UI 없음 — `AdminUploadController`·`LocalStorageService`, 미디어 테이블 부재 확인).
+>
+> **결정(확정):**
+> - **M13-D1 추적 = 영구·DB 기반(B안)**: 업로드 시 `media` 테이블에 기록(url·variants·alt·width·height·format·size_bytes·content_hash·uploaded_by·created_at). 라이브러리는 이 테이블을 페이징 조회 → **다른 포스트에서 올린 이미지도 재사용 가능**(사용자 요구). 멀티 인스턴스는 공유 pg + DB 분리이므로 **테이블이 인스턴스(사이트)별로 격리** — 각 브랜드는 자기 이미지만 본다. "사용/미사용" 판정은 라이브러리 UI 표시용 부가정보일 뿐, 저장 단위는 영구 레코드. (이전 세션-스코프 A안은 교차 포스트 재사용 불가라 폐기.)
+> - **M13-D1b 중복 제거(확정)**: `format=auto`를 **먼저 webp/avif로 해석한 뒤**, **(원본 바이트 SHA-256, 해석된 포맷) 복합 UNIQUE**로 dedup — 같은 파일 같은 포맷 재업로드 시 **기존 레코드 반환**(디스크 중복·UUID 난립 방지). webp/avif 각각 올리면 별도 레코드. 애니메이션 GIF는 passthrough(원본해시 그대로).
+> - **M13-D2 마크업·살균**: `<figure class="tt-figure"><img><figcaption>캡션</figcaption></figure>`. 살균표에 `figure.tt-figure`·`figcaption` 추가(M6-FE-3). `data-media-id`는 **에디터 추적용 → 발행 시 제거**(공개 HTML엔 미노출). figure의 img `src`는 항상 **`media.url`로 고정**.
+> - **M13-D2b 사용 판정 = URL 기준(확정)**: 발행 시 data-media-id가 제거되므로 재편집 시 figure에 id 없음 → "이 글에 사용 중"·"본문 위치"·재편집 복원은 모두 **img src URL ↔ media.url 매칭**으로 판정(data-media-id 의존 금지). 로드 시 URL 매칭으로 data-media-id 재부여.
+> - **M13-D3 커스텀 노드**: TipTap **커스텀 Figure 노드**(편집 가능 figcaption NodeView) — 기본 `@tiptap/extension-image`(plain img) 대체/래핑.
+> - **M13-D4 포맷 토글**: M11 토글(자동/WebP/AVIF/원본) 라이브러리 업로드 흐름에 통합(기존 로직 재사용). 커버/OG는 D3(M11)대로 **저장은 webp 고정** 유지(단 media 기록은 D7대로 함).
+> - **M13-D5 삭제 정책(확정)**: 라이브러리에서 삭제 = `media` 레코드 + 디스크 파일 제거. **단 어느 글 본문에서든 참조 중이면 409 차단/경고** — ref-count는 **`posts.body LIKE '%url%'` 전수 검사**(블로그 규모 충분, 별도 조인테이블 미도입; 비용 문제 시 후속 인덱스/조인테이블). 미참조 자동 정리는 **M14 GC**로 분리.
+> - **M13-D6 백필 없음(확정)**: 마이그레이션 시 기존 글 본문의 과거 이미지를 media로 백필하지 **않음**. 과거 이미지는 기존 글에선 정상 표시되나 라이브러리 목록엔 미노출. media는 M13 이후 신규 업로드부터 기록.
+> - **M13-D7 커버/OG 포함(확정)**: 본문 업로드(`/api/admin/upload`)뿐 아니라 **커버/OG ImagePicker 업로드 경로도 media에 기록** → 라이브러리에서 함께 조회·재사용. (커버/OG 저장 포맷은 webp 고정 유지, 기록만 추가.) 두 업로드 경로가 모두 media insert를 거치도록 공통화.
+> - **M13-D8 파일명 입력(확정)**: 업로드 모달에 **"파일명" 입력칸 추가**(alt 위/아래). 값을 넣으면 그걸 `original_filename`으로, **비우면 첨부한 파일의 원본 파일명**을 사용. 백엔드는 옵션 multipart part `filename` 수신 → `provided.trim()` 비었으면 `FilePart.filename()` 사용. 살균(경로 구분자·제어문자 제거, 길이 캡 예: 120자, 확장자는 실제 저장 포맷 따름). 디스크 key는 기존대로 UUID 샤딩(파일명은 표시·검색용 메타일 뿐, 저장 경로엔 미반영 — 트래버설·충돌 차단).
+>
+> **디자인 출처(확정 시안)**: `doc/reference/admin/editor-media.html`(마크업·CSS) + `doc/reference/admin/assets/editor-media-permanent.js`(UI 로직, 영구 모델). 프론트는 이 시안을 React/TipTap으로 이식한다. (구 `editor-media.js`·`editor.html`는 세션 스코프 잔재 — 참고만.)
+
+### M13.1 백엔드 — media 테이블 + 업로드 기록 + 갤러리 API — L ⭐ ⚠️
+- **작업**: ① 마이그레이션(`V3__media.sql`) — `media`(id·url·variants(jsonb)·alt·width·height·format·size_bytes·content_hash·original_filename·uploaded_by·source(body|cover_og)·created_at, **(content_hash, format) 복합 UNIQUE**, created_at desc 인덱스). ② `Media` 엔티티 + R2DBC 리포지토리. ③ **업로드 기록 공통화** — 본문 업로드(`AdminUploadController`/`ImageProcessingService`)와 **커버/OG ImagePicker 업로드 경로 둘 다** media insert를 거치게(D7). dedup은 (원본해시, 해석된 포맷) 복합키 — 충돌 시 기존 반환. original_filename 해석(D8: 입력값 trim 비었으면 FilePart.filename(), 살균·길이 캡). ④ 갤러리 API: `GET /api/admin/media`(페이징·최신순, 옵션 검색 q=filename/alt) → 목록, `DELETE /api/admin/media/{id}`(**`posts.body LIKE '%url%'` ref-count 검사** 후 파일+레코드 삭제, 참조 중이면 409). ⑤ `HtmlSanitizer` — figcaption 태그(텍스트)·`ALLOWED_FIGURE_CLASSES`={embed,tt-figure}, `data-media-id` 미허용(발행 시 제거). 권한 EDITOR↑(SecurityConfig). 백필 없음(D6). 테스트(insert·dedup·페이징·검색·삭제 ref-count 차단/허용·커버OG 경로 기록·살균 figure.tt-figure 통과/data-media-id 제거/figure.embed 회귀/XSS).
+- **AC**: [ ] 본문·커버/OG 업로드 모두 media insert + dedup(같은 파일·포맷 재업로드=기존 레코드) · [ ] `GET /api/admin/media` 페이징·검색 · [ ] `DELETE` ref-count(참조 중 409·미참조 삭제) · [ ] figure.tt-figure>img+figcaption 살균 통과·data-media-id 제거·figure.embed 회귀 0·XSS 차단 · [ ] 멀티 인스턴스 DB 격리
+
+### M13.2 프론트 — 커스텀 Figure 노드 + DB 라이브러리 UI + 포맷 토글 — L ⭐
+- **작업**: 확정 시안(`editor-media.html` + `editor-media-permanent.js`)을 React/TipTap으로 이식. ① 커스텀 Figure 노드(img+편집가능 figcaption, data-media-id, parseHTML 재편집 라운드트립; 사용판정은 D2b URL 기준). ② 라이브러리 모달 — 검색바+업로드버튼, 탭(전체/이 글에 사용), 썸네일 그리드(사용중 배지·하단 파일명/메타·호버 액션 삽입/본문위치/삭제), **더 보기 페이징**(`GET /api/admin/media`), 빈 상태 3종(검색없음/이글없음/전체없음). ③ 사이드 패널 — 이 글 이미지 컴팩트 그리드 + 개수 배지 + "라이브러리 열기". ④ 업로드 모달 — 드롭존+진행률, **파일명 입력(D8)**, alt, M11 포맷 토글; 성공 시 목록 prepend+본문 삽입. ⑤ 삭제 확인 모달(참조 가드 409 → 토스트). ⑥ 공개 `globals.css` `.prose figure.tt-figure`/`figcaption` + 에디터 `admin.css` 스타일(시안 CSS 이식). ⑦ lib/admin media API 클라이언트.
+- **참조(시안)**: `doc/reference/admin/editor-media.html`(L10~136 CSS·L374 패널·L468 업로드모달·L521 라이브러리모달·L548 삭제모달), `doc/reference/admin/assets/editor-media-permanent.js`(전체 UI 로직).
+- **AC**: [ ] figure+figcaption 삽입·캡션 편집 · [ ] 라이브러리 모달 DB 조회(전체/이글 탭·검색·더보기·교차 포스트 재사용) · [ ] 파일명 입력(미입력 시 원본명) · [ ] 포맷 토글 · [ ] 삭제 ref-count 토스트 · [ ] 재편집 라운드트립(URL 매칭) · [ ] 공개 WYSIWYG · [ ] tsc·build green
+
+### M13.3 [검증] — S
+- **작업**: 포스트A 업로드→발행. 포스트B 새 글에서 **라이브러리 열어 A의 이미지 골라 삽입**→캡션→발행→공개 상세 표시(figcaption 보존). 같은 파일 재업로드 dedup 확인. 참조 중 이미지 삭제 차단(409). 재편집 라운드트립. 살균 회귀. 멀티 인스턴스 격리(인스턴스2에서 인스턴스1 이미지 안 보임).
+- **AC**: [ ] 교차 포스트 재사용 E2E · [ ] dedup 동작 · [ ] 참조 중 삭제 차단 · [ ] 캡션 발행 후 보존 · [ ] 빌드 green
+
+---
+
+## M14 — orphan 업로드 파일 GC (별도·후속)  📋 계획(미착수)
+
+> 목표: **어느 글 본문에서도 참조되지 않는 미디어**(디스크 `/uploads` 파일 + `media` 레코드)를 안전하게 정리. 파괴적 작업이라 에디터 기능과 분리해 독립 설계·검증.
+>
+> **결정(확정):** M13이 영구 `media` 테이블을 두지만, 레코드 존재 ≠ 본문 참조다 — 라이브러리에 올렸다 어느 글에도 안 쓴 이미지(미참조 레코드)와, 본문에서 뺐지만 파일이 남은 orphan이 누적된다. GC는 ① 전(全) 글 본문 스캔으로 참조 집합 산출 → ② `media` 레코드·디스크 파일과 차집합 = 미참조 → 정리. **공유 파일 삭제 위험(여러 글 참조)** 때문에 ref-count 방식 필수. M13.1의 `DELETE` 즉시삭제(참조 중 차단)와 상보적 — GC는 미참조분의 일괄·자동 정리 담당.
+
+### M14.1 백엔드 — orphan 스캔·정리 배치 — M ⚠️
+- **작업**: 전(全) 글 본문(+커버·OG·설정 이미지) 스캔 → 참조된 `/uploads` 상대경로 집합 산출 → 스토리지 파일 목록 **및 `media` 레코드**와 차집합 = 미참조(orphan 파일 + 미참조 레코드) → 파일·레코드 함께 정리. **안전장치**: ① dry-run 기본(목록만 로그) ② 보존기간(예: 업로드 N일 미만 제외 — 작성 중 글·방금 올린 라이브러리 이미지 보호) ③ 삭제 로그·복구 가이드. 수동 트리거 or cron. 멀티 인스턴스(공유 pg/업로드 분리) 고려.
+- **AC**: [ ] 참조 집합 정확(본문·커버·OG·설정 전부) · [ ] dry-run·보존기간 가드 · [ ] 사용 중 파일 미삭제(오삭제 0) · [ ] 로그
+
+### M14.2 [검증] — S
+- **작업**: 시드+업로드 후 orphan 생성→dry-run 확인→실삭제→참조 파일 보존 확인. 작성 중(보존기간 내) 파일 미삭제.
+- **AC**: [ ] orphan만 삭제 · [ ] 참조·신규 파일 보존
+
+---
+
+## M15 — 공개 다크 테마 팔레트 갱신 (Dimmed Gray)  📋 계획(미착수)
+
+> 목표: 레퍼런스 `doc/reference/assets/style.css`의 다크 테마 수정 반영 — 기존 **웜/저명도(bg `oklch(0.165 .005 60)`, hue~60 brown)**에서 **"Dimmed Gray"(쿨 그레이 hue 255·한 단계 밝게: bg `0.25`·surface `0.298`·border `0.4`·text-faint `0.67`, accent-soft 쿨)**로 교체. 카테고리색(`--auto`/`--it`)·광고토큰(`--ad-*`)도 동반 조정(레퍼런스 diff 참조).
+>
+> **결정/주의**: 실구현 다크 테마는 **두 곳**에 있다 — ① `frontend/app/globals.css`의 정적 `html[data-theme="dark"]` 블록(폴백) ② **`frontend/lib/theme.ts buildTokens`의 dark 분기**(테마 스튜디오 DB 테마가 globals를 런타임 덮어씀 — 현재 `--bg=oklch(0.165 …)`·gray hue를 accent에서 유도). **두 곳을 함께 고쳐야** DB 테마가 옛 팔레트로 되돌리지 않는다. 레퍼런스는 다크 표면 hue를 accent와 분리해 **고정 쿨 그레이(255)**로 둠 — buildTokens의 hue 유도 로직 변경 여부 결정 필요(고정 255 vs accent유래 유지+명도만 상향).
+> **참조**: `doc/reference/assets/style.css` diff(`html[data-theme="dark"]` 블록). 같은 파일의 부수 변경 2건은 별도 판단 — ⓐ `.mark.has-img`(이미지 로고가 모노그램 대체, M9 브랜딩 — 실구현 반영 여부 확인) ⓑ `.legal-page` 블록 **삭제**(레퍼런스 정리 — 실구현 법적페이지 스타일은 별도 위치라 영향 확인).
+
+### M15.1 프론트 — 다크 팔레트 globals.css + buildTokens 동기 — S
+- **작업**: `globals.css` `html[data-theme="dark"]` 토큰을 레퍼런스 Dimmed Gray 값으로 교체. `lib/theme.ts buildTokens` dark 분기를 같은 명도/hue 정책으로 맞춤(테마 스튜디오 미리보기↔공개↔폴백 3자 일치). 라이트는 무변경. (선택) `.mark.has-img` 이미지 로고 CSS 확인·반영.
+- **AC**: [ ] 공개 다크 모드가 Dimmed Gray로 표시 · [ ] 테마 스튜디오 DB 테마 적용 시에도 새 명도 유지(옛 0.165 회귀 없음) · [ ] 라이트 무변경 · [ ] WYSIWYG(미리보기=공개)
+
+### M15.2 [검증] — S
+- **작업**: 공개/관리자 다크 토글, 테마 스튜디오 저장 후 공개 다크 표시 대조. 대비(가독성) 확인.
+- **AC**: [ ] 다크 토글·테마저장 후 새 팔레트 · [ ] 대비 적정
+
+---
+
+## M16 — 사이트 설명(기본 메타 설명) 동적화  📋 계획(미착수)
+
+> 목표: 브랜드 설정에 **사이트 설명(site description / 태그라인)** 필드 추가 — 현재 `lib/site.ts`의 `SITE_DESCRIPTION` **하드코딩 상수**를 사이트명(M9)처럼 DB(`branding`) 기반 동적값으로 전환. **사이트 전역 기본 메타 설명**(검색 스니펫·og:description)이며, 글 단위 SEO 메타 설명과는 별개.
+>
+> **결정**: 메타용 설명(1~2문장, 권장 ≤160자)으로 둔다. 미설정 시 `SITE_DESCRIPTION` 상수로 graceful fallback. branding JSON에 `description` 추가(공개 노출 — 이미 branding은 PUBLIC_KEY).
+
+### M16.1 백엔드 — BrandingConfig.description — XS
+- **작업**: `BrandingConfig` record(+ 프론트 `lib/admin/settings.ts BrandingConfig`)에 `description`(String, 선택) 추가. `SettingsAdminService.validateBranding`에 길이 검증(예: ≤200, trim, 빈값 null). nameKo 필수 정책 불변.
+- **AC**: [ ] description 저장/조회 · [ ] 길이 초과 422 · [ ] 미설정 허용(null)
+
+### M16.2 프론트 — getSiteDescription + 소비처 연결 + BrandTab 칸 — S
+- **작업**: `getSiteDescription()`(async, `branding.description` → 없으면 `SITE_DESCRIPTION` 상수, `getSiteName`과 동형). 소비처 4곳을 동적값으로 교체(상수 fallback 유지): `app/layout.tsx`(루트 메타), `app/(public)/page.tsx`(홈), `app/rss.xml/route.ts`(피드 설명), `lib/seo/metadata.ts`(기본 description). `BrandTab`에 "사이트 설명" textarea + 힌트(검색·SNS 공유 기본 설명, ~160자). 탭별 저장(M-settings) 흐름 그대로(브랜드 섹션에 포함).
+- **AC**: [ ] BrandTab에서 편집·저장 · [ ] 홈·루트 메타·og:description·rss에 동적 반영 · [ ] 미설정 시 상수 fallback · [ ] tsc·build green
+
+### M16.3 [검증] — XS
+- **작업**: 설명 변경→저장→홈 메타/og·rss 반영 확인(캐시 settings 태그 무효화). 미설정 fallback.
+- **AC**: [ ] 변경 반영 E2E · [ ] fallback 동작
+
+---
+
 ## 9. 테스트 전략 요약 (NFR-13)
 
 | 레벨 | 대상 | 도입 시점 |

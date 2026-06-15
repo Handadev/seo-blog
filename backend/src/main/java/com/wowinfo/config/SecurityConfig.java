@@ -121,8 +121,9 @@ public class SecurityConfig {
                         .pathMatchers("/api/admin/users/**", "/api/admin/categories/**", "/api/admin/tags/**",
                                 "/api/admin/settings/**", "/api/admin/home-layout/**", "/api/admin/theme/**")
                         .hasRole(SUPER_ADMIN)
-                        // ── EDITOR 이상: 글 CRUD·업로드·본인 계정 ──
-                        .pathMatchers("/api/admin/posts/**", "/api/admin/upload/**", "/api/admin/me/**")
+                        // ── EDITOR 이상: 글 CRUD·업로드·미디어 라이브러리(M13)·본인 계정 ──
+                        .pathMatchers("/api/admin/posts/**", "/api/admin/upload/**",
+                                "/api/admin/media/**", "/api/admin/me/**")
                         .hasAnyRole(EDITOR, SUPER_ADMIN)
                         // 그 외 /api/admin/** 는 최소 인증.
                         .pathMatchers("/api/admin/**").authenticated()

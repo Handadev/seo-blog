@@ -30,6 +30,8 @@ import { SITE_URL } from "@/lib/site";
 import { BodyEditor } from "./BodyEditor";
 import { ReviewForm } from "./ReviewForm";
 import { SettingsPanel, SeoPanel } from "./SidePanels";
+import { MediaPanel } from "./MediaPanel";
+import { MediaContext, type MediaController } from "./media-context";
 import { PreviewPane } from "./PreviewPane";
 import type { PostFormState } from "./form-types";
 import { emptyForm } from "./form-types";
@@ -60,6 +62,8 @@ export function PostEditor({
   const [publishOpen, setPublishOpen] = useState(false);
   const [reviewWarnOpen, setReviewWarnOpen] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  // 미디어 라이브러리 컨트롤러 — BodyEditor 가 publish, MediaPanel 이 consume(M13).
+  const [mediaController, setMediaController] = useState<MediaController | null>(null);
 
   // 사용자가 slug 를 직접 편집했는지 — 편집 후엔 제목 자동생성 잠금.
   const slugTouched = useRef(Boolean(initial?.slug));
@@ -375,7 +379,11 @@ export function PostEditor({
                     titleFallback={titleFallback}
                   />
                 )}
-                <BodyEditor value={form.body} onChange={setBody} />
+                <BodyEditor
+                  value={form.body}
+                  onChange={setBody}
+                  onMediaController={setMediaController}
+                />
                 <div className="field">
                   <label className="label">
                     발췌 (dek) <span className="count">{form.dek.length}/200</span>
@@ -400,6 +408,11 @@ export function PostEditor({
               categories={categories}
               excludeId={postId ?? undefined}
             />
+            {mediaController && (
+              <MediaContext.Provider value={mediaController}>
+                <MediaPanel />
+              </MediaContext.Provider>
+            )}
             <SeoPanel form={form} patch={patch} />
           </div>
         </div>

@@ -73,7 +73,10 @@ export function BrandTab({ value, onChange }: BrandTabProps) {
     const setBusy = kind === "logo" ? setUploadingLogo : setUploadingFav;
     setBusy(true);
     try {
-      const result = await uploadImage(file, kind === "logo" ? "사이트 로고" : "파비콘");
+      const result = await uploadImage(file, {
+        alt: kind === "logo" ? "사이트 로고" : "파비콘",
+        usage: "cover_og",
+      });
       if (kind === "logo") {
         onChange({ logoUrl: result.url, logoMode: "image" });
         toast("로고 이미지를 업로드했습니다");

@@ -12,6 +12,7 @@ import com.wowinfo.domain.jsonb.SpecGroup;
 import com.wowinfo.domain.jsonb.SpecTable;
 import com.wowinfo.domain.jsonb.StringList;
 import com.wowinfo.domain.jsonb.ThemeConfig;
+import com.wowinfo.domain.jsonb.UrlMap;
 import io.r2dbc.postgresql.codec.Json;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.data.convert.ReadingConverter;
@@ -51,7 +52,9 @@ public final class JsonbConverters {
                 // site_setting[home_layout]
                 new HomeLayoutWriter(mapper), new HomeLayoutReader(mapper),
                 // site_setting[theme_config]
-                new ThemeConfigWriter(mapper), new ThemeConfigReader(mapper));
+                new ThemeConfigWriter(mapper), new ThemeConfigReader(mapper),
+                // media.variants (사이즈명→URL 맵, M13)
+                new UrlMapWriter(mapper), new UrlMapReader(mapper));
     }
 
     // ── 공통 직렬화 헬퍼 ──────────────────────────────────────────────────
@@ -110,6 +113,12 @@ public final class JsonbConverters {
         @Override public Json convert(ThemeConfig s) { return toJson(m, s, "theme_config"); }
     }
 
+    @WritingConverter
+    static final class UrlMapWriter implements Converter<UrlMap, Json> {
+        private final ObjectMapper m; UrlMapWriter(ObjectMapper m) { this.m = m; }
+        @Override public Json convert(UrlMap s) { return toJson(m, s.value(), "variants"); }
+    }
+
     // ── 읽기: Json → 카리어 ──────────────────────────────────────────────
 
     @ReadingConverter
@@ -160,6 +169,19 @@ public final class JsonbConverters {
                 return m.readValue(s.asArray(), ThemeConfig.class);
             } catch (IOException e) {
                 throw new UncheckedIOException("JSONB 역직렬화 실패: ThemeConfig", e);
+            }
+        }
+    }
+
+    @ReadingConverter
+    static final class UrlMapReader implements Converter<Json, UrlMap> {
+        private final ObjectMapper m; UrlMapReader(ObjectMapper m) { this.m = m; }
+        @Override public UrlMap convert(Json s) {
+            try {
+                return new UrlMap(m.readValue(s.asArray(),
+                        new TypeReference<java.util.LinkedHashMap<String, String>>() {}));
+            } catch (IOException e) {
+                throw new UncheckedIOException("JSONB 역직렬화 실패: variants", e);
             }
         }
     }

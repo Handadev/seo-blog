@@ -101,7 +101,10 @@ export function UserModal({
   const pickAvatar = async (file: File) => {
     setUploading(true);
     try {
-      const res = await uploadApi.uploadImage(file, displayName || username);
+      const res = await uploadApi.uploadImage(file, {
+        alt: displayName || username,
+        usage: "cover_og",
+      });
       setAvatar(res.variants.thumb || res.url);
       toast("아바타를 업로드했습니다");
     } catch {

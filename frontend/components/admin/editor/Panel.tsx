@@ -12,11 +12,14 @@ export function Panel({
   icon,
   defaultOpen = false,
   children,
+  headerExtra,
 }: {
   title: ReactNode;
   icon?: ReactNode;
   defaultOpen?: boolean;
   children: ReactNode;
+  /** 제목과 chevron 사이 보조 요소(예: 개수 배지 — M13). */
+  headerExtra?: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
@@ -36,6 +39,7 @@ export function Panel({
       >
         {icon}
         {title}
+        {headerExtra}
         <span className="chev"><IconChevronDown /></span>
       </div>
       <div className="panel-body">{children}</div>

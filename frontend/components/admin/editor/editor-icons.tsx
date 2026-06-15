@@ -104,6 +104,21 @@ export const IconTrash = (p: IconProps) => (
   <Svg {...p}><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" /></Svg>
 );
 
+// ── M13 미디어 라이브러리 ───────────────────────────────────────
+export const IconSearch = (p: IconProps) => (
+  <Svg {...p}><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></Svg>
+);
+export const IconCheck = (p: IconProps) => (
+  <Svg strokeWidth={3} {...p}><path d="M5 13l4 4L19 7" /></Svg>
+);
+export const IconWarning = (p: IconProps) => (
+  <Svg {...p}><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></Svg>
+);
+// 라이브러리 토글 버튼(reference tt-library).
+export const IconLibrary = (p: IconProps) => (
+  <Svg {...p}><rect x="3" y="7" width="13" height="13" rx="2" /><path d="M8 7V4.5A1.5 1.5 0 0 1 9.5 3H20a1 1 0 0 1 1 1v10.5A1.5 1.5 0 0 1 19.5 16H17" /></Svg>
+);
+
 // "내 글" 버튼 — 문서 + 링크(reference btn-insert-post).
 export const IconPostLink = (p: IconProps) => (
   <Svg {...p}>
