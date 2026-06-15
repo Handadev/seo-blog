@@ -15,7 +15,11 @@ const nextConfig: NextConfig = {
   async rewrites() {
     const backend = process.env.DEV_API_PROXY;
     if (!backend) return [];
-    return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];
+    return [
+      { source: "/api/:path*", destination: `${backend}/api/:path*` },
+      // 업로드 이미지(/uploads/*)도 dev 엔 nginx 가 없어 백엔드(local 정적 핸들러)로 프록시.
+      { source: "/uploads/:path*", destination: `${backend}/uploads/:path*` },
+    ];
   },
 };
 
