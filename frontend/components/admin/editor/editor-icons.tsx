@@ -56,6 +56,54 @@ export const IconMinus = (p: IconProps) => (
 export const IconUpload = (p: IconProps) => (
   <Svg {...p}><path d="M12 5v10M7 10l5-5 5 5M5 19h14" /></Svg>
 );
+// ── M12 텍스트 서식 8종 ─────────────────────────────────────────
+export const IconStrike = (p: IconProps) => (
+  <Svg {...p}><path d="M4 12h16M7 7a4 3 0 0 1 4-2h3a3 3 0 0 1 1 5M9 14a3 3 0 0 0 1 4h3a4 3 0 0 0 4-2" /></Svg>
+);
+export const IconUnderline = (p: IconProps) => (
+  <Svg {...p}><path d="M7 4v6a5 5 0 0 0 10 0V4M5 20h14" /></Svg>
+);
+export const IconHighlight = (p: IconProps) => (
+  <Svg {...p}><path d="M4 20h16" /><path d="M9 16l-3 1 1-3 8-8 2 2-8 8z" /><path d="M13 6l2 2" /></Svg>
+);
+export const IconOrderedList = (p: IconProps) => (
+  <Svg {...p}><path d="M10 6h11M10 12h11M10 18h11M4 5h1v4M4 9h2M4 14h2a1 1 0 0 1 0 2l-2 2h2" /></Svg>
+);
+export const IconAlignLeft = (p: IconProps) => (
+  <Svg {...p}><path d="M4 6h16M4 12h10M4 18h13" /></Svg>
+);
+export const IconAlignCenter = (p: IconProps) => (
+  <Svg {...p}><path d="M4 6h16M7 12h10M5 18h14" /></Svg>
+);
+export const IconAlignRight = (p: IconProps) => (
+  <Svg {...p}><path d="M4 6h16M10 12h10M7 18h13" /></Svg>
+);
+export const IconAlignJustify = (p: IconProps) => (
+  <Svg {...p}><path d="M4 6h16M4 12h16M4 18h16" /></Svg>
+);
+export const IconTable = (p: IconProps) => (
+  <Svg {...p}><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M3 10h18M3 15h18M9 4v16M15 4v16" /></Svg>
+);
+export const IconChecklist = (p: IconProps) => (
+  <Svg {...p}><path d="M11 6h10M11 12h10M11 18h10" /><path d="M3 6l1.5 1.5L7 5M3 17l1.5 1.5L7 16" /></Svg>
+);
+// 표 행/열 조작용 ± 미니 아이콘.
+export const IconRowAdd = (p: IconProps) => (
+  <Svg {...p}><rect x="3" y="4" width="18" height="6" rx="1" /><path d="M12 14v6M9 17h6" /></Svg>
+);
+export const IconRowDel = (p: IconProps) => (
+  <Svg {...p}><rect x="3" y="4" width="18" height="6" rx="1" /><path d="M9 17h6" /></Svg>
+);
+export const IconColAdd = (p: IconProps) => (
+  <Svg {...p}><rect x="4" y="3" width="6" height="18" rx="1" /><path d="M17 9v6M14 12h6" /></Svg>
+);
+export const IconColDel = (p: IconProps) => (
+  <Svg {...p}><rect x="4" y="3" width="6" height="18" rx="1" /><path d="M14 12h6" /></Svg>
+);
+export const IconTrash = (p: IconProps) => (
+  <Svg {...p}><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" /></Svg>
+);
+
 // "내 글" 버튼 — 문서 + 링크(reference btn-insert-post).
 export const IconPostLink = (p: IconProps) => (
   <Svg {...p}>

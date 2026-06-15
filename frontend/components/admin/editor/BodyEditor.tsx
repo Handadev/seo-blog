@@ -15,6 +15,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
+import TextAlign from "@tiptap/extension-text-align";
+import Highlight from "@tiptap/extension-highlight";
+import { TableRow } from "@tiptap/extension-table-row";
+import { TableHeader } from "@tiptap/extension-table-header";
+import { TableCell } from "@tiptap/extension-table-cell";
+import { TaskList } from "@tiptap/extension-task-list";
+import { TaskItem } from "@tiptap/extension-task-item";
 import { uploadApi, AdminApiError } from "@/lib/admin";
 import type { AdminPostSummary } from "@/lib/admin";
 import { useToast } from "@/components/admin";
@@ -23,12 +30,28 @@ import {
   IconImage,
   IconQuote,
   IconList,
+  IconOrderedList,
   IconCta,
   IconEmbed,
   IconCallout,
   IconPostLink,
+  IconStrike,
+  IconUnderline,
+  IconHighlight,
+  IconAlignLeft,
+  IconAlignCenter,
+  IconAlignRight,
+  IconAlignJustify,
+  IconTable,
+  IconChecklist,
+  IconRowAdd,
+  IconRowDel,
+  IconColAdd,
+  IconColDel,
+  IconTrash,
 } from "./editor-icons";
 import { CtaBlock, EmbedBlock, CalloutBlock, toEmbedSrc } from "./nodes";
+import { TableClean } from "./table-ext";
 import { PostLink } from "./post-link";
 import {
   PostLinkSuggestion,
@@ -117,6 +140,45 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
       // eslint-disable-next-line react-hooks/refs
       PostLinkSuggestion.configure({ controller }),
       Image.configure({ inline: false, HTMLAttributes: { loading: "lazy" } }),
+      // 밑줄 <u> 는 StarterKit 가 이미 포함(toggleUnderline 제공). 형광펜 <mark>(멀티컬러 OFF — 단색 mark 만).
+      Highlight.configure({ multicolor: false }),
+      // 정렬 — 출력은 style="text-align:…"(기본). 결정 M12-1: 살균이 4값만 통과.
+      TextAlign.configure({ types: ["heading", "paragraph"] }),
+      // 표 — TableClean(renderHTML 에서 colgroup·style 제거, 계약 정합). resizable:false 로
+      // 컬럼 리사이즈 비활성(colwidth 미생성). class="tt-table" 부여(WYSIWYG 스타일).
+      TableClean.configure({ resizable: false, HTMLAttributes: { class: "tt-table" } }),
+      TableRow,
+      TableHeader,
+      TableCell,
+      // 체크박스 목록 — <ul class="task-list"><li class="task-item" data-checked>.
+      // 에디터에선 기본 input 체크박스로 상호작용, 발행 시 살균이 input/label 제거 후
+      // 공개 .prose 가 data-checked 로 CSS 체크박스 렌더(결정 M12-2).
+      //
+      // parseHTML 오버라이드(class 매처 추가): 저장된 본문은 살균으로 data-type 이 제거되고
+      // <ul class="task-list">·<li class="task-item" data-checked> 만 남는다(계약). TaskList/
+      // TaskItem 기본 parseHTML 은 [data-type] 으로만 매칭하므로, 그 마크업을 다시 편집 열면
+      // 일반 불릿목록으로 파싱돼 체크상태·노드타입이 소실된다(매 편집마다 열화). class 매처를
+      // 추가해 저장본을 taskList/taskItem 으로 복원한다(checked 속성은 data-checked 를 읽으므로
+      // 그대로 보존). data-type 매처도 함께 둬 신규 작성·붙여넣기 본문과의 왕복도 유지한다.
+      // class 매처는 StarterKit bulletList/listItem(기본 priority 50) 보다 먼저 ul/li 를
+      // 선점해야 한다 — priority 60. (priority 가 낮으면 일반 불릿목록으로 파싱돼 stray
+      // 빈 <ul> 이 끼고 체크상태가 소실된다. 라운드트립 테스트로 확인.)
+      TaskList.extend({
+        parseHTML() {
+          return [
+            { tag: "ul.task-list", priority: 60 },
+            { tag: `ul[data-type="${this.name}"]` },
+          ];
+        },
+      }).configure({ HTMLAttributes: { class: "task-list" } }),
+      TaskItem.extend({
+        parseHTML() {
+          return [
+            { tag: "li.task-item", priority: 60 },
+            { tag: `li[data-type="${this.name}"]`, priority: 51 },
+          ];
+        },
+      }).configure({ HTMLAttributes: { class: "task-item" }, nested: true }),
       CtaBlock,
       EmbedBlock,
       CalloutBlock,
@@ -352,19 +414,37 @@ function Toolbar({
     </button>
   );
 
+  const inTable = editor.isActive("table");
+
   return (
     <div className="tt-toolbar" role="toolbar" aria-label="서식">
       {btn(editor.isActive("bold"), "굵게", () => editor.chain().focus().toggleBold().run(), <b>B</b>)}
       {btn(editor.isActive("italic"), "기울임", () => editor.chain().focus().toggleItalic().run(), <i>I</i>)}
+      {btn(editor.isActive("underline"), "밑줄", () => editor.chain().focus().toggleUnderline().run(), <IconUnderline />)}
+      {btn(editor.isActive("strike"), "취소선", () => editor.chain().focus().toggleStrike().run(), <IconStrike />)}
+      {btn(editor.isActive("highlight"), "형광펜", () => editor.chain().focus().toggleHighlight().run(), <IconHighlight />)}
       <span className="tt-sep" />
       {btn(
         editor.isActive("heading", { level: 2 }),
-        "제목",
+        "제목 1 (H2)",
         () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
         <>H<sub style={{ fontSize: 9 }}>2</sub></>,
       )}
+      {btn(
+        editor.isActive("heading", { level: 3 }),
+        "제목 2 (H3)",
+        () => editor.chain().focus().toggleHeading({ level: 3 }).run(),
+        <>H<sub style={{ fontSize: 9 }}>3</sub></>,
+      )}
       {btn(editor.isActive("blockquote"), "인용", () => editor.chain().focus().toggleBlockquote().run(), <IconQuote />)}
       {btn(editor.isActive("bulletList"), "목록", () => editor.chain().focus().toggleBulletList().run(), <IconList />)}
+      {btn(editor.isActive("orderedList"), "순서 목록", () => editor.chain().focus().toggleOrderedList().run(), <IconOrderedList />)}
+      {btn(editor.isActive("taskList"), "체크박스 목록", () => editor.chain().focus().toggleTaskList().run(), <IconChecklist />)}
+      <span className="tt-sep" />
+      {btn(editor.isActive({ textAlign: "left" }), "왼쪽 정렬", () => editor.chain().focus().setTextAlign("left").run(), <IconAlignLeft />)}
+      {btn(editor.isActive({ textAlign: "center" }), "가운데 정렬", () => editor.chain().focus().setTextAlign("center").run(), <IconAlignCenter />)}
+      {btn(editor.isActive({ textAlign: "right" }), "오른쪽 정렬", () => editor.chain().focus().setTextAlign("right").run(), <IconAlignRight />)}
+      {btn(editor.isActive({ textAlign: "justify" }), "양쪽 정렬", () => editor.chain().focus().setTextAlign("justify").run(), <IconAlignJustify />)}
       <span className="tt-sep" />
       {btn(editor.isActive("link"), "링크", onLink, <IconLink />)}
       <button
@@ -378,10 +458,33 @@ function Toolbar({
         <span>내 글</span>
       </button>
       {btn(false, "이미지", onImage, <IconImage />)}
+      {btn(
+        false,
+        "표 삽입 (3×3)",
+        () =>
+          editor
+            .chain()
+            .focus()
+            .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+            .run(),
+        <IconTable />,
+      )}
       <span className="tt-sep" />
       {btn(false, "버튼(CTA)", onCta, <IconCta />)}
       {btn(false, "임베드", onEmbed, <IconEmbed />)}
       {btn(false, "콜아웃(제휴 고지)", () => editor.chain().focus().setCalloutBlock().run(), <IconCallout />)}
+
+      {/* 표 안에 캐럿이 있을 때만 행·열 조작 버튼 노출. */}
+      {inTable && (
+        <>
+          <span className="tt-sep" />
+          {btn(false, "행 추가", () => editor.chain().focus().addRowAfter().run(), <IconRowAdd />)}
+          {btn(false, "행 삭제", () => editor.chain().focus().deleteRow().run(), <IconRowDel />)}
+          {btn(false, "열 추가", () => editor.chain().focus().addColumnAfter().run(), <IconColAdd />)}
+          {btn(false, "열 삭제", () => editor.chain().focus().deleteColumn().run(), <IconColDel />)}
+          {btn(false, "표 삭제", () => editor.chain().focus().deleteTable().run(), <IconTrash />)}
+        </>
+      )}
     </div>
   );
 }

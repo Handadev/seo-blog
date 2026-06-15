@@ -549,6 +549,38 @@
 .admin-root .tt-body.ProseMirror:focus { outline: none; }
 
 /* =========================================================
+   M12 텍스트 서식 8종 — 에디터(tt-body) WYSIWYG.
+   취소선 s · 밑줄 u · 형광펜 mark · 표 · 체크박스 목록.
+   공개 .prose 와 시각 정합(발행 후 동일하게 보이도록).
+   ========================================================= */
+.admin-root .tt-body s, .admin-root .tt-body del { text-decoration: line-through; }
+.admin-root .tt-body u { text-decoration: underline; text-underline-offset: 2px; }
+.admin-root .tt-body mark {
+  background: color-mix(in oklch, var(--accent) 30%, transparent);
+  color: inherit; padding: 0.05em 0.15em; border-radius: 3px;
+}
+.admin-root .tt-body h3 { font-size: 19px; margin: 22px 0 8px; }
+/* 표 — class="tt-table"(TableClean). resizable:false 라 화면도 colgroup 폭 고정 없음. */
+.admin-root .tt-body table.tt-table {
+  width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 15px; table-layout: fixed;
+}
+.admin-root .tt-body table.tt-table td, .admin-root .tt-body table.tt-table th {
+  border: 1px solid var(--border); padding: 8px 11px; text-align: left; vertical-align: top; position: relative;
+}
+.admin-root .tt-body table.tt-table th { background: var(--surface-2); font-weight: 700; }
+/* 셀 선택(테이블 편집) 하이라이트. */
+.admin-root .tt-body table.tt-table .selectedCell::after {
+  content: ""; position: absolute; inset: 0; background: color-mix(in oklch, var(--accent) 16%, transparent); pointer-events: none;
+}
+/* 체크박스 목록 — 에디터에선 기본 input 체크박스(상호작용). */
+.admin-root .tt-body ul.task-list { list-style: none; padding-left: 4px; }
+.admin-root .tt-body ul.task-list li.task-item { display: flex; align-items: flex-start; gap: 9px; margin: 6px 0; }
+.admin-root .tt-body ul.task-list li.task-item > label { flex-shrink: 0; margin-top: 3px; user-select: none; }
+.admin-root .tt-body ul.task-list li.task-item > label > input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+.admin-root .tt-body ul.task-list li.task-item > div { flex: 1; min-width: 0; }
+.admin-root .tt-body ul.task-list li.task-item[data-checked="true"] > div { color: var(--text-faint); text-decoration: line-through; }
+
+/* =========================================================
    내부 글 링크 (M10) — 툴바 "내 글" 버튼 · post-link 마크 ·
    검색 모달(.ps-*) · [[ 인라인 팝업(.pi-*)
    ========================================================= */
