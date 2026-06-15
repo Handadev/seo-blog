@@ -26,4 +26,19 @@ public interface StorageService {
      * 서버 절대경로를 노출하지 않는다(security-spec §7).
      */
     String urlFor(String key);
+
+    /**
+     * 공개 URL 을 저장 상대 key 로 되돌린다({@link #urlFor(String)} 의 역). public base URL 접두를 제거한
+     * 상대경로를 반환하며, 접두가 없으면 {@link Optional#empty()}(자사 스토리지 URL 아님 — 삭제 대상 아님).
+     * 미디어 삭제(M13)에서 DB 에 저장된 url/variants 를 디스크 key 로 환원하는 데 쓴다.
+     */
+    java.util.Optional<String> keyFor(String url);
+
+    /**
+     * 주어진 상대 key 의 파일을 삭제한다(M13). 파일이 없으면 조용히 통과(멱등). 경로 트래버설(`..`)은 거부.
+     *
+     * @param key 삭제 상대 key (스토리지 루트 기준)
+     * @return 삭제 완료 시그널(파일 부재 포함)
+     */
+    Mono<Void> delete(String key);
 }

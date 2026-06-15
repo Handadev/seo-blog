@@ -243,10 +243,19 @@ export interface PreviewTokenResult {
   expiresAt: string;
 }
 
-// ── upload ────────────────────────────────────────────────────
+// ── upload / media (M13) ──────────────────────────────────────
 
-/** POST /api/admin/upload 응답 (api-spec §5 / UploadResult). */
+/** 저장 포맷 개별 override(M11·M13-D4). "auto" = 사이트 설정 기본값(미전송). */
+export type ImageFormat = "auto" | "webp" | "avif" | "original";
+
+/**
+ * POST /api/admin/upload 응답 (api-spec §5 / UploadResult).
+ * M13: 영구 media 레코드 식별·메타(id·filename·format·sizeBytes·createdAt) 포함 —
+ * 업로드 직후 라이브러리 목록에 prepend 할 수 있도록 MediaItem 과 동형으로 확장.
+ */
 export interface UploadResult {
+  /** media 레코드 id(M13 — 라이브러리 추적·삭제). */
+  id: number;
   url: string;
   variants: {
     thumb: string;
@@ -256,6 +265,53 @@ export interface UploadResult {
   width: number;
   height: number;
   alt: string;
+  /** 원본/표시 파일명(D8). */
+  filename: string;
+  /** 실제 저장 포맷("webp"|"avif"|"original" — auto 는 서버가 해석). */
+  format: string;
+  /** 저장 바이트 수. */
+  sizeBytes: number;
+  /** ISO-8601 UTC. */
+  createdAt: string;
+}
+
+/** 라이브러리 미디어 레코드 (GET /api/admin/media item). */
+export interface MediaItem {
+  id: number;
+  url: string;
+  variants: {
+    thumb: string;
+    body: string;
+    large: string;
+  };
+  alt: string;
+  width: number;
+  height: number;
+  /** 저장 포맷("webp"|"avif"|"original"). */
+  format: string;
+  sizeBytes: number;
+  filename: string;
+  /** ISO-8601 UTC. */
+  createdAt: string;
+}
+
+/** GET /api/admin/media 응답 — 페이징(최신순). */
+export interface MediaListResponse {
+  items: MediaItem[];
+  page: number;
+  size: number;
+  total: number;
+  hasMore: boolean;
+}
+
+/** GET /api/admin/media 쿼리 파라미터. */
+export interface MediaListParams {
+  /** 0-base. */
+  page?: number;
+  /** 기본 24. */
+  size?: number;
+  /** 파일명·alt 부분일치 검색어. */
+  q?: string;
 }
 
 // ── 에러 ──────────────────────────────────────────────────────

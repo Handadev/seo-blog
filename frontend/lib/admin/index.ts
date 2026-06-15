@@ -13,6 +13,7 @@ import * as auth from "./auth";
 import * as me from "./me";
 import * as posts from "./posts";
 import * as upload from "./upload";
+import * as media from "./media";
 
 export { adminFetch, AdminApiError, setAuthExpiredHandler } from "./client";
 export type { AdminFetchOptions } from "./client";
@@ -23,6 +24,7 @@ export const adminApi = {
   me,
   posts,
   upload,
+  media,
 };
 
 // 개별 함수 직접 import 도 지원(트리셰이킹 친화).
@@ -30,6 +32,8 @@ export * as authApi from "./auth";
 export * as meApi from "./me";
 export * as postsApi from "./posts";
 export * as uploadApi from "./upload";
+export * as mediaApi from "./media";
+export type { UploadOptions, UploadUsage } from "./upload";
 
 // 타입 전량 재수출.
 export type * from "./types";

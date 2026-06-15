@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>글 작성 — 와우인포 Admin</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<link rel="stylesheet" href="assets/admin.css">
+<style>
+/* ===== 내 글 삽입 — 툴바 버튼 ===== */
+.tt-btn.tt-labeled{ width:auto; gap:5px; padding:0 11px; font-size:12.5px; font-weight:700; color:var(--accent-strong); background:var(--accent-soft); }
+.tt-btn.tt-labeled:hover{ color:var(--accent-strong); filter:brightness(.97); }
+.tt-btn.tt-labeled svg{ width:15px; height:15px; }
+
+/* ===== 본문 내부 링크 ===== */
+.tt-body a{ color:var(--accent-strong); text-underline-offset:2px; text-decoration-color:color-mix(in oklch,var(--accent) 45%,transparent); }
+.tt-body a.post-link{ text-decoration:none; font-weight:600; background:var(--accent-soft); color:var(--accent-strong); padding:1px 7px 1px 5px; border-radius:6px; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+.tt-body a.post-link::before{ content:""; display:inline-block; width:12px; height:12px; margin-right:5px; vertical-align:-1px; background:currentColor; -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Cpath d='M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1'/%3E%3C/svg%3E") center/contain no-repeat; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Cpath d='M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1'/%3E%3C/svg%3E") center/contain no-repeat; }
+
+/* ===== 검색 모달 ===== */
+.ps-search{ display:flex; align-items:center; gap:9px; height:44px; padding:0 13px; border:1px solid var(--border-strong); border-radius:var(--radius-sm); background:var(--surface-2); }
+.ps-search:focus-within{ border-color:var(--accent); background:var(--surface); }
+.ps-search svg{ width:18px; height:18px; color:var(--text-faint); flex-shrink:0; }
+.ps-input{ flex:1; border:none; background:none; outline:none; font-size:14.5px; color:var(--text); }
+.ps-hint-row{ display:flex; justify-content:space-between; align-items:center; margin:11px 2px 9px; font-size:12px; }
+.ps-kbd-hint kbd{ font-family:inherit; background:var(--surface-3); border:1px solid var(--border); border-radius:4px; padding:0 5px; font-size:11px; margin:0 1px; }
+.ps-list{ display:flex; flex-direction:column; gap:3px; max-height:46vh; overflow-y:auto; margin:0 -6px; padding:2px 6px; }
+.ps-row{ display:flex; align-items:center; gap:12px; text-align:left; width:100%; padding:9px 10px; border:1px solid transparent; border-radius:var(--radius-sm); background:none; cursor:pointer; }
+.ps-row.active{ background:var(--surface-2); border-color:var(--border); }
+.ps-thumb{ width:34px; height:34px; border-radius:8px; flex-shrink:0; display:grid; place-items:center; }
+.ps-thumb svg{ width:18px; height:18px; }
+.ps-thumb.t-auto{ color:var(--auto); background:color-mix(in oklch,var(--auto) 13%,transparent); }
+.ps-thumb.t-it{ color:var(--it); background:color-mix(in oklch,var(--it) 14%,transparent); }
+.ps-thumb.t-review{ color:var(--accent-strong); background:var(--accent-soft); }
+.ps-main{ min-width:0; flex:1; display:flex; flex-direction:column; gap:4px; }
+.ps-title{ font-size:13.5px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ps-meta{ display:flex; align-items:center; gap:8px; }
+.ps-meta .chip{ font-size:10.5px; padding:1px 7px; }
+.ps-meta .faint{ font-size:11.5px; }
+.ps-url{ font-size:11.5px; color:var(--text-faint); white-space:nowrap; flex-shrink:0; }
+.ps-go{ font-size:11.5px; font-weight:700; color:var(--accent-strong); background:var(--accent-soft); padding:3px 9px; border-radius:6px; flex-shrink:0; opacity:0; }
+.ps-row.active .ps-go{ opacity:1; }
+.ps-empty{ text-align:center; color:var(--text-faint); font-size:13px; padding:34px 0; }
+@media (max-width:640px){ .ps-url{ display:none; } }
+
+/* ===== [[ 인라인 팝업 ===== */
+.pi-pop{ position:fixed; z-index:200; width:344px; max-width:calc(100vw - 24px); background:var(--surface); border:1px solid var(--border-strong); border-radius:var(--radius-sm); box-shadow:var(--shadow-lg); opacity:0; transform:translateY(-4px); pointer-events:none; transition:opacity .12s, transform .12s; overflow:hidden; }
+.pi-pop.open{ opacity:1; transform:none; pointer-events:auto; }
+.pi-pop-head{ font-size:11px; font-weight:700; letter-spacing:.02em; color:var(--text-faint); padding:8px 12px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:6px; }
+.pi-pop-head b{ color:var(--accent-strong); font-family:ui-monospace,monospace; }
+.pi-pop-list{ max-height:248px; overflow-y:auto; padding:5px; display:flex; flex-direction:column; gap:2px; }
+.pi-row{ display:flex; align-items:center; gap:9px; text-align:left; width:100%; padding:8px 9px; border:none; border-radius:7px; background:none; cursor:pointer; }
+.pi-row.active{ background:var(--accent-soft); }
+.pi-dot{ width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+.pi-dot.d-auto{ background:var(--auto); } .pi-dot.d-it{ background:var(--it); } .pi-dot.d-review{ background:var(--accent); }
+.pi-title{ flex:1; min-width:0; font-size:13px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pi-row.active .pi-title{ color:var(--accent-strong); }
+.pi-cat{ font-size:11px; flex-shrink:0; }
+.pi-empty{ padding:18px 12px; text-align:center; font-size:12.5px; color:var(--text-faint); }
+
+/* ===== 본문 이미지(figure) ===== */
+.tt-body figure.tt-figure{ margin:18px 0; }
+.tt-body figure.tt-figure img{ width:100%; border-radius:10px; display:block; border:1px solid var(--border); background:var(--surface-3); }
+.tt-body figure.tt-figure figcaption{ margin-top:7px; font-size:12.5px; color:var(--text-faint); text-align:center; }
+.tt-body figure.tt-figure figcaption[data-empty]:empty::before{ content:'캡션 입력(선택)'; color:var(--text-faint); opacity:.6; }
+.tt-body figure.tt-figure.media-flash{ border-radius:12px; animation:mediaFlash 1.6s ease; }
+@keyframes mediaFlash{ 0%,100%{ box-shadow:0 0 0 0 transparent; } 12%,42%{ box-shadow:0 0 0 3px var(--accent), 0 0 0 8px var(--accent-soft); } }
+
+/* hidden 속성을 권위 있게 — .lib-grid/.btn/.alert 의 display 가 [hidden] 을 덮어쓰는 문제 방지 */
+[hidden]{ display:none !important; }
+.modal-head h3{ white-space:nowrap; }
+
+/* ===== 라이브러리 패널 (사이드바) — 이 글 범위만 ===== */
+.media-head-badge{ margin-left:auto; font-size:11px; font-weight:700; color:var(--accent-strong); background:var(--accent-soft); padding:2px 9px; border-radius:999px; font-variant-numeric:tabular-nums; min-width:22px; text-align:center; }
+.panel-head .media-head-badge + .chev{ margin-left:8px; }
+.media-doc-empty{ font-size:12.5px; color:var(--text-faint); text-align:center; line-height:1.5; padding:20px 12px; border:1px dashed var(--border); border-radius:var(--radius-sm); background:var(--surface-2); margin-bottom:12px; }
+
+/* ===== 라이브러리 셀 (사이드바·모달 공용) ===== */
+.lib-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.lib-grid.compact{ gap:7px; margin-bottom:12px; }
+.lib-cell{ position:relative; aspect-ratio:4/3; border-radius:10px; overflow:hidden; border:1px solid var(--border); background:var(--surface-3); cursor:pointer; }
+.lib-grid.compact .lib-cell{ aspect-ratio:1; border-radius:8px; }
+.lib-cell img{ width:100%; height:100%; object-fit:cover; display:block; }
+/* 사용 중 배지 */
+.lib-used-badge{ position:absolute; top:7px; left:7px; z-index:2; display:inline-flex; align-items:center; gap:3px; font-size:10px; font-weight:800; letter-spacing:.01em; color:#fff; background:var(--ok); padding:2px 7px 2px 5px; border-radius:999px; box-shadow:0 1px 3px rgba(0,0,0,.28); }
+.lib-used-badge svg{ width:11px; height:11px; }
+/* 하단 파일명·메타 라벨 (상시 노출) */
+.lib-cell-name{ position:absolute; left:0; right:0; bottom:0; z-index:2; display:flex; flex-direction:column; gap:1px; color:#fff; background:linear-gradient(to top,rgba(0,0,0,0.78),rgba(0,0,0,0.04) 88%,transparent); padding:20px 9px 7px; pointer-events:none; }
+.lib-cell-name b{ font-size:11.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lib-cell-name em{ font-style:normal; font-size:10px; font-weight:500; color:rgba(255,255,255,0.82); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* 호버 액션 오버레이 */
+.lib-actions{ position:absolute; inset:0; z-index:3; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; background:rgba(0,0,0,0.55); opacity:0; transition:opacity .15s; }
+.lib-cell:hover .lib-actions{ opacity:1; }
+.lib-act{ font-family:inherit; font-size:11.5px; font-weight:700; color:#1c1c1c; background:#fff; border:none; border-radius:7px; padding:6px 13px; cursor:pointer; min-width:98px; transition:filter .12s, background .12s; }
+.lib-act:hover{ background:#f0f0f0; }
+.lib-act.danger{ color:#fff; background:var(--danger); }
+.lib-act.danger:hover{ filter:brightness(1.08); }
+.lib-grid.compact .lib-cell-name, .lib-grid.compact .lib-actions, .lib-grid.compact .lib-used-badge{ display:none; }
+
+/* ===== 라이브러리 모달 ===== */
+.lib-modal{ max-width:560px; }
+.lib-bar{ display:flex; align-items:center; gap:10px; padding:16px 20px 0; }
+.lib-search{ flex:1; display:flex; align-items:center; gap:9px; height:40px; padding:0 12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface-2); transition:border-color .14s, box-shadow .14s, background .14s; }
+.lib-search:focus-within{ border-color:var(--accent); background:var(--surface); box-shadow:0 0 0 3px color-mix(in oklch,var(--accent) 20%,transparent); }
+.lib-search svg{ width:17px; height:17px; color:var(--text-faint); flex-shrink:0; }
+.lib-search input{ flex:1; border:none; background:none; outline:none; font-size:14px; color:var(--text); min-width:0; }
+.lib-search input::placeholder{ color:var(--text-faint); }
+.lib-tabs{ display:flex; gap:20px; padding:0 20px; border-bottom:1px solid var(--border); margin-top:14px; }
+.lib-tab{ font-family:inherit; font-size:14px; font-weight:700; color:var(--text-faint); background:none; border:none; padding:13px 2px; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; display:flex; align-items:center; gap:7px; }
+.lib-tab:hover{ color:var(--text-muted); }
+.lib-tab.on{ color:var(--text); border-bottom-color:var(--accent); }
+.lib-tab-n{ font-size:11px; font-weight:700; color:var(--text-faint); background:var(--surface-3); border-radius:999px; padding:1px 7px; font-variant-numeric:tabular-nums; }
+.lib-tab.on .lib-tab-n{ color:var(--accent-strong); background:var(--accent-soft); }
+.lib-more{ margin-top:14px; }
+.lib-empty{ text-align:center; color:var(--text-faint); padding:46px 20px; }
+.lib-empty .le-ico{ width:46px; height:46px; margin:0 auto 14px; border-radius:13px; background:var(--surface-2); color:var(--text-faint); display:grid; place-items:center; }
+.lib-empty .le-ico svg{ width:24px; height:24px; }
+.lib-empty .le-ttl{ font-size:14px; font-weight:700; color:var(--text-muted); margin-bottom:5px; }
+.lib-empty .le-sub{ font-size:12.5px; }
+.lib-foot-info{ font-size:12px; color:var(--text-faint); line-height:1.5; font-variant-numeric:tabular-nums; }
+
+/* ===== 업로드 중 상태 (업로드 모달) ===== */
+.dz-uploading{ display:flex; flex-direction:column; align-items:center; gap:11px; padding:26px 22px; border:1.5px solid var(--border); border-radius:var(--radius); background:var(--surface-2); }
+.dz-uploading .dzu-name{ font-size:13px; font-weight:700; color:var(--text); text-align:center; }
+.dz-progress{ width:100%; height:7px; border-radius:999px; background:var(--surface-3); overflow:hidden; }
+.dz-progress > i{ display:block; height:100%; width:0; background:var(--accent); border-radius:999px; transition:width .12s linear; }
+.dz-uploading .dzu-pct{ font-size:12px; font-weight:600; color:var(--text-faint); font-variant-numeric:tabular-nums; }
+.btn:disabled{ opacity:.55; cursor:default; }
+.btn.primary:disabled{ filter:none; }
+
+/* 좁은 화면: 모달 그리드 2열 */
+@media (max-width:640px){
+  .lib-grid{ grid-template-columns:repeat(2,1fr); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar">
+    <div class="sb-brand">
+      <span class="mark">W</span>
+      <div class="sub-wrap"><div class="name">와우<b>인포</b></div><div class="sub">ADMIN</div></div>
+    </div>
+    <nav class="sb-nav">
+      <a class="sb-link" href="dashboard.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <span>대시보드</span>
+      </a>
+      <a class="sb-link" href="posts.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h9l5 5v13a0 0 0 0 1 0 0H5a0 0 0 0 1 0 0z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></svg>
+        <span>글 목록</span>
+      </a>
+      <a class="sb-newpost active" href="editor.html" style="background:var(--accent)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+        <span>새 글 작성</span>
+      </a>
+      <div class="sb-group-label">관리</div>
+      <a class="sb-link" href="home-builder.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></svg><span>홈 구성</span></a>
+      <a class="sb-link" href="theme.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r="1.4"/><circle cx="17.5" cy="10.5" r="1.4"/><circle cx="8.5" cy="7.5" r="1.4"/><circle cx="6.5" cy="12.5" r="1.4"/><path d="M12 2a10 10 0 0 0 0 20 2.4 2.4 0 0 0 2-3.9 2.4 2.4 0 0 1 2-3.9h1.5a3.5 3.5 0 0 0 3.5-3.5A9 9 0 0 0 12 2z"/></svg><span>테마</span></a>
+      <a class="sb-link" href="categories.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>카테고리</span></a>
+      <a class="sb-link" href="tags.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h16M4 15h16M10 4L8 20M16 4l-2 16"/></svg><span>태그</span></a>
+      <a class="sb-link" href="accounts.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 6.5a3 3 0 0 1 0 5.6M18 19a5 5 0 0 0-3-4.5"/></svg><span>관리자 계정</span></a>
+      <a class="sb-link" href="settings.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a1.5 1.5 0 0 0 .3 1.6l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.5 1.5 0 0 0-2.5 1v.2a2 2 0 0 1-4 0V20a1.5 1.5 0 0 0-2.5-1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.5 1.5 0 0 0-1-2.5H4a2 2 0 0 1 0-4h.2a1.5 1.5 0 0 0 1-2.5l-.1-.1A2 2 0 1 1 7.9 4.3l.1.1a1.5 1.5 0 0 0 2.5-1V3a2 2 0 0 1 4 0v.2a1.5 1.5 0 0 0 2.5 1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.5 1.5 0 0 0-.3 1.6z"/></svg><span>사이트 설정</span></a>
+    </nav>
+    <div class="sb-foot">
+      <div class="sb-account" data-menu="user-menu-tpl">
+        <span class="avatar">김</span>
+        <div class="who"><div class="nm">김편집</div><div class="rl"><span class="badge role-super">SUPER_ADMIN</span></div></div>
+        <span class="chev faint">⌄</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn bare sm" data-sb-toggle aria-label="사이드바 접기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      <div>
+        <div class="page-title">새 글 작성</div>
+        <div class="crumbs"><a href="posts.html">글 목록</a> › 새 글</div>
+      </div>
+      <div class="topbar-tools">
+        <button class="icon-btn theme-btn" data-theme-toggle aria-label="테마 전환">
+          <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
+          <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.5A8.5 8.5 0 1 1 11.5 3a6.5 6.5 0 0 0 9.5 9.5z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="page-body">
+      <!-- sticky editor head -->
+      <div class="editor-head">
+        <input class="input title-input" placeholder="제목을 입력하세요" value="현대차, 차세대 전기 SUV '아이오닉 9' 공개… 1회 충전 540km">
+        <div class="row">
+          <div class="flex items-center gap-8">
+            <span class="label" style="margin:0">레이아웃</span>
+            <div class="seg" data-on-change>
+              <button class="on" data-val="standard">일반</button>
+              <button data-val="single">싱글페이지</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-8">
+            <span class="cbx" data-review-toggle><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg></span>
+            <span class="label" style="margin:0;cursor:pointer" onclick="this.previousElementSibling.click()">리뷰 항목</span>
+          </div>
+          <div class="autosave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> 자동저장됨 · 오후 12:34</div>
+          <div class="flex items-center gap-8" style="margin-left:auto">
+            <a class="btn" href="../article.html" target="_blank"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>미리보기</a>
+            <button class="btn" data-toast="임시저장되었습니다">임시저장</button>
+            <button class="btn primary" data-open-modal="publish-modal">발행</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- two column -->
+      <div class="editor-grid">
+        <!-- LEFT: body -->
+        <div class="editor-panel">
+          <div>
+            <div class="tt-toolbar">
+              <button class="tt-btn" data-toggle-on title="굵게"><b>B</b></button>
+              <button class="tt-btn" data-toggle-on title="기울임"><i>I</i></button>
+              <span class="tt-sep"></span>
+              <button class="tt-btn" data-toggle-on title="제목">H<sub style="font-size:9px">2</sub></button>
+              <button class="tt-btn" data-toggle-on title="인용"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7H4v6h3l-2 4h2l2-4V7zm9 0h-3v6h3l-2 4h2l2-4V7z"/></svg></button>
+              <button class="tt-btn" data-toggle-on title="목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
+              <span class="tt-sep"></span>
+              <button class="tt-btn" title="링크" data-open-modal="link-modal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></button>
+              <button class="tt-btn tt-labeled" id="btn-insert-post" title="내가 발행한 글 삽입 · 본문에서 [[ 입력으로도 가능합니다"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h9l5 5v13H5z"/><path d="M14 3v5h5"/><path d="M9.5 14.5a2 2 0 0 0 2.8 0l1-1a2 2 0 0 0-2.8-2.8M11.5 13.5a2 2 0 0 0-2.8 0l-1 1a2 2 0 0 0 2.8 2.8"/></svg><span>내 글</span></button>
+              <button class="tt-btn" title="이미지" data-open-modal="image-modal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></button>
+              <button class="tt-btn" id="tt-library" title="라이브러리 · 첨부 이미지 관리"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 7V4.5A1.5 1.5 0 0 1 9.5 3H20a1 1 0 0 1 1 1v10.5A1.5 1.5 0 0 1 19.5 16H17"/></svg></button>
+              <span class="tt-sep"></span>
+              <button class="tt-btn" title="버튼(CTA)" data-toast="CTA 버튼 삽입 — 데모"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="8" rx="3"/></svg></button>
+              <button class="tt-btn" title="임베드" data-toast="임베드 삽입 — 데모"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 5v14l11-7z"/></svg></button>
+            </div>
+            <div class="tt-body" contenteditable="true" spellcheck="false">
+              <p>현대자동차가 6일 차세대 대형 전기 SUV '아이오닉 9'을 공식 공개했다. 브랜드의 전용 전기차 플랫폼 'E-GMP'를 한층 다듬은 신형 구조를 적용해, 1회 충전으로 최대 540km를 달릴 수 있다고 회사 측은 밝혔다.</p>
+              <figure class="tt-figure" data-media-id="m1"><img alt="아이오닉 9 정측면"><figcaption>새롭게 다듬은 E-GMP 플랫폼 기반의 아이오닉 9 외장 디자인</figcaption></figure>
+              <h2>3열까지 여유로운 실내</h2>
+              <p>휠베이스를 늘려 3열 공간을 대폭 키운 점도 눈에 띈다. 성인이 장시간 앉아도 무리가 없도록 설계했으며, 2열 독립 시트와 통풍 기능을 전 트림에 기본 적용했다.</p>
+              <figure class="tt-figure" data-media-id="m3"><img alt="800V 충전 포트"><figcaption>800V 초고속 충전을 지원하는 충전 포트</figcaption></figure>
+              <blockquote>"아이오닉 9은 단순한 큰 전기차가 아니라, 가족의 이동 방식을 다시 정의하려는 시도입니다."</blockquote>
+              <figure class="tt-figure" data-media-id="m6"><img alt="리어 픽셀 램프"><figcaption>파라메트릭 픽셀 디자인의 리어 콤비네이션 램프</figcaption></figure>
+              <span class="cta-block">사전계약 알림 신청 →</span>
+              <div class="embed"><span>▶ YouTube 임베드 · 공개 행사 영상</span></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="label">발췌 (dek) <span class="count" id="dek-count"></span></label>
+            <textarea class="textarea" maxlength="200" data-count="#dek-count" placeholder="목록과 상단에 노출되는 요약문">800V 초고속 충전 플랫폼을 새롭게 다듬고 3열 공간을 대폭 키웠다. 국내 출시가와 사전계약 일정을 정리했다.</textarea>
+          </div>
+
+          <!-- ===== REVIEW FORM (레이아웃 · 리뷰 항목 체크 시 본문 상단 노출) ===== -->
+          <div class="card hide" data-review-only style="order:-1">
+            <div class="card-head"><h3>리뷰 · 스펙 정보</h3><span class="more faint">본문 상단에 표시됩니다</span></div>
+            <div class="card-pad">
+              <div class="field">
+                <label class="label">총점 <span class="faint" style="font-weight:500">(0~5, 0.5 단위)</span></label>
+                <div class="flex items-center gap-12">
+                  <input class="input" type="number" min="0" max="5" step="0.5" value="4.5" style="width:90px">
+                  <span style="font-size:15px;font-weight:700">/ 5</span>
+                  <span class="stars">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4l5.5-.5z"/></svg>
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4l5.5-.5z"/></svg>
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4l5.5-.5z"/></svg>
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4l5.5-.5z"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4l5.5-.5z"/></svg>
+                  </span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="label">항목별 점수</label>
+                <div data-rep-list>
+                  <div class="rep-row"><input class="input kv-key" value="주행 성능"><div class="score-bar" style="flex:1"><i style="width:90%"></i></div><input class="input" type="number" min="0" max="5" step="0.5" value="4.5" style="width:74px"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div>
+                  <div class="rep-row"><input class="input kv-key" value="실내 공간"><div class="score-bar" style="flex:1"><i style="width:96%"></i></div><input class="input" type="number" min="0" max="5" step="0.5" value="4.8" style="width:74px"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div>
+                  <div class="rep-row"><input class="input kv-key" value="충전 편의"><div class="score-bar" style="flex:1"><i style="width:84%"></i></div><input class="input" type="number" min="0" max="5" step="0.5" value="4.2" style="width:74px"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div>
+                  <button class="btn sm" data-add-row="#tpl-score" data-rep-list><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>항목 추가</button>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label class="label" style="color:var(--ok)">좋았던 점</label>
+                  <div data-rep-list>
+                    <div class="rep-row"><input class="input" value="압도적인 3열 거주성"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div>
+                    <div class="rep-row"><input class="input" value="800V 초고속 충전"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div>
+                    <button class="btn sm" data-add-row="#tpl-pro" data-rep-list><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>추가</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="label" style="color:var(--danger)">아쉬운 점</label>
+                  <div data-rep-list>
+                    <div class="rep-row"><input class="input" value="다소 높은 시작 가격"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div>
+                    <button class="btn sm" data-add-row="#tpl-con" data-rep-list><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>추가</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label class="label">퀵스펙 (키-값)</label>
+                  <div data-rep-list>
+                    <div class="rep-row"><input class="input kv-key" value="가격"><input class="input" value="7,000만원대~"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div>
+                    <div class="rep-row"><input class="input kv-key" value="좌석"><input class="input" value="6/7인승"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div>
+                    <button class="btn sm" data-add-row="#tpl-kv" data-rep-list><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>추가</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="label">스펙표 (키-값)</label>
+                  <div data-rep-list>
+                    <div class="rep-row"><input class="input kv-key" value="배터리"><input class="input" value="110.3 kWh"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div>
+                    <div class="rep-row"><input class="input kv-key" value="주행거리"><input class="input" value="540 km"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div>
+                    <button class="btn sm" data-add-row="#tpl-kv" data-rep-list><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>추가</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: settings -->
+        <div>
+          <!-- 발행 설정 -->
+          <div class="panel open">
+            <div class="panel-head"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> 발행 설정 <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></span></div>
+            <div class="panel-body">
+              <div class="field">
+                <label class="label">상태</label>
+                <div class="seg accent" style="display:flex"><button class="on" style="flex:1">발행</button><button style="flex:1">임시저장</button></div>
+              </div>
+              <div class="field">
+                <label class="label">예약 발행 일시 <span class="faint" style="font-weight:500">(KST)</span></label>
+                <input class="input" type="datetime-local" value="2026-06-12T09:00">
+                <p class="hint">미래 시각으로 설정하면 해당 시각에 자동 발행됩니다.</p>
+              </div>
+              <div class="field">
+                <label class="label">카테고리 <span class="req">*</span></label>
+                <select class="select"><option>자동차</option><option>IT·테크</option><option>리뷰</option><option>전기차</option><option>모빌리티</option></select>
+              </div>
+              <div class="field">
+                <label class="label">태그 <span class="faint" style="font-weight:500">(Enter로 추가)</span></label>
+                <div class="tag-input">
+                  <span class="tag-pill">#아이오닉9<span class="x">✕</span></span>
+                  <span class="tag-pill">#현대차<span class="x">✕</span></span>
+                  <span class="tag-pill">#전기차<span class="x">✕</span></span>
+                  <input placeholder="태그 입력…">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 커버 이미지 -->
+          <div class="panel open">
+            <div class="panel-head"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg> 커버 이미지 <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></span></div>
+            <div class="panel-body">
+              <div class="cover-preview" style="margin-bottom:12px">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>
+                <button class="btn sm change" data-toast="이미지 업로드 — 데모">변경</button>
+              </div>
+              <div class="field">
+                <label class="label">대체 텍스트 (alt)</label>
+                <input class="input" placeholder="이미지를 설명하는 문구" value="현대차 아이오닉 9의 외장 디자인">
+                <p class="hint">미지정 시 제목을 alt로 사용합니다.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 라이브러리 (첨부 이미지) -->
+          <div class="panel open" id="media-panel">
+            <div class="panel-head"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 7V4.5A1.5 1.5 0 0 1 9.5 3H20a1 1 0 0 1 1 1v10.5A1.5 1.5 0 0 1 19.5 16H17"/></svg> 라이브러리 <span class="media-head-badge" id="media-head-badge" hidden>미사용 0</span> <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></span></div>
+            <div class="panel-body">
+              <div class="lib-grid compact" id="media-grid"></div>
+              <div class="media-doc-empty" id="media-doc-empty" hidden>이 글에 삽입된 이미지가 없습니다.</div>
+              <button class="btn block" id="open-library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>라이브러리 열기</button>
+            </div>
+          </div>
+
+          <!-- SEO 설정 -->
+          <div class="panel">
+            <div class="panel-head"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg> SEO 설정 <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></span></div>
+            <div class="panel-body">
+              <div class="field">
+                <label class="label">메타 제목 <span class="count" id="mt-count"></span></label>
+                <input class="input" maxlength="60" data-count="#mt-count" value="현대차 아이오닉 9 공개 — 1회 충전 540km | 와우인포">
+              </div>
+              <div class="field">
+                <label class="label">메타 설명 <span class="count" id="md-count"></span></label>
+                <textarea class="textarea" maxlength="160" data-count="#md-count" style="min-height:64px">800V 초고속 충전과 넓어진 3열. 아이오닉 9의 제원·가격·사전계약 일정을 정리했습니다.</textarea>
+              </div>
+              <div class="field">
+                <label class="label">OG 이미지</label>
+                <button class="btn block" data-toast="OG 이미지 업로드 — 데모"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v10M7 10l5-5 5 5M5 19h14"/></svg>업로드</button>
+              </div>
+              <div class="field">
+                <label class="label">Canonical URL</label>
+                <input class="input mono" style="font-size:12.5px" value="https://wowinfo.kr/news/ioniq-9">
+              </div>
+              <div class="switch-row field"><span class="label" style="margin:0">검색엔진 색인 (robots_index)</span><button class="switch on"></button></div>
+              <div class="field">
+                <label class="label">검색결과 미리보기</label>
+                <div class="serp">
+                  <div class="url">wowinfo.kr › news › ioniq-9</div>
+                  <div class="title">현대차 아이오닉 9 공개 — 1회 충전 540km | 와우인포</div>
+                  <div class="desc">800V 초고속 충전과 넓어진 3열. 아이오닉 9의 제원·가격·사전계약 일정을 정리했습니다.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ===== publish confirm modal ===== -->
+<div class="overlay" id="publish-modal">
+  <div class="modal">
+    <div class="modal-head"><h3>글 발행</h3><button class="icon-btn sm bare" data-close-modal>✕</button></div>
+    <div class="modal-body">
+      <p style="margin:0 0 12px">예약 발행 일시가 <b>2026년 6월 12일 오전 9:00</b>로 설정되어 있습니다.</p>
+      <div class="alert warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg> 지금 발행하지 않고 예약 시각에 자동 발행됩니다.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-close-modal>취소</button>
+      <button class="btn primary" data-close-modal data-toast="6월 12일 오전 9시 발행 예약됨">예약 발행</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== link insert modal ===== -->
+<div class="overlay" id="link-modal">
+  <div class="modal">
+    <div class="modal-head"><h3>링크 삽입</h3><button class="icon-btn sm bare" data-close-modal>✕</button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label class="label">표시 텍스트</label>
+        <input class="input" placeholder="링크로 표시할 문구" value="아이오닉 9 사전계약 페이지">
+      </div>
+      <div class="field">
+        <label class="label">URL <span class="req">*</span></label>
+        <input class="input mono" style="font-size:12.5px" placeholder="https://" value="https://">
+      </div>
+      <div class="field" style="display:flex;flex-direction:column;gap:10px">
+        <div class="flex items-center gap-8">
+          <span class="cbx" data-link-blank><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg></span>
+          <span style="font-size:13.5px;font-weight:600;color:var(--text);cursor:pointer;white-space:nowrap" onclick="this.previousElementSibling.click()">새 탭에서 열기</span>
+        </div>
+        <div class="flex items-center gap-8">
+          <span class="cbx on" data-link-nofollow><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg></span>
+          <span style="font-size:13.5px;font-weight:600;color:var(--text);cursor:pointer;white-space:nowrap" onclick="this.previousElementSibling.click()">nofollow 추가</span>
+        </div>
+        <p class="hint" style="margin:0">광고·제휴·신뢰할 수 없는 외부 링크에는 nofollow를 권장합니다.</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-close-modal>취소</button>
+      <button class="btn primary" data-close-modal data-toast="링크가 삽입되었습니다">삽입</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== image upload modal ===== -->
+<div class="overlay" id="image-modal">
+  <div class="modal">
+    <div class="modal-head"><h3>이미지 업로드</h3><button class="icon-btn sm bare" data-close-modal>✕</button></div>
+    <div class="modal-body">
+      <div class="dropzone" id="img-dropzone" style="margin-bottom:16px">
+        <div class="dz-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v10M7 10l5-5 5 5M5 19h14"/></svg></div>
+        <div class="dz-main">파일을 끌어다 놓거나 클릭해 선택</div>
+        <div class="dz-sub">JPG · PNG · WebP · AVIF · 최대 10MB</div>
+      </div>
+      <div class="dz-uploading" id="dz-uploading" hidden style="margin-bottom:16px">
+        <div class="dzu-name" id="dzu-name">업로드 중…</div>
+        <div class="dz-progress"><i id="dz-progress-bar"></i></div>
+        <div class="dzu-pct" id="dzu-pct">0%</div>
+      </div>
+      <div class="field">
+        <label class="label">대체 텍스트 (alt)</label>
+        <input class="input" placeholder="이미지를 설명하는 문구">
+        <p class="hint">검색·접근성을 위해 이미지 내용을 한 줄로 설명하세요.</p>
+      </div>
+      <div class="field">
+        <label class="label">저장 포맷 <span class="faint" style="font-weight:500">(개별 override)</span></label>
+        <div class="seg-full">
+          <button class="on" data-val="auto">자동</button>
+          <button data-val="webp">WebP</button>
+          <button data-val="avif">AVIF</button>
+          <button data-val="original">원본 유지</button>
+        </div>
+        <p class="hint">기본 변환 포맷은 <b>사이트 설정 › 미디어</b>를 따릅니다. 투명 PNG·애니메이션 등 예외일 때만 변경하세요.</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-close-modal>취소</button>
+      <button class="btn primary" id="img-insert-btn">삽입</button>
+    </div>
+  </div>
+</div>
+
+<!-- repeatable row templates -->
+<template id="tpl-score"><div class="rep-row"><input class="input kv-key" placeholder="항목명"><div class="score-bar" style="flex:1"><i style="width:60%"></i></div><input class="input" type="number" min="0" max="5" step="0.5" value="3.0" style="width:74px"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div></template>
+<template id="tpl-pro"><div class="rep-row"><input class="input" placeholder="좋았던 점"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div></template>
+<template id="tpl-con"><div class="rep-row"><input class="input" placeholder="아쉬운 점"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div></template>
+<template id="tpl-kv"><div class="rep-row"><input class="input kv-key" placeholder="항목"><input class="input" placeholder="값"><button class="icon-btn sm bare" data-rm-row><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button></div></template>
+
+<template id="user-menu-tpl">
+  <div class="menu">
+    <div class="menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>프로필 설정</div>
+    <div class="menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a1.5 1.5 0 0 0 .3 1.6 2 2 0 1 1-2.8 2.8 1.5 1.5 0 0 0-2.5 1 2 2 0 0 1-4 0 1.5 1.5 0 0 0-2.5-1 2 2 0 1 1-2.8-2.8 1.5 1.5 0 0 0-1-2.5 2 2 0 0 1 0-4 1.5 1.5 0 0 0 1-2.5 2 2 0 1 1 2.8-2.8 1.5 1.5 0 0 0 2.5-1 2 2 0 0 1 4 0 1.5 1.5 0 0 0 2.5 1 2 2 0 1 1 2.8 2.8 1.5 1.5 0 0 0-.3 1.6z"/></svg>계정 관리</div>
+    <div class="menu-sep"></div>
+    <a class="menu-item danger" href="login.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>로그아웃</a>
+  </div>
+</template>
+
+<!-- ===== 라이브러리 모달 (영구 DB) ===== -->
+<div class="overlay" id="library-modal">
+  <div class="modal lib-modal">
+    <div class="modal-head"><h3>라이브러리</h3><button class="icon-btn sm bare" data-close-modal>✕</button></div>
+    <div class="lib-bar">
+      <div class="lib-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="lib-search-input" placeholder="파일명·대체 텍스트 검색…" autocomplete="off" spellcheck="false">
+      </div>
+      <button class="btn sm primary" id="lib-upload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>업로드</button>
+    </div>
+    <div class="lib-tabs">
+      <button class="lib-tab on" data-tab="all">전체 <span class="lib-tab-n" id="lib-n-all">0</span></button>
+      <button class="lib-tab" data-tab="doc">이 글에 사용 <span class="lib-tab-n" id="lib-n-doc">0</span></button>
+    </div>
+    <div class="modal-body">
+      <div class="lib-grid" id="lib-grid"></div>
+      <button class="btn block lib-more" id="lib-more" hidden>더 보기</button>
+      <div class="lib-empty" id="lib-empty" hidden></div>
+    </div>
+    <div class="modal-foot">
+      <span class="lib-foot-info" id="lib-foot-info" style="margin-right:auto"></span>
+      <button class="btn" data-close-modal>닫기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 이미지 삭제 확인 ===== -->
+<div class="overlay" id="media-del-modal">
+  <div class="modal">
+    <div class="modal-head"><h3>이미지 삭제</h3><button class="icon-btn sm bare" data-close-modal>✕</button></div>
+    <div class="modal-body">
+      <div class="flex gap-12" style="align-items:flex-start">
+        <div class="danger-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></div>
+        <div style="min-width:0">
+          <p style="margin:0 0 6px;font-weight:700;word-break:break-all" id="mdel-name">파일</p>
+          <p style="margin:0;color:var(--text-muted);font-size:13px">이 이미지를 라이브러리에서 영구 삭제합니다. 되돌릴 수 없습니다.</p>
+        </div>
+      </div>
+      <div class="alert warn" id="mdel-usedwarn" hidden style="margin:14px 0 0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg> 이 글 본문에서도 함께 제거됩니다.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-close-modal>취소</button>
+      <button class="btn danger-solid" id="mdel-confirm">삭제</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 내 글 검색·삽입 모달 ===== -->
+<div class="overlay" id="post-search-modal">
+  <div class="modal wide">
+    <div class="modal-head"><h3>내 글 삽입</h3><button class="icon-btn sm bare" data-close-modal>✕</button></div>
+    <div class="modal-body">
+      <div class="ps-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="ps-input" class="ps-input" placeholder="발행한 글 제목·카테고리 검색…" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="ps-hint-row">
+        <span class="faint">최근 발행 순</span>
+        <span class="faint ps-kbd-hint"><kbd>↑</kbd><kbd>↓</kbd> 이동 · <kbd>↵</kbd> 삽입 · <kbd>Esc</kbd> 닫기</span>
+      </div>
+      <div class="ps-list" id="ps-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== [[ 인라인 팝업 ===== -->
+<div class="pi-pop" id="pi-pop">
+  <div class="pi-pop-head"><b>[[</b> 내 글 연결 — 제목을 입력해 검색</div>
+  <div class="pi-pop-list"></div>
+</div>
+
+<script src="assets/admin.js"></script>
+<script>
+/* =========================================================
+   내 글 삽입 — ① 툴바 검색 모달  ② [[ 인라인 트리거
+   (데모: contenteditable 기반. 실제 Tiptap에서는 setLink
+    커맨드 / @tiptap/suggestion 으로 동일 UX 구현)
+   ========================================================= */
+(function () {
+  const editor = document.querySelector('.tt-body');
+  if (!editor) return;
+
+  // 발행된 내 글 (실서비스에서는 API 검색 결과로 대체)
+  const POSTS = [
+    { title: "현대차, 차세대 전기 SUV '아이오닉 9' 공개… 1회 충전 540km", url: "/news/ioniq-9", cat: "자동차", catClass: "auto", date: "2026-06-06", views: 1240 },
+    { title: "아이폰 17 프로 발열 논란, 직접 측정해봤다", url: "/news/iphone-17-pro-heat", cat: "IT·테크", catClass: "it", date: "2026-06-04", views: 8932 },
+    { title: "기아 EV5 국내 출시 임박… 보조금 받으면 3천만원대", url: "/news/kia-ev5", cat: "자동차", catClass: "auto", date: "2026-06-03", views: 3108 },
+    { title: "포르쉐, 마칸 EV 가격 전격 인하 단행", url: "/news/porsche-macan-ev", cat: "자동차", catClass: "auto", date: "2026-06-02", views: 6401 },
+    { title: "테슬라 모델 Y '주니퍼' 2주 실사용기", url: "/review/model-y-juniper", cat: "리뷰", catClass: "review", date: "2026-05-30", views: 12750 },
+    { title: "BYD 씰 국내 첫 시승… 가격 대비 만족도는?", url: "/review/byd-seal", cat: "리뷰", catClass: "review", date: "2026-05-28", views: 5210 },
+    { title: "전기차 겨울철 주행거리 감소, 얼마나 줄어드나", url: "/news/ev-winter-range", cat: "자동차", catClass: "auto", date: "2026-05-22", views: 9840 },
+    { title: "갤럭시 S26 울트라 카메라 전격 비교", url: "/news/galaxy-s26-ultra", cat: "IT·테크", catClass: "it", date: "2026-05-18", views: 7320 },
+    { title: "제네시스 GV90, 럭셔리 전기 SUV의 기준", url: "/news/genesis-gv90", cat: "자동차", catClass: "auto", date: "2026-05-15", views: 4490 },
+    { title: "800V 초고속 충전, 정말 배터리에 무리 없을까", url: "/news/800v-charging", cat: "자동차", catClass: "auto", date: "2026-05-10", views: 6180 }
+  ];
+
+  const ICON = {
+    auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 11l1.5-4h11L19 11M4 11h16v6H4z"/></svg>',
+    it: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="2" width="14" height="20" rx="2.5"/></svg>',
+    review: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4z"/></svg>'
+  };
+  const esc = (s) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fmt = (n) => n.toLocaleString('ko-KR');
+  const matchPosts = (q) => {
+    q = (q || '').trim().toLowerCase();
+    return POSTS.filter(p => !q || p.title.toLowerCase().includes(q) || p.cat.toLowerCase().includes(q));
+  };
+
+  // 에디터 안의 마지막 캐럿 위치 보존 (모달이 포커스를 가져가도 복원용)
+  let lastRange = null;
+  document.addEventListener('selectionchange', () => {
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return;
+    const r = sel.getRangeAt(0);
+    if (editor.contains(r.commonAncestorContainer)) lastRange = r.cloneRange();
+  });
+  function endRange() { const r = document.createRange(); r.selectNodeContents(editor); r.collapse(false); return r; }
+
+  function insertAtRange(range, post) {
+    range.deleteContents();
+    const a = document.createElement('a');
+    a.href = post.url; a.className = 'post-link'; a.textContent = post.title;
+    a.setAttribute('data-internal', '1');
+    range.insertNode(a);
+    const sp = document.createTextNode('\u00A0');
+    a.after(sp);
+    const sel = window.getSelection(); const r2 = document.createRange();
+    r2.setStartAfter(sp); r2.collapse(true);
+    sel.removeAllRanges(); sel.addRange(r2);
+    editor.focus();
+    if (window.toast) {
+      const t = post.title.length > 16 ? post.title.slice(0, 16) + '…' : post.title;
+      window.toast('“' + t + '” 내부 링크 삽입됨', 'ok');
+    }
+  }
+
+  /* ============ ① 검색 모달 ============ */
+  const psInput = document.getElementById('ps-input');
+  const psList = document.getElementById('ps-list');
+  let psMatches = [], psActive = 0, modalRange = null;
+
+  function psRender(q) {
+    psMatches = matchPosts(q); psActive = 0;
+    if (!psMatches.length) { psList.innerHTML = '<div class="ps-empty">검색 결과가 없습니다</div>'; return; }
+    psList.innerHTML = psMatches.map((p, i) => (
+      '<button class="ps-row' + (i === 0 ? ' active' : '') + '" data-idx="' + i + '">' +
+        '<span class="ps-thumb t-' + p.catClass + '">' + (ICON[p.catClass] || ICON.auto) + '</span>' +
+        '<span class="ps-main">' +
+          '<span class="ps-title">' + esc(p.title) + '</span>' +
+          '<span class="ps-meta"><span class="chip ' + p.catClass + '"><span class="dot"></span>' + p.cat + '</span>' +
+            '<span class="faint">' + p.date + ' · 조회 ' + fmt(p.views) + '</span></span>' +
+        '</span>' +
+        '<span class="ps-url mono">' + p.url + '</span>' +
+        '<span class="ps-go">삽입 ↵</span>' +
+      '</button>'
+    )).join('');
+  }
+  function psSetActive(i) {
+    const rows = [...psList.querySelectorAll('.ps-row')];
+    if (!rows.length) return;
+    psActive = (i + rows.length) % rows.length;
+    rows.forEach((r, k) => r.classList.toggle('active', k === psActive));
+    rows[psActive].scrollIntoView({ block: 'nearest' });
+  }
+  function psInsert(i) {
+    const p = psMatches[i]; if (!p) return;
+    window.closeModal(document.getElementById('post-search-modal'));
+    insertAtRange(modalRange ? modalRange.cloneRange() : endRange(), p);
+  }
+  function openPostModal() {
+    modalRange = lastRange ? lastRange.cloneRange() : endRange();
+    window.openModal('post-search-modal');
+    psInput.value = ''; psRender('');
+    setTimeout(() => psInput.focus(), 30);
+  }
+  document.getElementById('btn-insert-post').addEventListener('click', openPostModal);
+  psInput.addEventListener('input', () => psRender(psInput.value));
+  psInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); psSetActive(psActive + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); psSetActive(psActive - 1); }
+    else if (e.key === 'Enter') { e.preventDefault(); psInsert(psActive); }
+  });
+  psList.addEventListener('click', (e) => { const row = e.target.closest('.ps-row'); if (row) psInsert(+row.dataset.idx); });
+  psList.addEventListener('mousemove', (e) => { const row = e.target.closest('.ps-row'); if (row && +row.dataset.idx !== psActive) psSetActive(+row.dataset.idx); });
+
+  /* ============ ② [[ 인라인 트리거 ============ */
+  const pop = document.getElementById('pi-pop');
+  const popList = pop.querySelector('.pi-pop-list');
+  let piOpen = false, piMatches = [], piActive = 0, piAnchor = null;
+
+  function getCaretQuery() {
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    if (!range.collapsed) return null;
+    const node = range.startContainer;
+    if (node.nodeType !== 3) return null;
+    const before = node.textContent.slice(0, range.startOffset);
+    const m = before.match(/\[\[([^\[\]\n]*)$/);
+    if (!m) return null;
+    return { node, start: range.startOffset - m[0].length, end: range.startOffset, query: m[1] };
+  }
+  function piRender() {
+    if (!piMatches.length) { popList.innerHTML = '<div class="pi-empty">결과 없음 — 다른 키워드를 입력하거나 Esc로 닫기</div>'; return; }
+    popList.innerHTML = piMatches.map((p, i) => (
+      '<button class="pi-row' + (i === piActive ? ' active' : '') + '" data-idx="' + i + '">' +
+        '<span class="pi-dot d-' + p.catClass + '"></span>' +
+        '<span class="pi-title">' + esc(p.title) + '</span>' +
+        '<span class="pi-cat faint">' + p.cat + '</span>' +
+      '</button>'
+    )).join('');
+  }
+  function piPosition(anchor) {
+    const r = document.createRange();
+    r.setStart(anchor.node, anchor.start); r.setEnd(anchor.node, anchor.start);
+    const rect = r.getBoundingClientRect();
+    pop.style.visibility = 'hidden'; pop.classList.add('open');
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    let left = rect.left, top = rect.bottom + 6;
+    if (left + pw > window.innerWidth - 12) left = window.innerWidth - 12 - pw;
+    if (top + ph > window.innerHeight - 12) top = rect.top - ph - 6;
+    pop.style.left = Math.max(12, left) + 'px';
+    pop.style.top = Math.max(12, top) + 'px';
+    pop.style.visibility = '';
+  }
+  function piShow() {
+    const a = getCaretQuery();
+    if (!a) { piHide(); return; }
+    piAnchor = a;
+    piMatches = matchPosts(a.query).slice(0, 6);
+    piActive = 0; piOpen = true;
+    piRender(); piPosition(a);
+  }
+  function piHide() { if (!piOpen) return; piOpen = false; pop.classList.remove('open'); piAnchor = null; }
+  function piSetActive(i) { if (!piMatches.length) return; piActive = (i + piMatches.length) % piMatches.length; piRender(); }
+  function piChoose(i) {
+    const p = piMatches[i]; if (!p || !piAnchor) return;
+    const a = piAnchor;
+    const r = document.createRange();
+    r.setStart(a.node, a.start); r.setEnd(a.node, a.end);
+    piHide();
+    insertAtRange(r, p);
+  }
+  editor.addEventListener('input', piShow);
+  editor.addEventListener('keyup', (e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) piShow(); });
+  editor.addEventListener('keydown', (e) => {
+    if (!piOpen) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); piSetActive(piActive + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); piSetActive(piActive - 1); }
+    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); piChoose(piActive); }
+    else if (e.key === 'Escape') { e.preventDefault(); piHide(); }
+  });
+  popList.addEventListener('click', (e) => { const row = e.target.closest('.pi-row'); if (row) piChoose(+row.dataset.idx); });
+  popList.addEventListener('mousemove', (e) => { const row = e.target.closest('.pi-row'); if (row && +row.dataset.idx !== piActive) piSetActive(+row.dataset.idx); });
+  document.addEventListener('mousedown', (e) => { if (piOpen && !pop.contains(e.target) && !editor.contains(e.target)) piHide(); });
+  document.querySelector('.page-body').addEventListener('scroll', piHide, true);
+  window.addEventListener('resize', piHide);
+})();
+</script>
+<script src="assets/editor-media-permanent.js"></script>
+</body>
+</html>

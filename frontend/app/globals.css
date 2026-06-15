@@ -397,6 +397,13 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .prose figure { margin: 28px 0; }
 .prose figure .ph { border-radius: var(--radius-sm); }
 .prose figcaption { font-size: 13px; color: var(--text-faint); margin-top: 8px; text-align: center; }
+/* 본문 이미지 figure (M13 — editor-media.html L62~67). 발행 후 공개 렌더. */
+.prose figure.tt-figure { margin: 28px 0; }
+.prose figure.tt-figure img {
+  width: 100%; border-radius: 10px; display: block;
+  border: 1px solid var(--border); background: var(--surface-2);
+}
+.prose figure.tt-figure figcaption { margin-top: 8px; font-size: 13px; color: var(--text-faint); text-align: center; }
 .prose blockquote {
   margin: 28px 0; padding: 4px 0 4px 22px; border-left: 3px solid var(--accent);
   font-size: 20px; font-weight: 600; color: var(--text); line-height: 1.5; letter-spacing: -0.02em;

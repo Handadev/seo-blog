@@ -1,0 +1,540 @@
+/*
+ * 미디어 라이브러리 UI (M13 — editor-media.html L468·L521·L548, editor-media-permanent.js).
+ *
+ *  - MediaCell        : 썸네일 셀(사용중 배지·하단 파일명/메타·호버 액션 삽입/본문위치/삭제).
+ *  - LibraryModal     : 검색바+업로드버튼 · 탭(전체/이 글에 사용) · 그리드 · 더 보기 · 빈 상태 3종 · foot 정보.
+ *  - MediaUploadModal : 드롭존+진행(busy) · 파일명 입력(D8) · alt · 포맷 토글(seg-full, D4).
+ *  - MediaDeleteModal : 파일명·경고(이 글에서도 제거) · 확인 → 삭제(409 토스트는 훅이 처리).
+ *
+ * 사용판정·셀 액션은 D2b(URL 매칭) 기준. 모달은 .admin-root 내부 inline 렌더(Modal — 포털 아님)라
+ * 별도 .admin-root 래퍼 불필요.
+ */
+"use client";
+
+import { useRef, useState } from "react";
+import { Modal } from "@/components/admin";
+import type { ImageFormat, MediaItem } from "@/lib/admin";
+import type { MediaLibraryState, MediaUploadInput } from "./use-media-library";
+import {
+  IconSearch,
+  IconCheck,
+  IconWarning,
+  IconImage,
+  IconUpload,
+} from "./editor-icons";
+
+// ── 포맷·치수·크기 라벨 ────────────────────────────────────────
+function dimOf(m: MediaItem): string {
+  return `${m.width}×${m.height}`;
+}
+function sizeOf(m: MediaItem): string {
+  const mb = m.sizeBytes / (1024 * 1024);
+  if (mb >= 0.1) return `${mb.toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(m.sizeBytes / 1024))} KB`;
+}
+function fmtLabel(m: MediaItem): string {
+  return m.format === "original" ? "원본" : m.format.toUpperCase();
+}
+
+// ── 썸네일 셀 ───────────────────────────────────────────────────
+function MediaCell({
+  m,
+  used,
+  compact,
+  onInsert,
+  onLocate,
+  onDelete,
+  onOpen,
+}: {
+  m: MediaItem;
+  used: boolean;
+  compact?: boolean;
+  onInsert?: (m: MediaItem) => void;
+  onLocate?: (m: MediaItem) => void;
+  onDelete?: (m: MediaItem) => void;
+  /** 컴팩트(사이드 패널) 셀 클릭 — 라이브러리 열기. */
+  onOpen?: () => void;
+}) {
+  return (
+    <div
+      className={`lib-cell${used ? " is-used" : ""}`}
+      title={m.filename}
+      onClick={compact ? onOpen : undefined}
+    >
+      {/* 라이브러리 썸네일 — 사용자 업로드(오리진 변동). next/image 비대상 의도적 img. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={m.variants.thumb || m.url} alt="" />
+      {used && !compact && (
+        <span className="lib-used-badge">
+          <IconCheck />
+          사용 중
+        </span>
+      )}
+      {!compact && (
+        <span className="lib-cell-name">
+          <b>{m.filename}</b>
+          <em>
+            {dimOf(m)} · {sizeOf(m)} · {fmtLabel(m)}
+          </em>
+        </span>
+      )}
+      {!compact && (
+        <span className="lib-actions">
+          <button type="button" className="lib-act" onClick={() => onInsert?.(m)}>
+            이 글에 삽입
+          </button>
+          {used && (
+            <button type="button" className="lib-act" onClick={() => onLocate?.(m)}>
+              본문 위치
+            </button>
+          )}
+          <button type="button" className="lib-act danger" onClick={() => onDelete?.(m)}>
+            삭제
+          </button>
+        </span>
+      )}
+    </div>
+  );
+}
+
+// ── 컴팩트 그리드(사이드 패널 재사용) ───────────────────────────
+export function MediaCompactGrid({
+  media,
+  onOpen,
+}: {
+  media: MediaItem[];
+  onOpen: () => void;
+}) {
+  return (
+    <div className="lib-grid compact">
+      {media.map((m) => (
+        <MediaCell key={m.id} m={m} used compact onOpen={onOpen} />
+      ))}
+    </div>
+  );
+}
+
+// ── 라이브러리 모달 ─────────────────────────────────────────────
+export function LibraryModal({
+  open,
+  onClose,
+  lib,
+  initialTab,
+  onRequestUpload,
+  onRequestDelete,
+}: {
+  open: boolean;
+  onClose: () => void;
+  lib: MediaLibraryState;
+  initialTab: "all" | "doc";
+  onRequestUpload: () => void;
+  onRequestDelete: (m: MediaItem) => void;
+}) {
+  return open ? (
+    <LibraryModalInner
+      onClose={onClose}
+      lib={lib}
+      initialTab={initialTab}
+      onRequestUpload={onRequestUpload}
+      onRequestDelete={onRequestDelete}
+    />
+  ) : null;
+}
+
+function LibraryModalInner({
+  onClose,
+  lib,
+  initialTab,
+  onRequestUpload,
+  onRequestDelete,
+}: {
+  onClose: () => void;
+  lib: MediaLibraryState;
+  initialTab: "all" | "doc";
+  onRequestUpload: () => void;
+  onRequestDelete: (m: MediaItem) => void;
+}) {
+  const [tab, setTab] = useState<"all" | "doc">(initialTab);
+
+  const docCount = lib.docMedia.length;
+  // 이 글 탭은 본문 등장 순서(docMedia). 전체 탭은 목록(최신순) — 검색은 서버 q.
+  const list = tab === "doc" ? lib.docMedia : lib.items;
+
+  const empty = list.length === 0 && !lib.loading;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="라이브러리"
+      wide
+      footer={
+        <>
+          <span className="lib-foot-info" style={{ marginRight: "auto" }}>
+            총 {lib.total}개{docCount ? ` · 이 글에 ${docCount}개 사용` : ""}
+          </span>
+          <button type="button" className="btn ghost" onClick={onClose}>
+            닫기
+          </button>
+        </>
+      }
+    >
+      <div className="lib-bar">
+        <div className="lib-search">
+          <IconSearch />
+          <input
+            placeholder="파일명·대체 텍스트 검색…"
+            autoComplete="off"
+            spellCheck={false}
+            value={lib.query}
+            onChange={(e) => lib.setQuery(e.target.value)}
+            aria-label="미디어 검색"
+          />
+        </div>
+        <button type="button" className="btn sm primary" onClick={onRequestUpload}>
+          <IconUpload />
+          업로드
+        </button>
+      </div>
+
+      <div className="lib-tabs">
+        <button
+          type="button"
+          className={`lib-tab${tab === "all" ? " on" : ""}`}
+          onClick={() => setTab("all")}
+        >
+          전체 <span className="lib-tab-n">{lib.total}</span>
+        </button>
+        <button
+          type="button"
+          className={`lib-tab${tab === "doc" ? " on" : ""}`}
+          onClick={() => setTab("doc")}
+        >
+          이 글에 사용 <span className="lib-tab-n">{docCount}</span>
+        </button>
+      </div>
+
+      {empty ? (
+        <LibraryEmpty
+          tab={tab}
+          query={lib.query.trim()}
+          error={lib.error}
+          onUpload={onRequestUpload}
+        />
+      ) : (
+        <>
+          <div className="lib-grid">
+            {list.map((m) => (
+              <MediaCell
+                key={m.id}
+                m={m}
+                used={lib.usedUrls.has(m.url)}
+                onInsert={lib.insert}
+                onLocate={(x) => {
+                  onClose();
+                  setTimeout(() => lib.locate(x.url), 180);
+                }}
+                onDelete={onRequestDelete}
+              />
+            ))}
+          </div>
+          {tab === "all" && lib.hasMore && (
+            <button
+              type="button"
+              className="btn block lib-more"
+              onClick={lib.loadMore}
+              disabled={lib.loading}
+            >
+              {lib.loading ? "불러오는 중…" : `더 보기 (${lib.total - lib.items.length}개 남음)`}
+            </button>
+          )}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function LibraryEmpty({
+  tab,
+  query,
+  error,
+  onUpload,
+}: {
+  tab: "all" | "doc";
+  query: string;
+  error: string | null;
+  onUpload: () => void;
+}) {
+  if (error) {
+    return (
+      <div className="lib-empty">
+        <div className="le-ico">
+          <IconWarning />
+        </div>
+        <div className="le-ttl">불러오지 못했습니다</div>
+        <div className="le-sub">{error}</div>
+      </div>
+    );
+  }
+  if (query) {
+    return (
+      <div className="lib-empty">
+        <div className="le-ico">
+          <IconSearch />
+        </div>
+        <div className="le-ttl">검색 결과가 없습니다</div>
+        <div className="le-sub">‘{query}’와 일치하는 이미지가 없습니다.</div>
+      </div>
+    );
+  }
+  if (tab === "doc") {
+    return (
+      <div className="lib-empty">
+        <div className="le-ico">
+          <IconImage />
+        </div>
+        <div className="le-ttl">이 글에 사용된 이미지가 없습니다</div>
+        <div className="le-sub">‘전체’ 탭에서 이미지를 골라 본문에 삽입하세요.</div>
+      </div>
+    );
+  }
+  return (
+    <div className="lib-empty">
+      <div className="le-ico">
+        <IconImage />
+      </div>
+      <div className="le-ttl">아직 업로드한 이미지가 없습니다</div>
+      <div className="le-sub" style={{ marginBottom: 16 }}>
+        첫 이미지를 업로드해 라이브러리를 시작하세요.
+      </div>
+      <button type="button" className="btn sm primary" onClick={onUpload}>
+        <IconUpload />
+        이미지 업로드
+      </button>
+    </div>
+  );
+}
+
+// ── 업로드 모달 ─────────────────────────────────────────────────
+const FORMAT_OPTIONS: { value: ImageFormat; label: string }[] = [
+  { value: "auto", label: "자동" },
+  { value: "webp", label: "WebP" },
+  { value: "avif", label: "AVIF" },
+  { value: "original", label: "원본 유지" },
+];
+
+export function MediaUploadModal({
+  open,
+  onClose,
+  accept,
+  onUpload,
+}: {
+  open: boolean;
+  onClose: () => void;
+  accept: string;
+  /** 업로드 실행 — 성공 시 true(모달 닫힘). */
+  onUpload: (input: MediaUploadInput) => Promise<boolean>;
+}) {
+  return open ? (
+    <MediaUploadForm onClose={onClose} accept={accept} onUpload={onUpload} />
+  ) : null;
+}
+
+function MediaUploadForm({
+  onClose,
+  accept,
+  onUpload,
+}: {
+  onClose: () => void;
+  accept: string;
+  onUpload: (input: MediaUploadInput) => Promise<boolean>;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [alt, setAlt] = useState("");
+  const [filename, setFilename] = useState("");
+  const [format, setFormat] = useState<ImageFormat>("auto");
+  const [drag, setDrag] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const pick = (f: File | null | undefined) => {
+    if (f) setFile(f);
+  };
+
+  const submit = async () => {
+    if (!file) return;
+    setBusy(true);
+    const ok = await onUpload({ file, alt: alt.trim(), filename: filename.trim(), format });
+    setBusy(false);
+    if (ok) onClose();
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="이미지 업로드"
+      footer={
+        <>
+          <button type="button" className="btn ghost" onClick={onClose} disabled={busy}>
+            취소
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={!file || busy}
+            onClick={submit}
+          >
+            {busy ? "업로드 중…" : "삽입"}
+          </button>
+        </>
+      }
+    >
+      {busy ? (
+        <div className="dz-uploading" style={{ marginBottom: 16 }}>
+          <div className="dzu-name">
+            {(file && (file.name.length > 22 ? `${file.name.slice(0, 22)}…` : file.name)) ?? "업로드 중"}{" "}
+            업로드 중…
+          </div>
+          <div className="dz-progress">
+            <i className="dz-progress-indeterminate" />
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`dropzone${drag ? " drag" : ""}`}
+          style={{ marginBottom: 16, cursor: "pointer" }}
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            pick(e.dataTransfer.files?.[0]);
+          }}
+          role="button"
+          tabIndex={0}
+          aria-label="이미지 선택"
+        >
+          <div className="dz-ico">
+            <IconUpload />
+          </div>
+          <div className="dz-main">{file ? file.name : "파일을 끌어다 놓거나 클릭해 선택"}</div>
+          <div className="dz-sub">JPG · PNG · WebP · AVIF · 최대 10MB</div>
+        </div>
+      )}
+      <input
+        ref={inputRef}
+        type="file"
+        accept={accept}
+        hidden
+        onChange={(e) => pick(e.target.files?.[0])}
+      />
+
+      <div className="field">
+        <label className="label">대체 텍스트 (alt)</label>
+        <input
+          className="input"
+          placeholder="이미지를 설명하는 문구"
+          value={alt}
+          onChange={(e) => setAlt(e.target.value)}
+          disabled={busy}
+        />
+        <p className="hint">검색·접근성을 위해 이미지 내용을 한 줄로 설명하세요.</p>
+      </div>
+
+      <div className="field">
+        <label className="label">파일명 <span className="faint" style={{ fontWeight: 500 }}>(선택)</span></label>
+        <input
+          className="input"
+          placeholder="예: ioniq9-front"
+          value={filename}
+          onChange={(e) => setFilename(e.target.value)}
+          disabled={busy}
+        />
+        <p className="hint">비우면 첨부 파일 이름을 사용합니다.</p>
+      </div>
+
+      <div className="field">
+        <label className="label">
+          저장 포맷 <span className="faint" style={{ fontWeight: 500 }}>(개별 override)</span>
+        </label>
+        <div className="seg-full">
+          {FORMAT_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              className={format === opt.value ? "on" : ""}
+              onClick={() => setFormat(opt.value)}
+              disabled={busy}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <p className="hint">
+          기본 변환 포맷은 <b>사이트 설정 › 미디어</b>를 따릅니다. 투명 PNG·애니메이션 등
+          예외일 때만 변경하세요.
+        </p>
+      </div>
+    </Modal>
+  );
+}
+
+// ── 삭제 확인 모달 ──────────────────────────────────────────────
+export function MediaDeleteModal({
+  target,
+  usedHere,
+  onClose,
+  onConfirm,
+}: {
+  /** 삭제 대상(null 이면 닫힘). */
+  target: MediaItem | null;
+  /** 현재 글 본문에서도 사용 중인지(경고 노출). */
+  usedHere: boolean;
+  onClose: () => void;
+  onConfirm: (m: MediaItem) => void;
+}) {
+  if (!target) return null;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="이미지 삭제"
+      footer={
+        <>
+          <button type="button" className="btn ghost" onClick={onClose}>
+            취소
+          </button>
+          <button
+            type="button"
+            className="btn danger-solid"
+            onClick={() => onConfirm(target)}
+          >
+            삭제
+          </button>
+        </>
+      }
+    >
+      <div className="flex gap-12" style={{ alignItems: "flex-start" }}>
+        <div style={{ minWidth: 0 }}>
+          <p style={{ margin: "0 0 6px", fontWeight: 700, wordBreak: "break-all" }}>
+            {target.filename}
+          </p>
+          <p style={{ margin: 0, color: "var(--text-muted)", fontSize: 13 }}>
+            이 이미지를 라이브러리에서 영구 삭제합니다. 되돌릴 수 없습니다.
+          </p>
+        </div>
+      </div>
+      {usedHere && (
+        <div className="alert warn" style={{ margin: "14px 0 0" }}>
+          <IconWarning />
+          이 글 본문에서도 함께 제거됩니다.
+        </div>
+      )}
+    </Modal>
+  );
+}

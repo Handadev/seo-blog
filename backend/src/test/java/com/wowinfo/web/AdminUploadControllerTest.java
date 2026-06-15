@@ -1,7 +1,10 @@
 package com.wowinfo.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wowinfo.domain.Media;
 import com.wowinfo.repository.SiteSettingRepository;
+import com.wowinfo.service.admin.MediaService;
+import com.wowinfo.service.auth.CurrentAdmin;
 import com.wowinfo.service.upload.ImageProcessingService;
 import com.wowinfo.service.upload.ImageProcessingService.TargetFormat;
 import com.wowinfo.service.upload.StorageService;
@@ -14,6 +17,8 @@ import org.springframework.http.codec.multipart.FilePart;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,17 +44,19 @@ class AdminUploadControllerTest {
     private final ImageProcessingService imageProcessingService = mock(ImageProcessingService.class);
     private final StorageService storageService = mock(StorageService.class);
     private final SiteSettingRepository siteSettingRepository = mock(SiteSettingRepository.class);
+    private final MediaService mediaService = mock(MediaService.class);
+    private final CurrentAdmin currentAdmin = mock(CurrentAdmin.class);
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final AdminUploadController controller =
             new AdminUploadController(imageProcessingService, storageService,
-                    siteSettingRepository, objectMapper, MAX);
+                    siteSettingRepository, mediaService, currentAdmin, objectMapper, MAX);
 
     @Test
     void Content_Length가_한도_초과면_바디_읽기_전에_413() {
         FilePart file = mock(FilePart.class, RETURNS_DEEP_STUBS);
         when(file.headers()).thenReturn(headers(MAX + 1));
 
-        StepVerifier.create(controller.upload(file, null, null))
+        StepVerifier.create(controller.upload(file, null, null, null, null))
                 .expectErrorSatisfies(err -> {
                     assertThat(err).isInstanceOf(ApiException.class);
                     assertThat(((ApiException) err).getCode()).isEqualTo(ErrorCode.PAYLOAD_TOO_LARGE);
@@ -69,7 +76,7 @@ class AdminUploadControllerTest {
         // 한도 통과 후 readBytes 가 file.content() 를 구독함을 확인(빈 스트림 → 빈 파일 422 로 귀결).
         when(file.content()).thenReturn(Flux.empty());
 
-        StepVerifier.create(controller.upload(file, null, null))
+        StepVerifier.create(controller.upload(file, null, null, null, null))
                 .expectErrorSatisfies(err -> {
                     assertThat(err).isInstanceOf(ApiException.class);
                     // 빈 파일 → VALIDATION_FAILED(422). 중요한 건 413 사전거부에 걸리지 않고 바디 단계로 진입한 것.
@@ -92,7 +99,7 @@ class AdminUploadControllerTest {
         when(format.content()).thenReturn(Flux.just(
                 bytesBuffer("jpg".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
 
-        StepVerifier.create(controller.upload(file, null, format))
+        StepVerifier.create(controller.upload(file, null, format, null, null))
                 .expectErrorSatisfies(err -> {
                     assertThat(err).isInstanceOf(ApiException.class);
                     assertThat(((ApiException) err).getCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
@@ -124,13 +131,132 @@ class AdminUploadControllerTest {
         when(imageProcessingService.process(any(), anyLong(), eq(TargetFormat.WEBP))).thenReturn(processed);
         when(storageService.save(anyString(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(storageService.urlFor(anyString())).thenAnswer(inv -> "/uploads/" + inv.getArgument(0));
+        // M13: dedup 미스(empty) → save 로 신규 기록. uploaded_by 컨텍스트 없음(unit) → requireId empty.
+        when(mediaService.findExisting(anyString(), anyString())).thenReturn(Mono.empty());
+        when(mediaService.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(currentAdmin.requireId()).thenReturn(Mono.empty());
 
-        StepVerifier.create(controller.upload(file, null, format))
+        StepVerifier.create(controller.upload(file, null, format, null, null))
                 .expectNextCount(1)
                 .verifyComplete();
 
         // auto → WEBP 로 해석되어 process 가 WEBP 로 호출됐는지 확인.
         verify(imageProcessingService).process(any(), anyLong(), eq(TargetFormat.WEBP));
+    }
+
+    /** M13 bounded-fix: usage="cover_og" → media.usage 에 "cover_og" 로 저장됨을 단언. */
+    @Test
+    void usage_cover_og_이면_media_usage가_cover_og_로_저장된다() {
+        AtomicReference<Media> saved = new AtomicReference<>();
+
+        FilePart file = mock(FilePart.class);
+        when(file.headers()).thenReturn(headers(1024));
+        when(file.content()).thenReturn(Flux.just(bytesBuffer(new byte[]{1, 2, 3, 4})));
+
+        org.springframework.http.codec.multipart.Part format =
+                mock(org.springframework.http.codec.multipart.Part.class);
+        when(format.content()).thenReturn(Flux.just(
+                bytesBuffer("auto".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+
+        org.springframework.http.codec.multipart.Part usagePart =
+                mock(org.springframework.http.codec.multipart.Part.class);
+        when(usagePart.content()).thenReturn(Flux.just(
+                bytesBuffer("cover_og".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+
+        when(siteSettingRepository.findById(anyString())).thenReturn(Mono.empty());
+        ProcessedImage processed = ProcessedImage.builder()
+                .variant("body", "webp", new byte[]{9}).base("body").dimensions(10, 10).build();
+        when(imageProcessingService.process(any(), anyLong(), eq(TargetFormat.WEBP))).thenReturn(processed);
+        when(storageService.save(anyString(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(storageService.urlFor(anyString())).thenAnswer(inv -> "/uploads/" + inv.getArgument(0));
+        when(mediaService.findExisting(anyString(), anyString())).thenReturn(Mono.empty());
+        when(mediaService.save(any())).thenAnswer(inv -> {
+            Media m = inv.getArgument(0);
+            saved.set(m);
+            return Mono.just(m);
+        });
+        when(currentAdmin.requireId()).thenReturn(Mono.empty());
+
+        StepVerifier.create(controller.upload(file, null, format, null, usagePart))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        assertThat(saved.get().getUsage()).isEqualTo("cover_og");
+    }
+
+    /** M13 bounded-fix 회귀: usage 부재 → media.usage=null. */
+    @Test
+    void usage_미설정이면_null_로_저장된다() {
+        AtomicReference<Media> saved = new AtomicReference<>();
+
+        FilePart file = mock(FilePart.class);
+        when(file.headers()).thenReturn(headers(1024));
+        when(file.content()).thenReturn(Flux.just(bytesBuffer(new byte[]{1, 2, 3, 4})));
+
+        org.springframework.http.codec.multipart.Part format =
+                mock(org.springframework.http.codec.multipart.Part.class);
+        when(format.content()).thenReturn(Flux.just(
+                bytesBuffer("auto".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+
+        when(siteSettingRepository.findById(anyString())).thenReturn(Mono.empty());
+        ProcessedImage processed = ProcessedImage.builder()
+                .variant("body", "webp", new byte[]{9}).base("body").dimensions(10, 10).build();
+        when(imageProcessingService.process(any(), anyLong(), eq(TargetFormat.WEBP))).thenReturn(processed);
+        when(storageService.save(anyString(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(storageService.urlFor(anyString())).thenAnswer(inv -> "/uploads/" + inv.getArgument(0));
+        when(mediaService.findExisting(anyString(), anyString())).thenReturn(Mono.empty());
+        when(mediaService.save(any())).thenAnswer(inv -> {
+            Media m = inv.getArgument(0);
+            saved.set(m);
+            return Mono.just(m);
+        });
+        when(currentAdmin.requireId()).thenReturn(Mono.empty());
+
+        StepVerifier.create(controller.upload(file, null, format, null, null))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        assertThat(saved.get().getUsage()).isNull();
+    }
+
+    /** M13 bounded-fix 회귀: usage="body" → media.usage="body" 로 저장. */
+    @Test
+    void usage_body이면_body_로_저장된다() {
+        AtomicReference<Media> saved = new AtomicReference<>();
+
+        FilePart file = mock(FilePart.class);
+        when(file.headers()).thenReturn(headers(1024));
+        when(file.content()).thenReturn(Flux.just(bytesBuffer(new byte[]{5, 6, 7, 8})));
+
+        org.springframework.http.codec.multipart.Part format =
+                mock(org.springframework.http.codec.multipart.Part.class);
+        when(format.content()).thenReturn(Flux.just(
+                bytesBuffer("auto".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+
+        org.springframework.http.codec.multipart.Part usagePart =
+                mock(org.springframework.http.codec.multipart.Part.class);
+        when(usagePart.content()).thenReturn(Flux.just(
+                bytesBuffer("body".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+
+        when(siteSettingRepository.findById(anyString())).thenReturn(Mono.empty());
+        ProcessedImage processed = ProcessedImage.builder()
+                .variant("body", "webp", new byte[]{9}).base("body").dimensions(10, 10).build();
+        when(imageProcessingService.process(any(), anyLong(), eq(TargetFormat.WEBP))).thenReturn(processed);
+        when(storageService.save(anyString(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(storageService.urlFor(anyString())).thenAnswer(inv -> "/uploads/" + inv.getArgument(0));
+        when(mediaService.findExisting(anyString(), anyString())).thenReturn(Mono.empty());
+        when(mediaService.save(any())).thenAnswer(inv -> {
+            Media m = inv.getArgument(0);
+            saved.set(m);
+            return Mono.just(m);
+        });
+        when(currentAdmin.requireId()).thenReturn(Mono.empty());
+
+        StepVerifier.create(controller.upload(file, null, format, null, usagePart))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        assertThat(saved.get().getUsage()).isEqualTo("body");
     }
 
     private static org.springframework.core.io.buffer.DataBuffer bytesBuffer(byte[] bytes) {

@@ -54,6 +54,31 @@ public class LocalStorageService implements StorageService {
         return publicBaseUrl + "/" + normalizeKey(key);
     }
 
+    @Override
+    public java.util.Optional<String> keyFor(String url) {
+        if (url == null) {
+            return java.util.Optional.empty();
+        }
+        String prefix = publicBaseUrl + "/";
+        if (!url.startsWith(prefix)) {
+            return java.util.Optional.empty();
+        }
+        // 접두 제거 후 남은 상대 key. 빈 key(접두만)는 대상 아님.
+        String key = url.substring(prefix.length());
+        return key.isBlank() ? java.util.Optional.empty() : java.util.Optional.of(key);
+    }
+
+    @Override
+    public Mono<Void> delete(String key) {
+        return Mono.fromCallable(() -> {
+                    Path target = resolveSafe(key);
+                    Files.deleteIfExists(target);
+                    return key;
+                })
+                .subscribeOn(Schedulers.boundedElastic())
+                .then();
+    }
+
     /** key 를 루트 하위 절대경로로 해석하되, 정규화 후에도 루트 하위인지 검증해 트래버설을 차단한다. */
     private Path resolveSafe(String key) {
         Path target = root.resolve(normalizeKey(key)).normalize();

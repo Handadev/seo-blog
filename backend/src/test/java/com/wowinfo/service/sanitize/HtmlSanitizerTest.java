@@ -360,4 +360,66 @@ class HtmlSanitizerTest {
                 .contains("<li>하나</li>").contains("<li>둘</li>").contains("<li>가</li>")
                 .doesNotContain("class=");
     }
+
+    // ── M13: 미디어 라이브러리 figure.tt-figure>img+figcaption ──
+
+    @Test
+    void preservesTtFigureWithImageAndCaption() {
+        // 미디어 라이브러리 삽입 마크업 — figure.tt-figure > img(/uploads) + figcaption(캡션) 보존.
+        String in = "<figure class=\"tt-figure\"><img src=\"/uploads/2026/06/9f/abc.webp\" alt=\"사진\">"
+                + "<figcaption>설명 캡션</figcaption></figure>";
+        String out = sanitizer.sanitize(in);
+        assertThat(out).contains("class=\"tt-figure\"")
+                .contains("/uploads/2026/06/9f/abc.webp")
+                .contains("<figcaption>").contains("설명 캡션");
+    }
+
+    @Test
+    void removesDataMediaIdOnPublish() {
+        // data-media-id 는 에디터 추적용 — 발행 시 제거(D2, 공개 HTML 미노출). 노드·class·이미지는 보존.
+        String in = "<figure class=\"tt-figure\" data-media-id=\"42\">"
+                + "<img src=\"/uploads/a.webp\"><figcaption>캡션</figcaption></figure>";
+        String out = sanitizer.sanitize(in);
+        assertThat(out).doesNotContain("data-media-id").doesNotContain("42");
+        assertThat(out).contains("class=\"tt-figure\"")
+                .contains("/uploads/a.webp")
+                .contains("<figcaption>").contains("캡션");
+    }
+
+    @Test
+    void preservesEmbedFigureRegression() {
+        // M6 figure.embed 회귀 — tt-figure 추가 후에도 embed class 보존.
+        String out = sanitizer.sanitize("<figure class=\"embed\">임베드</figure>");
+        assertThat(out).contains("class=\"embed\"").contains("임베드");
+    }
+
+    @Test
+    void dropsNonWhitelistedFigureClass() {
+        // tt-figure/embed 외 figure class 는 제거(노드/텍스트 보존).
+        String out = sanitizer.sanitize("<figure class=\"evil-figure\">내용</figure>");
+        assertThat(out).doesNotContain("evil-figure").contains("내용");
+    }
+
+    @Test
+    void stripsFigcaptionAttributesAndScript() {
+        // figcaption 은 텍스트 캡션만 — class/style/on* 등 속성 전부 탈락, script 는 제거되고 텍스트만 보존.
+        String in = "<figure class=\"tt-figure\"><img src=\"/uploads/a.webp\">"
+                + "<figcaption class=\"x\" onclick=\"steal()\" style=\"position:fixed\">"
+                + "안전캡션<script>alert(1)</script></figcaption></figure>";
+        String out = sanitizer.sanitize(in);
+        assertThat(out).doesNotContain("class=\"x\"").doesNotContain("onclick")
+                .doesNotContain("steal").doesNotContain("style=").doesNotContain("<script")
+                .doesNotContain("alert");
+        assertThat(out).contains("<figcaption>").contains("안전캡션");
+    }
+
+    @Test
+    void removesDisallowedImageInsideTtFigure() {
+        // figure 안이라도 외부 도메인 img 는 노드 제거(img 정책 불변). figcaption·figure 는 유지.
+        String in = "<figure class=\"tt-figure\"><img src=\"https://evil.com/x.png\" onerror=\"alert(1)\">"
+                + "<figcaption>캡션</figcaption></figure>";
+        String out = sanitizer.sanitize(in);
+        assertThat(out).doesNotContain("evil.com").doesNotContain("onerror");
+        assertThat(out).contains("class=\"tt-figure\"").contains("<figcaption>").contains("캡션");
+    }
 }

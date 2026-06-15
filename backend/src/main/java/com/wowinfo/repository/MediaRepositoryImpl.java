@@ -1,0 +1,95 @@
+package com.wowinfo.repository;
+
+import com.wowinfo.domain.Media;
+import io.r2dbc.spi.Readable;
+import io.r2dbc.spi.Row;
+import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.stereotype.Repository;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+/**
+ * {@link MediaRepositoryCustom} 구현 — Spring Data 규약상 {@code <RepositoryName>Impl} 네이밍.
+ * <p>
+ * dedup 조회·페이징 검색은 {@link DatabaseClient} raw SQL 로 조립하되 정렬은 고정·필터는 바인딩 파라미터로만
+ * 받아 인젝션을 막는다(PostRepositoryImpl 패턴). Row → Media 매핑은 template 의 {@code MappingR2dbcConverter}
+ * 를 재사용한다(JSONB variants 컨버터 포함). 삭제 ref-count 는 post.body LIKE 전수 검사이며, 사용자 url 의
+ * {@code % _ \} 는 이스케이프해 ESCAPE '\' 와 함께 리터럴로 취급한다.
+ */
+@Repository
+public class MediaRepositoryImpl implements MediaRepositoryCustom {
+
+    private final R2dbcEntityTemplate template;
+    private final DatabaseClient client;
+
+    public MediaRepositoryImpl(R2dbcEntityTemplate template) {
+        this.template = template;
+        this.client = template.getDatabaseClient();
+    }
+
+    @Override
+    public Mono<Media> findByContentHashAndFormat(String contentHash, String format) {
+        return client.sql("SELECT * FROM media WHERE content_hash = :hash AND format = :format")
+                .bind("hash", contentHash)
+                .bind("format", format)
+                .map(this::mapMedia)
+                .one();
+    }
+
+    @Override
+    public Flux<Media> findPage(String q, int size, int offset) {
+        StringBuilder sql = new StringBuilder("SELECT * FROM media");
+        boolean hasQ = q != null && !q.isBlank();
+        if (hasQ) {
+            sql.append(" WHERE (original_filename ILIKE :q ESCAPE '\\' OR alt ILIKE :q ESCAPE '\\')");
+        }
+        sql.append(" ORDER BY created_at DESC, id DESC LIMIT :size OFFSET :offset");
+
+        DatabaseClient.GenericExecuteSpec spec = client.sql(sql.toString());
+        if (hasQ) {
+            spec = spec.bind("q", "%" + escapeLike(q.trim()) + "%");
+        }
+        return spec.bind("size", size).bind("offset", offset)
+                .map(this::mapMedia)
+                .all();
+    }
+
+    @Override
+    public Mono<Long> countPage(String q) {
+        StringBuilder sql = new StringBuilder("SELECT count(*) FROM media");
+        boolean hasQ = q != null && !q.isBlank();
+        if (hasQ) {
+            sql.append(" WHERE (original_filename ILIKE :q ESCAPE '\\' OR alt ILIKE :q ESCAPE '\\')");
+        }
+        DatabaseClient.GenericExecuteSpec spec = client.sql(sql.toString());
+        if (hasQ) {
+            spec = spec.bind("q", "%" + escapeLike(q.trim()) + "%");
+        }
+        return spec.map((row, meta) -> row.get(0, Long.class)).one().defaultIfEmpty(0L);
+    }
+
+    @Override
+    public Mono<Boolean> isReferencedByAnyPost(String url) {
+        // url 의 % _ \ 는 리터럴로 취급(escapeLike + ESCAPE '\') — '%' 같은 url 부분문자열 오매칭/주입 방지.
+        return client.sql("SELECT 1 FROM post WHERE body LIKE :pattern ESCAPE '\\' LIMIT 1")
+                .bind("pattern", "%" + escapeLike(url) + "%")
+                .fetch().first()
+                .hasElement();
+    }
+
+    /**
+     * LIKE/ILIKE 와일드카드 이스케이프 — {@code \ % _} 를 리터럴로 취급(쿼리의 ESCAPE '\' 동반).
+     * 백슬래시를 먼저 치환해 뒤에 추가되는 이스케이프 백슬래시가 중복 처리되지 않게 한다(PostRepositoryImpl 패턴).
+     */
+    private static String escapeLike(String input) {
+        return input.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+    }
+
+    /** Row → Media (template 컨버터 재사용 — JSONB variants 변환 일관). */
+    private Media mapMedia(Readable readable) {
+        return template.getConverter().read(Media.class, (Row) readable);
+    }
+}

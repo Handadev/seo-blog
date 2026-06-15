@@ -22,8 +22,7 @@ import { TableHeader } from "@tiptap/extension-table-header";
 import { TableCell } from "@tiptap/extension-table-cell";
 import { TaskList } from "@tiptap/extension-task-list";
 import { TaskItem } from "@tiptap/extension-task-item";
-import { uploadApi, AdminApiError } from "@/lib/admin";
-import type { AdminPostSummary } from "@/lib/admin";
+import type { AdminPostSummary, MediaItem } from "@/lib/admin";
 import { useToast } from "@/components/admin";
 import {
   IconLink,
@@ -44,6 +43,7 @@ import {
   IconAlignJustify,
   IconTable,
   IconChecklist,
+  IconLibrary,
   IconRowAdd,
   IconRowDel,
   IconColAdd,
@@ -52,20 +52,25 @@ import {
 } from "./editor-icons";
 import { CtaBlock, EmbedBlock, CalloutBlock, toEmbedSrc } from "./nodes";
 import { TableClean } from "./table-ext";
+import { Figure } from "./figure-ext";
 import { PostLink } from "./post-link";
 import {
   PostLinkSuggestion,
   type PostLinkSuggestionController,
 } from "./post-link-suggestion";
-import { LinkModal, ImageModal, CtaModal, EmbedModal } from "./EditorModals";
+import { LinkModal, CtaModal, EmbedModal } from "./EditorModals";
 import {
   PostSearchModal,
   PostLinkPopup,
   type PostLinkPopupState,
 } from "./PostLinkUI";
+import { useMediaLibrary, type MediaUploadInput } from "./use-media-library";
+import { LibraryModal, MediaUploadModal, MediaDeleteModal } from "./MediaLibrary";
+import type { MediaController } from "./media-context";
 
-/** 허용 이미지 MIME(api 5.2 / security §7 정합) — JPG·PNG·WebP·GIF. */
-const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+/** 허용 이미지 MIME(api 5.2 / security §7 정합) — JPG·PNG·WebP·AVIF·GIF. */
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"];
+const IMAGE_ACCEPT = IMAGE_TYPES.join(",");
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
 
 export interface BodyEditorProps {
@@ -73,14 +78,22 @@ export interface BodyEditorProps {
   value: string;
   /** 본문 변경 시 HTML 콜백(자동저장·dirty 추적). */
   onChange: (html: string) => void;
+  /**
+   * 미디어 컨트롤러 publish(M13) — 사이드 패널(MediaPanel, SidePanels 내부)이 같은 라이브러리
+   * 상태를 공유하도록 PostEditor 가 받아 MediaContext.Provider 로 내려보낸다. 옵셔널.
+   */
+  onMediaController?: (c: MediaController) => void;
 }
 
-export function BodyEditor({ value, onChange }: BodyEditorProps) {
+export function BodyEditor({ value, onChange, onMediaController }: BodyEditorProps) {
   const { toast } = useToast();
   const [linkOpen, setLinkOpen] = useState(false);
-  const [imageOpen, setImageOpen] = useState(false);
   const [ctaOpen, setCtaOpen] = useState(false);
   const [embedOpen, setEmbedOpen] = useState(false);
+  // 라이브러리 모달(초기 탭)·업로드 모달·삭제 확인.
+  const [libraryTab, setLibraryTab] = useState<"all" | "doc" | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<MediaItem | null>(null);
   // "내 글" 검색 모달(① 툴바) 열림 상태.
   const [searchOpen, setSearchOpen] = useState(false);
   // `[[` 인라인 팝업(② 트리거) 상태 — null 이면 닫힘.
@@ -139,6 +152,9 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
       // (이벤트 시점)에서만 읽힌다 — 렌더 중 ref 접근이 아니므로 안전.
       // eslint-disable-next-line react-hooks/refs
       PostLinkSuggestion.configure({ controller }),
+      // 본문 이미지 = 커스텀 Figure 노드(figure.tt-figure>img+figcaption, M13-D2/D3).
+      // 기본 Image 도 등록 유지 — 과거 본문(plain <img>)·붙여넣기 라운드트립 호환(D6 백필 없음).
+      Figure.configure({}),
       Image.configure({ inline: false, HTMLAttributes: { loading: "lazy" } }),
       // 밑줄 <u> 는 StarterKit 가 이미 포함(toggleUnderline 제공). 형광펜 <mark>(멀티컬러 OFF — 단색 mark 만).
       Highlight.configure({ multicolor: false }),
@@ -203,34 +219,48 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
     // value 가 ""(신규)인데 에디터에 내용이 있으면 비우지 않는다(작성 중 보호).
   }, [value, editor]);
 
-  // ── 이미지 업로드(모달·드롭존 공용) ─────────────────────────────
-  const doUpload = useCallback(
-    async (file: File, alt: string, format?: "auto" | "webp" | "avif" | "original") => {
-      if (!IMAGE_TYPES.includes(file.type)) {
-        toast("JPG·PNG·WebP·GIF 만 업로드할 수 있습니다", "err");
-        return;
+  // ── 미디어 라이브러리(M13) — DB 목록·본문 사용 추적·삽입/삭제/업로드 ──────────
+  const lib = useMediaLibrary(editor);
+
+  // 업로드 모달 제출 — 검증 후 업로드(본문 figure 삽입은 훅이 수행). 성공 시 true(모달 닫힘).
+  const handleUpload = useCallback(
+    async (input: MediaUploadInput): Promise<boolean> => {
+      if (!IMAGE_TYPES.includes(input.file.type)) {
+        toast("JPG·PNG·WebP·AVIF·GIF 만 업로드할 수 있습니다", "err");
+        return false;
       }
-      if (file.size > MAX_IMAGE_BYTES) {
+      if (input.file.size > MAX_IMAGE_BYTES) {
         toast("이미지는 최대 10MB 까지 가능합니다", "err");
-        return;
+        return false;
       }
-      try {
-        const res = await uploadApi.uploadImage(file, alt, format);
-        editor
-          ?.chain()
-          .focus()
-          .setImage({ src: res.variants.body || res.url, alt: res.alt || alt })
-          .run();
-        setImageOpen(false);
-        toast("이미지가 삽입되었습니다");
-      } catch (err) {
-        const msg =
-          err instanceof AdminApiError ? err.message : "이미지 업로드 실패";
-        toast(msg, "err");
-      }
+      const m = await lib.upload(input, "body");
+      return m != null;
     },
-    [editor, toast],
+    [lib, toast],
   );
+
+  // 삭제 확인 → 실행(409 가드·본문 제거는 훅이 처리).
+  const confirmDelete = useCallback(
+    async (m: MediaItem) => {
+      const ok = await lib.remove(m);
+      if (ok) setDeleteTarget(null);
+    },
+    [lib],
+  );
+
+  // 사이드 패널(MediaPanel)에 publish 할 컨트롤러. lib 의 파생값이 바뀔 때마다 갱신.
+  const mediaController = useMemo<MediaController>(
+    () => ({
+      usedUrls: lib.usedUrls,
+      docMedia: lib.docMedia,
+      openLibrary: (tab) => setLibraryTab(tab ?? "all"),
+      locate: lib.locate,
+    }),
+    [lib.usedUrls, lib.docMedia, lib.locate],
+  );
+  useEffect(() => {
+    onMediaController?.(mediaController);
+  }, [mediaController, onMediaController]);
 
   // ── 링크 삽입 ───────────────────────────────────────────────
   const applyLink = useCallback(
@@ -333,7 +363,8 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
         editor={editor}
         onLink={() => setLinkOpen(true)}
         onInsertPost={() => setSearchOpen(true)}
-        onImage={() => setImageOpen(true)}
+        onImage={() => setUploadOpen(true)}
+        onLibrary={() => setLibraryTab("all")}
         onCta={() => setCtaOpen(true)}
         onEmbed={() => setEmbedOpen(true)}
       />
@@ -355,12 +386,32 @@ export function BodyEditor({ value, onChange }: BodyEditorProps) {
         )}
         onSubmit={applyLink}
       />
-      <ImageModal
-        open={imageOpen}
-        onClose={() => setImageOpen(false)}
-        onUpload={doUpload}
-        accept={IMAGE_TYPES.join(",")}
+
+      {/* M13 미디어 라이브러리 — 라이브러리·업로드·삭제 모달. */}
+      <LibraryModal
+        open={libraryTab !== null}
+        onClose={() => setLibraryTab(null)}
+        lib={lib}
+        initialTab={libraryTab ?? "all"}
+        onRequestUpload={() => {
+          setLibraryTab(null);
+          setUploadOpen(true);
+        }}
+        onRequestDelete={(m) => setDeleteTarget(m)}
       />
+      <MediaUploadModal
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        accept={IMAGE_ACCEPT}
+        onUpload={handleUpload}
+      />
+      <MediaDeleteModal
+        target={deleteTarget}
+        usedHere={deleteTarget ? lib.usedUrls.has(deleteTarget.url) : false}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+      />
+
       <CtaModal open={ctaOpen} onClose={() => setCtaOpen(false)} onSubmit={applyCta} />
       <EmbedModal
         open={embedOpen}
@@ -378,6 +429,7 @@ function Toolbar({
   onLink,
   onInsertPost,
   onImage,
+  onLibrary,
   onCta,
   onEmbed,
 }: {
@@ -385,6 +437,7 @@ function Toolbar({
   onLink: () => void;
   onInsertPost: () => void;
   onImage: () => void;
+  onLibrary: () => void;
   onCta: () => void;
   onEmbed: () => void;
 }) {
@@ -457,7 +510,8 @@ function Toolbar({
         <IconPostLink />
         <span>내 글</span>
       </button>
-      {btn(false, "이미지", onImage, <IconImage />)}
+      {btn(false, "이미지 업로드", onImage, <IconImage />)}
+      {btn(false, "라이브러리 · 첨부 이미지 관리", onLibrary, <IconLibrary />)}
       {btn(
         false,
         "표 삽입 (3×3)",

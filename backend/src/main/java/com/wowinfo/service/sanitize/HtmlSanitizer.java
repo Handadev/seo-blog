@@ -23,7 +23,8 @@ import java.util.Set;
  * {@code style}, {@code javascript:}/{@code vbscript:}/이미지 외 {@code data:} URL, 화이트리스트 외
  * {@code iframe} src. 허용: 텍스트 태그군 · {@code a}(http/https/mailto, {@code target=_blank}→
  * {@code rel=noopener noreferrer} 강제) · {@code img}(자사 {@code /uploads/} + 허용 도메인) · 표 태그군 ·
- * 커스텀 노드({@code a.btn}·{@code div.callout}·{@code figure.embed} class 화이트리스트) ·
+ * 커스텀 노드({@code a.btn}·{@code div.callout}·{@code figure.embed}·{@code figure.tt-figure}>img+figcaption
+ * class 화이트리스트, {@code data-media-id} 미허용=발행 시 제거) ·
  * {@code iframe}(youtube/youtube-nocookie/vimeo 도메인 화이트리스트).
  */
 @Component
@@ -46,7 +47,8 @@ public class HtmlSanitizer {
     /** 커스텀 노드 class 화이트리스트(§6.4) — 임의 마크업 유입 차단. */
     private static final Set<String> ALLOWED_A_CLASSES = Set.of("btn", "post-link");
     private static final Set<String> ALLOWED_DIV_CLASSES = Set.of("callout");
-    private static final Set<String> ALLOWED_FIGURE_CLASSES = Set.of("embed");
+    /** figure class 화이트리스트 — embed(M6) + tt-figure(M13 미디어 라이브러리 캡션 이미지). */
+    private static final Set<String> ALLOWED_FIGURE_CLASSES = Set.of("embed", "tt-figure");
     /** 체크박스 목록(M12) class 화이트리스트 — TipTap taskList 마크업. */
     private static final Set<String> ALLOWED_UL_CLASSES = Set.of("task-list");
     private static final Set<String> ALLOWED_LI_CLASSES = Set.of("task-item");
@@ -158,8 +160,10 @@ public class HtmlSanitizer {
                 // 표 태그군.
                 .addTags("table", "thead", "tbody", "tr", "th", "td")
                 .addAttributes("th", "colspan", "rowspan").addAttributes("td", "colspan", "rowspan")
-                // 커스텀 노드 래퍼.
-                .addTags("div", "figure").addAttributes("div", "class").addAttributes("figure", "class")
+                // 커스텀 노드 래퍼. figcaption(M13)은 텍스트 캡션만 — 속성 미허용(class/data-* 등 전부 탈락).
+                // data-media-id 도 미허용이라 발행 시 figure 에서 자동 제거된다(D2 — 공개 HTML 미노출).
+                .addTags("div", "figure", "figcaption")
+                .addAttributes("div", "class").addAttributes("figure", "class")
                 // 임베드.
                 .addTags("iframe")
                 .addAttributes("iframe", "src", "width", "height", "allow", "allowfullscreen", "frameborder")
