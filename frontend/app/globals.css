@@ -50,26 +50,27 @@
 html[data-theme="dark"] {
   --accent:        oklch(0.76 0.15 64);
   --accent-strong: oklch(0.8 0.14 66);
-  --accent-soft:   oklch(0.32 0.06 62);
+  --accent-soft:   oklch(0.37 0.05 255);
   --on-accent:     #1c1404;
 
-  --bg:        oklch(0.165 0.005 60);
-  --bg-subtle: oklch(0.185 0.005 60);
-  --surface:   oklch(0.205 0.006 60);
-  --surface-2: oklch(0.235 0.006 60);
-  --border:    oklch(0.3 0.008 60);
-  --border-strong: oklch(0.38 0.01 60);
+  /* Dimmed Gray (M15) — 한 단계 밝은 저대비 쿨 그레이(hue 255) */
+  --bg:        oklch(0.25 0.006 255);
+  --bg-subtle: oklch(0.272 0.007 255);
+  --surface:   oklch(0.298 0.008 255);
+  --surface-2: oklch(0.338 0.009 255);
+  --border:    oklch(0.4 0.011 255);
+  --border-strong: oklch(0.47 0.013 255);
 
-  --text:       oklch(0.95 0.004 80);
-  --text-muted: oklch(0.72 0.01 70);
-  --text-faint: oklch(0.58 0.01 70);
+  --text:       oklch(0.945 0.005 250);
+  --text-muted: oklch(0.79 0.01 250);
+  --text-faint: oklch(0.67 0.012 250);
 
-  --auto:  oklch(0.74 0.12 250);
-  --it:    oklch(0.76 0.13 300);
+  --auto:  oklch(0.76 0.12 250);
+  --it:    oklch(0.78 0.13 300);
 
-  --ad-bg:     oklch(0.22 0.006 70);
-  --ad-border: oklch(0.32 0.008 70);
-  --ad-label:  oklch(0.62 0.01 80);
+  --ad-bg:     oklch(0.31 0.008 255);
+  --ad-border: oklch(0.41 0.011 255);
+  --ad-label:  oklch(0.66 0.012 255);
 
   --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.4);
   --shadow:    0 8px 30px -10px oklch(0 0 0 / 0.6);
@@ -130,6 +131,10 @@ h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -0.022em; line-hei
   box-shadow: var(--shadow-sm);
 }
 .brand .name b { color: var(--accent-strong); }
+
+/* image logo: 모노그램 사각형을 업로드 이미지로 대체(M9 브랜딩 — Brand.tsx .mark.has-img) */
+.mark.has-img { background: transparent; box-shadow: none; padding: 0; overflow: hidden; }
+.mark.has-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
 
 .main-nav { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
 .main-nav a {
