@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
@@ -11,6 +12,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * 로컬 디스크 스토리지 구현 (infra §6.1·§6.2·§6.3) — 단일 인스턴스 전제(D-5).
@@ -77,6 +81,56 @@ public class LocalStorageService implements StorageService {
                 })
                 .subscribeOn(Schedulers.boundedElastic())
                 .then();
+    }
+
+    @Override
+    public long sizeOf(String key) {
+        try {
+            Path target = resolveSafe(key);
+            return Files.exists(target) ? Files.size(target) : 0L;
+        } catch (Exception e) {
+            log.warn("파일 크기 조회 실패(0 으로 처리): {}", key, e);
+            return 0L;
+        }
+    }
+
+    @Override
+    public Flux<StoredFile> listAll() {
+        return Flux.defer(() -> Flux.fromIterable(walkRoot()))
+                .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    /**
+     * 루트 트리를 walk 해 일반 파일 메타를 모은다(orphan GC). 심볼릭 링크는 따라가지 않고(FOLLOW_LINKS 미지정),
+     * 정규화된 절대경로가 루트 하위인지 재확인해 이탈을 차단한다. 루트 미존재면 빈 목록.
+     */
+    private List<StoredFile> walkRoot() {
+        if (!Files.isDirectory(root)) {
+            return List.of();
+        }
+        List<StoredFile> out = new ArrayList<>();
+        // FileVisitOption 미지정 = 심볼릭 링크 미추적(루트 이탈 차단).
+        try (Stream<Path> paths = Files.walk(root)) {
+            paths.filter(p -> Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    .forEach(p -> {
+                        Path normalized = p.toAbsolutePath().normalize();
+                        if (!normalized.startsWith(root)) {
+                            return; // 방어적 — walk 가 루트 밖을 내놓지 않지만 이중 확인.
+                        }
+                        String key = root.relativize(normalized).toString().replace('\\', '/');
+                        try {
+                            out.add(new StoredFile(key, urlFor(key),
+                                    Files.size(normalized),
+                                    Files.getLastModifiedTime(normalized).toInstant()));
+                        } catch (IOException e) {
+                            log.warn("업로드 파일 메타 조회 실패(건너뜀): {}", key, e);
+                        }
+                    });
+        } catch (IOException e) {
+            log.warn("업로드 루트 walk 실패: {}", root, e);
+            return List.of();
+        }
+        return out;
     }
 
     /** key 를 루트 하위 절대경로로 해석하되, 정규화 후에도 루트 하위인지 검증해 트래버설을 차단한다. */

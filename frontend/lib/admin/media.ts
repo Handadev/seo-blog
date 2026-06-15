@@ -7,7 +7,11 @@
  */
 
 import { adminFetch } from "./client";
-import type { MediaListParams, MediaListResponse } from "./types";
+import type {
+  MediaGcReport,
+  MediaListParams,
+  MediaListResponse,
+} from "./types";
 
 /**
  * 미디어 목록 — 최신순 페이징. q 는 파일명·alt 부분일치(옵션). no-store.
@@ -28,4 +32,16 @@ export function listMedia(params: MediaListParams = {}): Promise<MediaListRespon
  */
 export function deleteMedia(id: number): Promise<void> {
   return adminFetch<void>(`/api/admin/media/${id}`, { method: "DELETE" });
+}
+
+/**
+ * 미사용 미디어 정리(GC) — **SUPER_ADMIN 전용**(M14-D3). dryRun=true(기본) 면 후보
+ * 집계·샘플만 반환하고 삭제하지 않으며, false 면 실삭제 후 deleted*·freedBytes 를 채운다.
+ * 보존기간 이내 최근 업로드는 백엔드가 자동 보호한다(M14-D4).
+ */
+export function runMediaGc(dryRun: boolean): Promise<MediaGcReport> {
+  return adminFetch<MediaGcReport>(
+    `/api/admin/media/gc?dryRun=${dryRun}`,
+    { method: "POST" },
+  );
 }

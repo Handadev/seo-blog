@@ -23,4 +23,11 @@ public interface MediaRepositoryCustom {
      * {@code % _ \} 는 이스케이프해 리터럴로 취급(ESCAPE '\').
      */
     Mono<Boolean> isReferencedByAnyPost(String url);
+
+    /**
+     * orphan GC 참조 소스 스캔 (M14-D1, 최대 포괄) — 미디어 url 이 박힐 수 있는 모든 텍스트 블롭을 방출한다:
+     * 글마다 {@code body || cover_image || og_image} 를 합친 1행 + {@code site_setting} 값 전부(JSONB 텍스트
+     * 캐스팅). 호출측은 각 블롭에서 media url(base/variant) 부분문자열 매칭으로 참조집합을 산출한다.
+     */
+    Flux<String> findReferenceTexts();
 }
