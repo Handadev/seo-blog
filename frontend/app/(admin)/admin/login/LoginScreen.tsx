@@ -16,14 +16,15 @@
  *  - OTP_REQUIRED: otp_pending 만료 — Step1 로 되돌림.
  *  - RATE_LIMITED: Retry-After 안내(계정 잠금/시도 초과).
  *
- * QR 코드: 외부 의존(qrcode 등) 추가 없이 provisioningUri 와 secret 문자열을 표시한다.
- * secret 직접 입력 + 복사 버튼이 핵심 대안(레퍼런스도 secret-str 폴백을 명시).
+ * QR 코드: provisioningUri 를 qrcode.react(QRCodeSVG)로 렌더해 인증 앱 스캔을 지원한다.
+ * secret 문자열 직접 입력 + 복사 버튼이 폴백(레퍼런스도 secret-str 폴백을 명시).
  */
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authApi, AdminApiError } from "@/lib/admin";
+import { QRCodeSVG } from "qrcode.react";
 import type { OtpSetupResult } from "@/lib/admin";
 import {
   useAuth,
@@ -416,11 +417,29 @@ export function LoginScreen() {
 
           {setupInfo ? (
             <>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "center",
+                  marginBottom: 12,
+                }}
+              >
+                {/* QR 배경은 항상 흰색 — 다크 테마에서도 스캔 가능하게 */}
+                <div
+                  style={{ background: "#fff", padding: 12, borderRadius: 8 }}
+                >
+                  <QRCodeSVG
+                    value={setupInfo.provisioningUri}
+                    size={168}
+                    marginSize={0}
+                  />
+                </div>
+              </div>
               <p
                 className="hint"
                 style={{ textAlign: "center", marginBottom: 8 }}
               >
-                인증 앱에서 아래 키를 직접 입력해 계정을 추가하세요.
+                인증 앱으로 위 QR을 스캔하거나, 아래 키를 직접 입력하세요.
               </p>
               <div className="secret-str" style={{ marginBottom: 8 }}>
                 {setupInfo.secret}
