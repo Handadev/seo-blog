@@ -924,7 +924,9 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
-## M17 — 미디어 라이브러리 북마크 (사이트 공용)  📋 계획(미착수)
+## M17 — 미디어 라이브러리 북마크 (사이트 공용)  ✅ 완료(검증됨)
+
+> **완료 요약(2026-06-16, team 2워커·opus, 브랜치 feat/m17-media-bookmark)**: 마이그레이션 V4(`media.bookmarked` 불리언 + `WHERE bookmarked` 부분 인덱스) · `PATCH /api/admin/media/{id}/bookmark`(set 멱등·빈 바디 null 422·EDITOR↑·CSRF) · `GET ?bookmarked=true` 필터(q·페이징과 AND, count 동일 필터) · `MediaItem.bookmarked` · **GC 제외(M17-D2: 북마크 url을 referenced 집합에 넣어 레코드+variants 파일 둘 다 보존)** + 프론트 셀 우상단 북마크 토글(낙관적·롤백) · 북마크 탭(전체/이 글/북마크, 모달 오픈 시 eager 로드로 카운트 정확) · synthetic docMedia 버튼 비노출 · PATCH를 CSRF MUTATING에 추가. **검증**: 백엔드 313 tests green(토글·필터·GC제외·빈바디422·CSRF403 포함)·프론트 tsc/build green·verifier APPROVE·code-review APPROVE(0 blocker/high, MEDIUM 카운트드리프트·docMedia 수정). 결정 M17-D1(사이트 공용)·M17-D2(GC 제외). M17.3 실환경 재사용 E2E는 실배포 시.
 
 > 목표: 라이브러리 이미지를 **북마크(즐겨찾기)**해 **"전체 / 이 글에 사용 / 북마크"** 3탭으로 자주 쓰는 이미지를 빠르게 재사용. 셀 **우상단** 북마크 토글 버튼(좌상단 "사용 중" 배지와 위치 분리).
 >

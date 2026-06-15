@@ -508,7 +508,6 @@ function Toolbar({
         onClick={onInsertPost}
       >
         <IconPostLink />
-        <span>내 글</span>
       </button>
       {btn(false, "이미지 업로드", onImage, <IconImage />)}
       {btn(false, "라이브러리 · 첨부 이미지 관리", onLibrary, <IconLibrary />)}

@@ -38,12 +38,10 @@ public class MediaRepositoryImpl implements MediaRepositoryCustom {
     }
 
     @Override
-    public Flux<Media> findPage(String q, int size, int offset) {
+    public Flux<Media> findPage(String q, boolean bookmarkedOnly, int size, int offset) {
         StringBuilder sql = new StringBuilder("SELECT * FROM media");
         boolean hasQ = q != null && !q.isBlank();
-        if (hasQ) {
-            sql.append(" WHERE (original_filename ILIKE :q ESCAPE '\\' OR alt ILIKE :q ESCAPE '\\')");
-        }
+        appendFilters(sql, hasQ, bookmarkedOnly);
         sql.append(" ORDER BY created_at DESC, id DESC LIMIT :size OFFSET :offset");
 
         DatabaseClient.GenericExecuteSpec spec = client.sql(sql.toString());
@@ -56,17 +54,30 @@ public class MediaRepositoryImpl implements MediaRepositoryCustom {
     }
 
     @Override
-    public Mono<Long> countPage(String q) {
+    public Mono<Long> countPage(String q, boolean bookmarkedOnly) {
         StringBuilder sql = new StringBuilder("SELECT count(*) FROM media");
         boolean hasQ = q != null && !q.isBlank();
-        if (hasQ) {
-            sql.append(" WHERE (original_filename ILIKE :q ESCAPE '\\' OR alt ILIKE :q ESCAPE '\\')");
-        }
+        appendFilters(sql, hasQ, bookmarkedOnly);
         DatabaseClient.GenericExecuteSpec spec = client.sql(sql.toString());
         if (hasQ) {
             spec = spec.bind("q", "%" + escapeLike(q.trim()) + "%");
         }
         return spec.map((row, meta) -> row.get(0, Long.class)).one().defaultIfEmpty(0L);
+    }
+
+    /**
+     * findPage/countPage 공통 WHERE 조립 — q(filename/alt ILIKE)·bookmarked 필터를 AND 결합한다.
+     * 정렬·LIMIT 이전에 호출. bookmarked 는 리터럴(true) 이라 바인딩 불필요·인젝션 무관.
+     */
+    private static void appendFilters(StringBuilder sql, boolean hasQ, boolean bookmarkedOnly) {
+        boolean first = true;
+        if (hasQ) {
+            sql.append(" WHERE (original_filename ILIKE :q ESCAPE '\\' OR alt ILIKE :q ESCAPE '\\')");
+            first = false;
+        }
+        if (bookmarkedOnly) {
+            sql.append(first ? " WHERE" : " AND").append(" bookmarked = true");
+        }
     }
 
     @Override

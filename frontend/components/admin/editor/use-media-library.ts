@@ -43,6 +43,18 @@ export interface MediaLibraryState {
   usedUrls: Set<string>;
   /** 본문 등장 순서 미디어(사이드 패널·이 글 탭). */
   docMedia: MediaItem[];
+  /** 북마크 탭 데이터(GET ?bookmarked=true). 탭 활성 시 로드(M17). */
+  bookmarkItems: MediaItem[];
+  bookmarkTotal: number;
+  bookmarkHasMore: boolean;
+  bookmarkLoading: boolean;
+  bookmarkError: string | null;
+  /** 북마크 탭 진입·검색어 변경 시 0페이지 재조회. */
+  loadBookmarks: () => void;
+  /** 북마크 탭 더 보기. */
+  loadMoreBookmarks: () => void;
+  /** 북마크 토글(낙관적 — items·bookmarkItems·docMedia 일관 갱신). 성공 true. */
+  toggleBookmark: (m: MediaItem) => Promise<boolean>;
   /** 본문에 figure 삽입(캡션은 alt 기본). */
   insert: (m: MediaItem) => void;
   /** 본문 위치로 스크롤·플래시. */
@@ -162,6 +174,94 @@ export function useMediaLibrary(editor: Editor | null): MediaLibraryState {
     void fetchPage(0, query.trim());
   }, [fetchPage, query]);
 
+  // ── 북마크 탭 데이터 소스(별도 페이징·검색 공유) ───────────────
+  const [bookmarkItems, setBookmarkItems] = useState<MediaItem[]>([]);
+  const [bookmarkTotal, setBookmarkTotal] = useState(0);
+  const [bookmarkHasMore, setBookmarkHasMore] = useState(false);
+  const [bookmarkPage, setBookmarkPage] = useState(0);
+  const [bookmarkLoading, setBookmarkLoading] = useState(false);
+  const [bookmarkError, setBookmarkError] = useState<string | null>(null);
+  const bookmarkAbortRef = useRef<AbortController | null>(null);
+
+  const fetchBookmarkPage = useCallback(async (targetPage: number, q: string) => {
+    bookmarkAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    bookmarkAbortRef.current = ctrl;
+    setBookmarkLoading(true);
+    setBookmarkError(null);
+    try {
+      const res = await mediaApi.listMedia({
+        page: targetPage,
+        size: PAGE_SIZE,
+        q,
+        bookmarked: true,
+      });
+      if (ctrl.signal.aborted) return;
+      setBookmarkItems((prev) => (targetPage === 0 ? res.items : [...prev, ...res.items]));
+      setBookmarkTotal(res.total);
+      setBookmarkHasMore(res.hasMore);
+      setBookmarkPage(res.page);
+    } catch (err) {
+      if (ctrl.signal.aborted) return;
+      const msg = err instanceof AdminApiError ? err.message : "북마크를 불러오지 못했습니다";
+      setBookmarkError(msg);
+    } finally {
+      if (!ctrl.signal.aborted) setBookmarkLoading(false);
+    }
+  }, []);
+
+  const loadBookmarks = useCallback(() => {
+    void fetchBookmarkPage(0, query.trim());
+  }, [fetchBookmarkPage, query]);
+  const loadMoreBookmarks = useCallback(() => {
+    if (bookmarkHasMore && !bookmarkLoading) {
+      void fetchBookmarkPage(bookmarkPage + 1, query.trim());
+    }
+  }, [bookmarkHasMore, bookmarkLoading, bookmarkPage, query, fetchBookmarkPage]);
+
+  // 북마크 토글 — 낙관적 갱신(items·bookmarkItems 동기), 실패 시 롤백.
+  const toggleBookmark = useCallback(
+    async (m: MediaItem): Promise<boolean> => {
+      const next = !m.bookmarked;
+      const apply = (list: MediaItem[]) =>
+        list.map((x) => (x.id === m.id ? { ...x, bookmarked: next } : x));
+      // 낙관적: items 갱신 + bookmarkItems 는 추가/제거.
+      setItems(apply);
+      setBookmarkItems((prev) => {
+        if (next) {
+          const updated = { ...m, bookmarked: true };
+          return prev.some((x) => x.id === m.id)
+            ? apply(prev)
+            : [updated, ...prev];
+        }
+        return prev.filter((x) => x.id !== m.id);
+      });
+      setBookmarkTotal((t) => Math.max(0, t + (next ? 1 : -1)));
+      try {
+        await mediaApi.setBookmark(m.id, next);
+        return true;
+      } catch (err) {
+        // 롤백.
+        const revert = (list: MediaItem[]) =>
+          list.map((x) => (x.id === m.id ? { ...x, bookmarked: m.bookmarked } : x));
+        setItems(revert);
+        setBookmarkItems((prev) => {
+          if (m.bookmarked) {
+            return prev.some((x) => x.id === m.id)
+              ? revert(prev)
+              : [{ ...m }, ...prev];
+          }
+          return prev.filter((x) => x.id !== m.id);
+        });
+        setBookmarkTotal((t) => Math.max(0, t + (next ? -1 : 1)));
+        const msg = err instanceof AdminApiError ? err.message : "북마크 변경에 실패했습니다";
+        toast(msg, "err");
+        return false;
+      }
+    },
+    [toast],
+  );
+
   // 본문 등장 순서 docMedia — bodyScan.nodes 순서대로 파생.
   // items 에 있으면 풍부한 메타(포맷·크기 등)를 사용하고,
   // 아직 로드되지 않은 페이지의 항목은 figure 노드 attrs 에서 직접 최소 MediaItem 을 구성
@@ -183,6 +283,7 @@ export function useMediaLibrary(editor: Editor | null): MediaLibraryState {
         sizeBytes: 0,
         filename: url.split("/").pop() ?? url,
         createdAt: "",
+        bookmarked: false,
       } satisfies MediaItem;
     });
   }, [bodyScan, items]);
@@ -251,6 +352,7 @@ export function useMediaLibrary(editor: Editor | null): MediaLibraryState {
           sizeBytes: res.sizeBytes,
           filename: res.filename,
           createdAt: res.createdAt,
+          bookmarked: false,
         };
         // 목록에 prepend(중복 dedup — 같은 id 면 교체). 본문 업로드면 figure 삽입.
         setItems((prev) => [m, ...prev.filter((x) => x.id !== m.id)]);
@@ -296,6 +398,8 @@ export function useMediaLibrary(editor: Editor | null): MediaLibraryState {
           if (toDelete.length > 0) editor.view.dispatch(tr);
         }
         setItems((prev) => prev.filter((x) => x.id !== m.id));
+        setBookmarkItems((prev) => prev.filter((x) => x.id !== m.id));
+        if (m.bookmarked) setBookmarkTotal((t) => Math.max(0, t - 1));
         setTotal((t) => Math.max(0, t - 1));
         toast(`“${m.filename}” 라이브러리에서 삭제됨`, "err");
         return true;
@@ -324,6 +428,14 @@ export function useMediaLibrary(editor: Editor | null): MediaLibraryState {
     reload,
     usedUrls,
     docMedia,
+    bookmarkItems,
+    bookmarkTotal,
+    bookmarkHasMore,
+    bookmarkLoading,
+    bookmarkError,
+    loadBookmarks,
+    loadMoreBookmarks,
+    toggleBookmark,
     insert,
     locate,
     upload,

@@ -16,8 +16,9 @@ import java.util.Map;
  * @param height    base 높이(px)
  * @param format    저장 포맷(webp/avif/...)
  * @param sizeBytes base 바이트 크기
- * @param filename  표시·검색용 파일명(없으면 null)
- * @param createdAt 업로드 시각
+ * @param filename   표시·검색용 파일명(없으면 null)
+ * @param bookmarked 사이트 공용 북마크 여부(M17-D1)
+ * @param createdAt  업로드 시각
  */
 public record MediaItem(
         Long id,
@@ -29,6 +30,7 @@ public record MediaItem(
         String format,
         Long sizeBytes,
         String filename,
+        boolean bookmarked,
         OffsetDateTime createdAt
 ) {
 }

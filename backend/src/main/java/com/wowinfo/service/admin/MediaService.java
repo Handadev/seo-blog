@@ -59,17 +59,30 @@ public class MediaService {
         return mediaRepository.save(media);
     }
 
-    /** 라이브러리 목록(GET) — created_at DESC, q 있으면 filename/alt ILIKE. */
-    public Mono<MediaPage> list(String q, int page, int size) {
+    /**
+     * 라이브러리 목록(GET) — created_at DESC, q 있으면 filename/alt ILIKE. bookmarkedOnly=true 면
+     * 북마크된 것만(M17-D1), false 면 전체(필터 없음). q·페이징과 조합 가능.
+     */
+    public Mono<MediaPage> list(String q, int page, int size, boolean bookmarkedOnly) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 100);
         int offset = safePage * safeSize;
-        Flux<MediaItem> items = mediaRepository.findPage(q, safeSize, offset).map(MediaService::toItem);
-        return Mono.zip(items.collectList(), mediaRepository.countPage(q))
+        Flux<MediaItem> items = mediaRepository.findPage(q, bookmarkedOnly, safeSize, offset).map(MediaService::toItem);
+        return Mono.zip(items.collectList(), mediaRepository.countPage(q, bookmarkedOnly))
                 .map(t -> {
                     long total = t.getT2();
                     boolean hasMore = (long) offset + t.getT1().size() < total;
                     return new MediaPage(t.getT1(), safePage, safeSize, total, hasMore);
+                });
+    }
+
+    /** 북마크 토글(M17-D1) — 미존재 404. media.bookmarked 설정·저장 후 갱신된 레코드 반환. */
+    public Mono<Media> setBookmark(Long id, boolean bookmarked) {
+        return mediaRepository.findById(id)
+                .switchIfEmpty(Mono.error(ApiException.resourceNotFound()))
+                .flatMap(media -> {
+                    media.setBookmarked(bookmarked);
+                    return mediaRepository.save(media);
                 });
     }
 
@@ -151,7 +164,7 @@ public class MediaService {
                 ? Map.of() : new LinkedHashMap<>(m.getVariants().value());
         return new MediaItem(m.getId(), m.getUrl(), variants, m.getAlt(),
                 m.getWidth(), m.getHeight(), m.getFormat(), m.getSizeBytes(),
-                m.getOriginalFilename(), m.getCreatedAt());
+                m.getOriginalFilename(), m.isBookmarked(), m.getCreatedAt());
     }
 
     /** Media → UrlMap 카리어(컨트롤러 저장용). */
