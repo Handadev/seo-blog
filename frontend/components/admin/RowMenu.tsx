@@ -45,6 +45,9 @@ export function RowMenu({ items, ariaLabel = "행 메뉴" }: RowMenuProps) {
     left: 0,
     top: 0,
   });
+  // 포털은 .admin-root 밖(body)에 마운트돼 스코프드 admin CSS·테마 토큰이 안 먹는다.
+  // 래퍼에 .admin-root + 현재 data-admin-theme 를 복제해 메뉴 스타일·다크모드를 정합시킨다.
+  const [theme, setTheme] = useState("light");
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -95,36 +98,48 @@ export function RowMenu({ items, ariaLabel = "행 메뉴" }: RowMenuProps) {
         aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          // 열기 직전 현재 admin 테마를 읽어 포털 래퍼에 복제(다크/라이트 정합).
+          setTheme(
+            document
+              .querySelector(".admin-root")
+              ?.getAttribute("data-admin-theme") ?? "light",
+          );
+          setOpen((v) => !v);
+        }}
       >
         <IconMore />
       </button>
       {open &&
         typeof document !== "undefined" &&
         createPortal(
-          <div
-            ref={menuRef}
-            className="menu"
-            role="menu"
-            style={{ position: "fixed", left: pos.left, top: pos.top }}
-          >
-            {items.map((item, i) => (
-              <div key={i}>
-                {item.separated && i > 0 && <div className="menu-sep" />}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={`menu-item${item.danger ? " danger" : ""}`}
-                  onClick={() => {
-                    close();
-                    item.onSelect();
-                  }}
-                >
-                  {item.icon}
-                  {item.label}
-                </button>
-              </div>
-            ))}
+          // .admin-root 래퍼로 스코프드 CSS·CSS 변수·테마를 포털 subtree 에 적용.
+          // 메뉴가 position:fixed 라 래퍼 자체는 레이아웃 박스를 만들지 않는다(불가시).
+          <div className="admin-root" data-admin-theme={theme}>
+            <div
+              ref={menuRef}
+              className="menu"
+              role="menu"
+              style={{ position: "fixed", left: pos.left, top: pos.top }}
+            >
+              {items.map((item, i) => (
+                <div key={i}>
+                  {item.separated && i > 0 && <div className="menu-sep" />}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={`menu-item${item.danger ? " danger" : ""}`}
+                    onClick={() => {
+                      close();
+                      item.onSelect();
+                    }}
+                  >
+                    {item.icon}
+                    {item.label}
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>,
           document.body,
         )}
