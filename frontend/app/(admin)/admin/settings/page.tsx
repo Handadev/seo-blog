@@ -10,8 +10,9 @@
  *  ⑤ 커스텀 스크립트 — head/body textarea + 신뢰 경고.
  *  ⑥ 광고        — adsenseCode·adsTxt textarea.
  *
- * 저장: 전체 SiteSettingsDto 를 PUT(updateSettings) — 부분 갱신이지만 화면은 전 탭을 항상
- * 함께 보낸다(보낸 키만 저장). 422 fields("siteVerification[i].metaTag")는 해당 행 인라인 에러.
+ * 저장: **활성 탭 섹션만** PUT(updateSettings) — 탭마다 독립 저장(toTabDto). 백엔드는 보낸 키만
+ * 갱신·검증하므로, 브랜드만 저장 시 빈 businessInfo(필수필드)로 422 나던 문제를 없앤다.
+ * 422 fields("siteVerification[i].metaTag")는 해당 행 인라인 에러.
  *
  * M9: 브랜드·사업자 정보도 이 엔드포인트로 통합 저장(전용 엔드포인트 폐기). 이미지(로고·파비콘)는
  * base64 가 아니라 uploadImage(M6) 업로드 URL 로 저장한다(BrandTab 내부).
@@ -124,38 +125,56 @@ function splitScripts(text: string): string[] {
     .filter(Boolean);
 }
 
-function toDto(form: FormState): SiteSettingsDto {
-  return {
-    branding: {
-      ...form.branding,
-      nameKo: form.branding.nameKo.trim(),
-      nameEn: form.branding.nameEn?.trim() || null,
-      monogram: (form.branding.monogram ?? "").trim() || "W",
-      // 모노그램 모드면 로고 URL 은 보존하되, 표시 모드만 결정(백엔드가 logoMode 로 분기).
-    },
-    businessInfo: {
-      ...form.business,
-      companyName: form.business.companyName.trim(),
-      ceo: form.business.ceo.trim(),
-      bizRegNo: form.business.bizRegNo.trim(),
-      address: form.business.address.trim(),
-      email: form.business.email.trim(),
-      mailOrderNo: form.business.mailOrderNo?.trim() || null,
-      phone: form.business.phone?.trim() || null,
-      privacyOfficer: form.business.privacyOfficer?.trim() || null,
-    },
-    siteVerification: form.verification,
-    analytics: {
-      ga4: form.ga4.trim() || null,
-      clarity: form.clarity.trim() || null,
-      excludeAdmin: form.excludeAdmin,
-    },
-    headScripts: splitScripts(form.headScripts),
-    bodyScripts: splitScripts(form.bodyScripts),
-    adsenseCode: form.adsenseCode,
-    adsTxt: form.adsTxt,
-    mediaDefaultFormat: form.mediaDefaultFormat,
-  };
+/**
+ * 활성 탭 섹션만 담은 부분 DTO — 탭마다 독립 저장. 백엔드 PUT 은 보낸 키만 갱신·검증하므로,
+ * 브랜드만 저장할 때 빈 businessInfo(필수필드)를 함께 보내 422 나던 문제를 없앤다.
+ */
+function toTabDto(form: FormState, tab: Tab): SiteSettingsDto {
+  switch (tab) {
+    case "brand":
+      return {
+        branding: {
+          ...form.branding,
+          nameKo: form.branding.nameKo.trim(),
+          nameEn: form.branding.nameEn?.trim() || null,
+          monogram: (form.branding.monogram ?? "").trim() || "W",
+          // 모노그램 모드면 로고 URL 은 보존하되, 표시 모드만 결정(백엔드가 logoMode 로 분기).
+        },
+      };
+    case "business":
+      return {
+        businessInfo: {
+          ...form.business,
+          companyName: form.business.companyName.trim(),
+          ceo: form.business.ceo.trim(),
+          bizRegNo: form.business.bizRegNo.trim(),
+          address: form.business.address.trim(),
+          email: form.business.email.trim(),
+          mailOrderNo: form.business.mailOrderNo?.trim() || null,
+          phone: form.business.phone?.trim() || null,
+          privacyOfficer: form.business.privacyOfficer?.trim() || null,
+        },
+      };
+    case "verify":
+      return { siteVerification: form.verification };
+    case "analytics":
+      return {
+        analytics: {
+          ga4: form.ga4.trim() || null,
+          clarity: form.clarity.trim() || null,
+          excludeAdmin: form.excludeAdmin,
+        },
+      };
+    case "scripts":
+      return {
+        headScripts: splitScripts(form.headScripts),
+        bodyScripts: splitScripts(form.bodyScripts),
+      };
+    case "ads":
+      return { adsenseCode: form.adsenseCode, adsTxt: form.adsTxt };
+    case "media":
+      return { mediaDefaultFormat: form.mediaDefaultFormat };
+  }
 }
 
 export default function AdminSettingsPage() {
@@ -215,21 +234,21 @@ export default function AdminSettingsPage() {
     });
   };
 
-  // ── 저장 ──
+  // ── 저장 (활성 탭만 — 탭별 독립 저장) ──
   const save = useCallback(async () => {
     if (!form) return;
-    // M9.1: 사이트명(한국어)은 필수 — 빈값이면 브랜드 탭으로 이동해 안내.
-    if (!form.branding.nameKo.trim()) {
-      setTab("brand");
+    // M9.1: 사이트명(한국어)은 브랜드 탭 저장 시에만 필수.
+    if (tab === "brand" && !form.branding.nameKo.trim()) {
       toast("사이트 이름(한국어)을 입력하세요", "err");
       return;
     }
     setSaving(true);
     setVerifyErrors({});
     try {
-      const dto = await updateSettings(toDto(form));
-      setForm(toForm(dto));
-      toast("설정을 저장했습니다");
+      // 활성 탭 섹션만 PUT(다른 탭 미저장 편집은 보존하기 위해 폼 전체를 재로드하지 않음).
+      await updateSettings(toTabDto(form, tab));
+      const label = TABS.find((t) => t.id === tab)?.label ?? "설정";
+      toast(`${label} 설정을 저장했습니다`);
     } catch (err) {
       if (err instanceof AdminApiError && err.fields) {
         // fields 키: "siteVerification[i].metaTag" → 행 인덱스 추출.
@@ -255,7 +274,7 @@ export default function AdminSettingsPage() {
     } finally {
       setSaving(false);
     }
-  }, [form, toast]);
+  }, [form, tab, toast]);
 
   return (
     <AdminShell>
@@ -269,7 +288,7 @@ export default function AdminSettingsPage() {
             disabled={saving || !form}
           >
             <IconCheck />
-            저장
+            이 탭 저장
           </button>
         }
       />
