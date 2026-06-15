@@ -228,7 +228,7 @@ export interface SlugCheckResult {
   suggestion: string | null;
 }
 
-/** GET /api/admin/posts/dashboard/stats 응답. */
+/** GET /api/admin/dashboard/stats 응답. */
 export interface DashboardStats {
   posts: number;
   published: number;

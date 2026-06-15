@@ -80,7 +80,7 @@ export function slugCheck(
 
 /** 대시보드 통계 — {posts,published,drafts,totalViews}. no-store. */
 export function dashboardStats(): Promise<DashboardStats> {
-  return adminFetch<DashboardStats>("/api/admin/posts/dashboard/stats");
+  return adminFetch<DashboardStats>("/api/admin/dashboard/stats");
 }
 
 /**
