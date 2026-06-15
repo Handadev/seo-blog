@@ -25,7 +25,9 @@ export default function AdminGroupLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className="admin-root">
+    // AdminThemeScript 가 hydration 전에 data-admin-theme 를 주입(FOUC 방지)하므로,
+    // 서버 렌더(속성 없음)와의 의도된 불일치를 suppressHydrationWarning 으로 허용한다.
+    <div className="admin-root" suppressHydrationWarning>
       <AdminThemeScript />
       <AdminProviders>{children}</AdminProviders>
     </div>

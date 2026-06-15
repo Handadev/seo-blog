@@ -7,6 +7,16 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
+  // 로컬 개발 전용 — 운영에선 nginx 가 /api/* 를 백엔드로 라우팅하지만 dev 엔 nginx 가 없어
+  // 관리자 클라이언트(상대경로 /api/admin/*)가 Next(3000)에 떨어져 404 가 난다.
+  // DEV_API_PROXY(예: http://localhost:8080)가 설정된 경우에만 nginx 를 흉내내 백엔드로 프록시.
+  // 운영 빌드는 이 변수를 두지 않으므로 [] → 동작 무변경. (배열형 rewrites=afterFiles 라
+  // Next 자체 /api/health·/api/revalidate route handler 가 우선 매칭되고 나머지만 백엔드로 감)
+  async rewrites() {
+    const backend = process.env.DEV_API_PROXY;
+    if (!backend) return [];
+    return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];
+  },
 };
 
 export default nextConfig;
