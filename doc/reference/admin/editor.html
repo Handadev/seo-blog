@@ -58,6 +58,58 @@
 .pi-row.active .pi-title{ color:var(--accent-strong); }
 .pi-cat{ font-size:11px; flex-shrink:0; }
 .pi-empty{ padding:18px 12px; text-align:center; font-size:12.5px; color:var(--text-faint); }
+
+/* ===== 본문 이미지(figure) ===== */
+.tt-body figure.tt-figure{ margin:18px 0; }
+.tt-body figure.tt-figure img{ width:100%; border-radius:10px; display:block; border:1px solid var(--border); background:var(--surface-3); }
+.tt-body figure.tt-figure figcaption{ margin-top:7px; font-size:12.5px; color:var(--text-faint); text-align:center; }
+.tt-body figure.tt-figure.media-flash{ border-radius:12px; animation:mediaFlash 1.6s ease; }
+@keyframes mediaFlash{ 0%,100%{ box-shadow:0 0 0 0 transparent; } 12%,42%{ box-shadow:0 0 0 3px var(--accent), 0 0 0 8px var(--accent-soft); } }
+
+/* ===== 라이브러리 패널 (사이드바) ===== */
+.media-head-badge{ margin-left:auto; font-size:11px; font-weight:700; color:var(--accent-strong); background:var(--accent-soft); padding:2px 9px; border-radius:999px; }
+.panel-head .media-head-badge + .chev{ margin-left:8px; }
+.media-summary{ display:flex; gap:8px; margin-bottom:13px; }
+.ms-stat{ flex:1; background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:9px 4px; text-align:center; }
+.ms-stat b{ display:block; font-size:19px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
+.ms-stat span{ font-size:11px; color:var(--text-faint); margin-top:5px; display:block; font-weight:600; }
+.ms-stat.used b{ color:var(--ok); }
+.ms-stat.unused b{ color:var(--accent-strong); }
+.ms-stat.unused.zero b{ color:var(--text-faint); }
+.btn.media-clean{ color:var(--danger); border-color:color-mix(in oklch,var(--danger) 30%,var(--border)); }
+.btn.media-clean:hover{ background:var(--danger-soft); border-color:var(--danger); }
+#panel-clean{ margin-top:8px; }
+
+/* ===== 라이브러리 셀 (공용) ===== */
+.lib-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.lib-grid.compact{ gap:7px; margin-bottom:12px; }
+.lib-cell{ position:relative; aspect-ratio:4/3; border-radius:10px; overflow:hidden; border:1px solid var(--border); background:var(--surface-3); cursor:pointer; }
+.lib-grid.compact .lib-cell{ aspect-ratio:1; border-radius:8px; }
+.lib-cell img{ width:100%; height:100%; object-fit:cover; display:block; transition:filter .15s; }
+.lib-cell.is-unused img{ filter:brightness(0.3) grayscale(0.35); }
+.lib-slash{ position:absolute; inset:0; width:100%; height:100%; color:rgba(255,255,255,0.7); pointer-events:none; z-index:1; }
+.lib-cell.is-unused::before{ content:'미사용'; position:absolute; top:6px; left:6px; z-index:2; font-size:10px; font-weight:700; letter-spacing:.02em; color:#fff; background:rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.3); padding:1px 6px; border-radius:5px; }
+.lib-grid.compact .lib-cell.is-unused::before{ font-size:8px; padding:0 4px; top:4px; left:4px; border-radius:4px; }
+.lib-cell-name{ position:absolute; left:0; right:0; bottom:0; z-index:2; font-size:11px; font-weight:600; color:#fff; background:linear-gradient(to top,rgba(0,0,0,0.7),transparent); padding:16px 8px 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; opacity:0; transition:opacity .15s; }
+.lib-cell:hover .lib-cell-name{ opacity:1; }
+.lib-actions{ position:absolute; inset:0; z-index:3; display:flex; align-items:center; justify-content:center; gap:6px; background:rgba(0,0,0,0.42); opacity:0; transition:opacity .15s; }
+.lib-cell:hover .lib-actions{ opacity:1; }
+.lib-act{ font-family:inherit; font-size:11.5px; font-weight:700; color:#1c1c1c; background:#fff; border:none; border-radius:6px; padding:5px 11px; cursor:pointer; }
+.lib-act:hover{ background:#efefef; }
+.lib-act.danger{ color:#fff; background:var(--danger); }
+.lib-act.danger:hover{ filter:brightness(1.08); }
+.lib-grid.compact .lib-cell-name, .lib-grid.compact .lib-actions{ display:none; }
+
+/* ===== 라이브러리 모달 ===== */
+.lib-modal{ max-width:560px; }
+.lib-tabs{ display:flex; gap:20px; padding:0 20px; border-bottom:1px solid var(--border); }
+.lib-tab{ font-family:inherit; font-size:14px; font-weight:700; color:var(--text-faint); background:none; border:none; padding:13px 2px; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; display:flex; align-items:center; gap:7px; }
+.lib-tab:hover{ color:var(--text-muted); }
+.lib-tab.on{ color:var(--text); border-bottom-color:var(--accent); }
+.lib-tab-n{ font-size:11px; font-weight:700; color:var(--text-faint); background:var(--surface-3); border-radius:999px; padding:1px 7px; font-variant-numeric:tabular-nums; }
+.lib-tab.on .lib-tab-n{ color:var(--accent-strong); background:var(--accent-soft); }
+.lib-empty{ text-align:center; color:var(--text-faint); font-size:13.5px; padding:42px 0; }
+.lib-foot-info{ font-size:12px; color:var(--text-faint); line-height:1.5; }
 </style>
 </head>
 <body>
@@ -156,15 +208,19 @@
               <button class="tt-btn" title="링크" data-open-modal="link-modal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></button>
               <button class="tt-btn tt-labeled" id="btn-insert-post" title="내가 발행한 글 삽입 · 본문에서 [[ 입력으로도 가능합니다"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h9l5 5v13H5z"/><path d="M14 3v5h5"/><path d="M9.5 14.5a2 2 0 0 0 2.8 0l1-1a2 2 0 0 0-2.8-2.8M11.5 13.5a2 2 0 0 0-2.8 0l-1 1a2 2 0 0 0 2.8 2.8"/></svg><span>내 글</span></button>
               <button class="tt-btn" title="이미지" data-open-modal="image-modal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></button>
+              <button class="tt-btn" id="tt-library" title="라이브러리 · 첨부 이미지 관리"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 7V4.5A1.5 1.5 0 0 1 9.5 3H20a1 1 0 0 1 1 1v10.5A1.5 1.5 0 0 1 19.5 16H17"/></svg></button>
               <span class="tt-sep"></span>
               <button class="tt-btn" title="버튼(CTA)" data-toast="CTA 버튼 삽입 — 데모"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="8" rx="3"/></svg></button>
               <button class="tt-btn" title="임베드" data-toast="임베드 삽입 — 데모"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 5v14l11-7z"/></svg></button>
             </div>
             <div class="tt-body" contenteditable="true" spellcheck="false">
               <p>현대자동차가 6일 차세대 대형 전기 SUV '아이오닉 9'을 공식 공개했다. 브랜드의 전용 전기차 플랫폼 'E-GMP'를 한층 다듬은 신형 구조를 적용해, 1회 충전으로 최대 540km를 달릴 수 있다고 회사 측은 밝혔다.</p>
+              <figure class="tt-figure" data-media-id="m1"><img alt="아이오닉 9 정측면"><figcaption>새롭게 다듬은 E-GMP 플랫폼 기반의 아이오닉 9 외장 디자인</figcaption></figure>
               <h2>3열까지 여유로운 실내</h2>
               <p>휠베이스를 늘려 3열 공간을 대폭 키운 점도 눈에 띈다. 성인이 장시간 앉아도 무리가 없도록 설계했으며, 2열 독립 시트와 통풍 기능을 전 트림에 기본 적용했다.</p>
+              <figure class="tt-figure" data-media-id="m3"><img alt="800V 충전 포트"><figcaption>800V 초고속 충전을 지원하는 충전 포트</figcaption></figure>
               <blockquote>"아이오닉 9은 단순한 큰 전기차가 아니라, 가족의 이동 방식을 다시 정의하려는 시도입니다."</blockquote>
+              <figure class="tt-figure" data-media-id="m6"><img alt="리어 픽셀 램프"><figcaption>파라메트릭 픽셀 디자인의 리어 콤비네이션 램프</figcaption></figure>
               <span class="cta-block">사전계약 알림 신청 →</span>
               <div class="embed"><span>▶ YouTube 임베드 · 공개 행사 영상</span></div>
             </div>
@@ -291,6 +347,21 @@
             </div>
           </div>
 
+          <!-- 라이브러리 (첨부 이미지) -->
+          <div class="panel open" id="media-panel">
+            <div class="panel-head"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 7V4.5A1.5 1.5 0 0 1 9.5 3H20a1 1 0 0 1 1 1v10.5A1.5 1.5 0 0 1 19.5 16H17"/></svg> 라이브러리 <span class="media-head-badge" id="media-head-badge" hidden>미사용 0</span> <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></span></div>
+            <div class="panel-body">
+              <div class="media-summary">
+                <div class="ms-stat"><b id="ms-total">0</b><span>첨부</span></div>
+                <div class="ms-stat used"><b id="ms-used">0</b><span>사용 중</span></div>
+                <div class="ms-stat unused" id="ms-unused-stat"><b id="ms-unused">0</b><span>미사용</span></div>
+              </div>
+              <div class="lib-grid compact" id="media-grid"></div>
+              <button class="btn block" id="open-library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>라이브러리 열기</button>
+              <button class="btn block media-clean" id="panel-clean" hidden></button>
+            </div>
+          </div>
+
           <!-- SEO 설정 -->
           <div class="panel">
             <div class="panel-head"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg> SEO 설정 <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></span></div>
@@ -403,7 +474,7 @@
     </div>
     <div class="modal-foot">
       <button class="btn" data-close-modal>취소</button>
-      <button class="btn primary" data-close-modal data-toast="이미지가 업로드되었습니다">삽입</button>
+      <button class="btn primary" id="img-insert-btn" data-close-modal data-toast="이미지가 업로드되었습니다">삽입</button>
     </div>
   </div>
 </div>
@@ -422,6 +493,25 @@
     <a class="menu-item danger" href="login.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>로그아웃</a>
   </div>
 </template>
+
+<!-- ===== 라이브러리 (첨부 이미지) 모달 ===== -->
+<div class="overlay" id="library-modal">
+  <div class="modal lib-modal">
+    <div class="modal-head"><h3>라이브러리</h3><button class="icon-btn sm bare" data-close-modal>✕</button></div>
+    <div class="lib-tabs">
+      <button class="lib-tab on" data-tab="current">현재 문서 <span class="lib-tab-n" id="lib-n-current">0</span></button>
+      <button class="lib-tab" data-tab="unused">미사용 <span class="lib-tab-n" id="lib-n-unused">0</span></button>
+    </div>
+    <div class="modal-body">
+      <div class="lib-grid" id="lib-grid"></div>
+      <div class="lib-empty" id="lib-empty" hidden></div>
+    </div>
+    <div class="modal-foot">
+      <span class="lib-foot-info" id="lib-foot-info" style="margin-right:auto"></span>
+      <button class="btn sm media-clean" id="lib-clean" hidden></button>
+    </div>
+  </div>
+</div>
 
 <!-- ===== 내 글 검색·삽입 모달 ===== -->
 <div class="overlay" id="post-search-modal">
@@ -635,5 +725,6 @@
   window.addEventListener('resize', piHide);
 })();
 </script>
+<script src="assets/editor-media.js"></script>
 </body>
 </html>

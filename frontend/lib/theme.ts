@@ -88,17 +88,20 @@ function buildTokens(cfg: ThemeConfigDto, mode: "light" | "dark"): ThemeTokens {
   };
 
   if (mode === "dark") {
+    // M15 "Dimmed Gray": 다크 표면(bg·surface·border·text)은 톤(h)·accent 와 무관하게
+    // 쿨 그레이(hue 255)로 고정한다(레퍼런스 style.css 일치 — globals.css 정적 다크 블록과 동일값).
+    // accent 계열만 accent 에서 유래(스튜디오 accent 선택 반영). 라이트는 기존 톤 유도 유지.
     t["--accent-strong"] = `color-mix(in oklch, ${a} 72%, white)`;
-    t["--accent-soft"] = `color-mix(in oklch, ${a} 26%, oklch(0.2 0.01 ${h}))`;
-    t["--bg"] = `oklch(0.165 ${c + 0.003} ${h})`;
-    t["--bg-subtle"] = `oklch(0.185 ${c + 0.003} ${h})`;
-    t["--surface"] = `oklch(0.205 ${c + 0.003} ${h})`;
-    t["--surface-2"] = `oklch(0.235 ${c + 0.003} ${h})`;
-    t["--border"] = `oklch(0.30 ${c + 0.004} ${h})`;
-    t["--border-strong"] = `oklch(0.38 ${c + 0.006} ${h})`;
-    t["--text"] = `oklch(0.95 0.004 ${h})`;
-    t["--text-muted"] = `oklch(0.72 0.01 ${h})`;
-    t["--text-faint"] = `oklch(0.58 0.01 ${h})`;
+    t["--accent-soft"] = `color-mix(in oklch, ${a} 24%, oklch(0.37 0.012 255))`;
+    t["--bg"] = "oklch(0.25 0.006 255)";
+    t["--bg-subtle"] = "oklch(0.272 0.007 255)";
+    t["--surface"] = "oklch(0.298 0.008 255)";
+    t["--surface-2"] = "oklch(0.338 0.009 255)";
+    t["--border"] = "oklch(0.4 0.011 255)";
+    t["--border-strong"] = "oklch(0.47 0.013 255)";
+    t["--text"] = "oklch(0.945 0.005 250)";
+    t["--text-muted"] = "oklch(0.79 0.01 250)";
+    t["--text-faint"] = "oklch(0.67 0.012 250)";
     t["--shadow-sm"] = "0 1px 2px oklch(0 0 0 / 0.4)";
     t["--shadow"] = "0 10px 34px -12px oklch(0 0 0 / 0.6)";
   } else {

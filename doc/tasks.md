@@ -883,7 +883,9 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
-## M15 — 공개 다크 테마 팔레트 갱신 (Dimmed Gray)  📋 계획(미착수)
+## M15 — 공개 다크 테마 팔레트 갱신 (Dimmed Gray)  ✅ 완료(검증됨)
+
+> **완료 요약(2026-06-16, lead 직접·브랜치 feat/m15-dark-theme)**: 공개 다크 테마를 웜/저명도(hue 60·bg 0.165)에서 **Dimmed Gray(쿨 그레이 hue 255·한 단계 밝게: bg 0.25·surface 0.298·border 0.4·text-faint 0.67)**로 교체. **두 곳 동기**: ① `globals.css` 정적 `html[data-theme="dark"]` 블록(폴백·buildTokens 미설정 토큰 --auto/--it/--ad-* 출처) ② `lib/theme.ts buildTokens` 다크 분기. **결정(확정)**: 시드 톤=warm·마이그레이션 불변이라, buildTokens 다크 표면(bg·surface·border·text)을 **톤(h)·accent와 무관하게 쿨그레이 255 고정**(레퍼런스 일치 — 톤 선택은 라이트·accent에만 영향). accent 계열만 accent 유래. 부수: `.mark.has-img` 추가(M9 공개 헤더 이미지 로고 — Brand.tsx가 쓰는데 globals에 규칙 없던 갭 보강), `.legal-page`는 실 법적페이지가 사용하므로 **유지**(레퍼런스의 제거는 프로토타입 정리일 뿐). 라이트 무변경. 검증: 프론트 tsc/build green·대비 적정(text 0.945 on bg 0.25 고대비). **M15.2 실환경 다크 토글·테마저장 대조는 실배포 시.** 범위=공개만(관리자 셸 admin.css 다크는 별개·무변경).
 
 > 목표: 레퍼런스 `doc/reference/assets/style.css`의 다크 테마 수정 반영 — 기존 **웜/저명도(bg `oklch(0.165 .005 60)`, hue~60 brown)**에서 **"Dimmed Gray"(쿨 그레이 hue 255·한 단계 밝게: bg `0.25`·surface `0.298`·border `0.4`·text-faint `0.67`, accent-soft 쿨)**로 교체. 카테고리색(`--auto`/`--it`)·광고토큰(`--ad-*`)도 동반 조정(레퍼런스 diff 참조).
 >
