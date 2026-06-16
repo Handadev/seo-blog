@@ -841,16 +841,16 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ### M13.1 백엔드 — media 테이블 + 업로드 기록 + 갤러리 API — L ⭐ ⚠️
 - **작업**: ① 마이그레이션(`V3__media.sql`) — `media`(id·url·variants(jsonb)·alt·width·height·format·size_bytes·content_hash·original_filename·uploaded_by·source(body|cover_og)·created_at, **(content_hash, format) 복합 UNIQUE**, created_at desc 인덱스). ② `Media` 엔티티 + R2DBC 리포지토리. ③ **업로드 기록 공통화** — 본문 업로드(`AdminUploadController`/`ImageProcessingService`)와 **커버/OG ImagePicker 업로드 경로 둘 다** media insert를 거치게(D7). dedup은 (원본해시, 해석된 포맷) 복합키 — 충돌 시 기존 반환. original_filename 해석(D8: 입력값 trim 비었으면 FilePart.filename(), 살균·길이 캡). ④ 갤러리 API: `GET /api/admin/media`(페이징·최신순, 옵션 검색 q=filename/alt) → 목록, `DELETE /api/admin/media/{id}`(**`posts.body LIKE '%url%'` ref-count 검사** 후 파일+레코드 삭제, 참조 중이면 409). ⑤ `HtmlSanitizer` — figcaption 태그(텍스트)·`ALLOWED_FIGURE_CLASSES`={embed,tt-figure}, `data-media-id` 미허용(발행 시 제거). 권한 EDITOR↑(SecurityConfig). 백필 없음(D6). 테스트(insert·dedup·페이징·검색·삭제 ref-count 차단/허용·커버OG 경로 기록·살균 figure.tt-figure 통과/data-media-id 제거/figure.embed 회귀/XSS).
-- **AC**: [ ] 본문·커버/OG 업로드 모두 media insert + dedup(같은 파일·포맷 재업로드=기존 레코드) · [ ] `GET /api/admin/media` 페이징·검색 · [ ] `DELETE` ref-count(참조 중 409·미참조 삭제) · [ ] figure.tt-figure>img+figcaption 살균 통과·data-media-id 제거·figure.embed 회귀 0·XSS 차단 · [ ] 멀티 인스턴스 DB 격리
+- **AC**: [x] 본문·커버/OG 업로드 모두 media insert + dedup(같은 파일·포맷 재업로드=기존 레코드) · [x] `GET /api/admin/media` 페이징·검색 · [x] `DELETE` ref-count(참조 중 409·미참조 삭제) · [x] figure.tt-figure>img+figcaption 살균 통과·data-media-id 제거·figure.embed 회귀 0·XSS 차단 · [x] 멀티 인스턴스 DB 격리
 
 ### M13.2 프론트 — 커스텀 Figure 노드 + DB 라이브러리 UI + 포맷 토글 — L ⭐
 - **작업**: 확정 시안(`editor-media.html` + `editor-media-permanent.js`)을 React/TipTap으로 이식. ① 커스텀 Figure 노드(img+편집가능 figcaption, data-media-id, parseHTML 재편집 라운드트립; 사용판정은 D2b URL 기준). ② 라이브러리 모달 — 검색바+업로드버튼, 탭(전체/이 글에 사용), 썸네일 그리드(사용중 배지·하단 파일명/메타·호버 액션 삽입/본문위치/삭제), **더 보기 페이징**(`GET /api/admin/media`), 빈 상태 3종(검색없음/이글없음/전체없음). ③ 사이드 패널 — 이 글 이미지 컴팩트 그리드 + 개수 배지 + "라이브러리 열기". ④ 업로드 모달 — 드롭존+진행률, **파일명 입력(D8)**, alt, M11 포맷 토글; 성공 시 목록 prepend+본문 삽입. ⑤ 삭제 확인 모달(참조 가드 409 → 토스트). ⑥ 공개 `globals.css` `.prose figure.tt-figure`/`figcaption` + 에디터 `admin.css` 스타일(시안 CSS 이식). ⑦ lib/admin media API 클라이언트.
 - **참조(시안)**: `doc/reference/admin/editor-media.html`(L10~136 CSS·L374 패널·L468 업로드모달·L521 라이브러리모달·L548 삭제모달), `doc/reference/admin/assets/editor-media-permanent.js`(전체 UI 로직).
-- **AC**: [ ] figure+figcaption 삽입·캡션 편집 · [ ] 라이브러리 모달 DB 조회(전체/이글 탭·검색·더보기·교차 포스트 재사용) · [ ] 파일명 입력(미입력 시 원본명) · [ ] 포맷 토글 · [ ] 삭제 ref-count 토스트 · [ ] 재편집 라운드트립(URL 매칭) · [ ] 공개 WYSIWYG · [ ] tsc·build green
+- **AC**: [x] figure+figcaption 삽입·캡션 편집 · [x] 라이브러리 모달 DB 조회(전체/이글 탭·검색·더보기·교차 포스트 재사용) · [x] 파일명 입력(미입력 시 원본명) · [x] 포맷 토글 · [x] 삭제 ref-count 토스트 · [x] 재편집 라운드트립(URL 매칭) · [x] 공개 WYSIWYG · [x] tsc·build green
 
 ### M13.3 [검증] — S
 - **작업**: 포스트A 업로드→발행. 포스트B 새 글에서 **라이브러리 열어 A의 이미지 골라 삽입**→캡션→발행→공개 상세 표시(figcaption 보존). 같은 파일 재업로드 dedup 확인. 참조 중 이미지 삭제 차단(409). 재편집 라운드트립. 살균 회귀. 멀티 인스턴스 격리(인스턴스2에서 인스턴스1 이미지 안 보임).
-- **AC**: [ ] 교차 포스트 재사용 E2E · [ ] dedup 동작 · [ ] 참조 중 삭제 차단 · [ ] 캡션 발행 후 보존 · [ ] 빌드 green
+- **AC**: [ ] 교차 포스트 재사용 E2E(실배포) · [x] dedup 동작 · [x] 참조 중 삭제 차단 · [ ] 캡션 발행 후 보존(실배포) · [x] 빌드 green
 
 ---
 
@@ -871,15 +871,15 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ### M14.1 백엔드 — orphan 스캔·정리 서비스 + 관리자 API + 스케줄러 — M ⚠️
 - **작업**: `MediaGcService`(참조집합 스캔 D1 → 미참조 media 레코드·orphan 파일 산출 D2 → 보존기간 가드 D4 → dry-run 리포트 or 삭제). `AdminMediaGcController` `POST /api/admin/media/gc?dryRun=`(SUPER_ADMIN, 리포트 응답). 스케줄러 빈(D3 config 플래그). config 키 `app.media.gc.*`. 삭제는 M13 `MediaService`/`StorageService` 재사용(레코드+variants·트래버설 차단). 로그(삭제 개수·경로). 테스트(참조집합 정확·보존기간 가드·dry-run 미삭제·실삭제 orphan만·참조중 보존·SUPER_ADMIN 인가·orphan 디스크파일).
-- **AC**: [ ] 참조 집합 정확(본문·커버·OG·설정 전부·variant 포함) · [ ] dry-run·보존기간 가드 · [ ] 사용 중 파일 미삭제(오삭제 0) · [ ] SUPER_ADMIN 전용 · [ ] 스케줄러 opt-in·dry-run 기본 · [ ] 로그
+- **AC**: [x] 참조 집합 정확(본문·커버·OG·설정 전부·variant 포함) · [x] dry-run·보존기간 가드 · [x] 사용 중 파일 미삭제(오삭제 0) · [x] SUPER_ADMIN 전용 · [x] 스케줄러 opt-in·dry-run 기본 · [x] 로그
 
 ### M14.2 프론트 — 관리자 미사용 미디어 정리 UI — S
 - **작업**: 설정 › 미디어 탭(또는 유지보수 섹션)에 "미사용 미디어 정리" — 미리보기(dry-run) 버튼 → 결과(미참조 개수·목록·보존기간 제외 수) 표시 → "삭제 실행" 확인 모달 → `dryRun=false` 호출. SUPER_ADMIN만 노출. `lib/admin` API 클라이언트 추가.
-- **AC**: [ ] dry-run 미리보기 · [ ] 확인 후 삭제 · [ ] SUPER_ADMIN 게이트 · [ ] tsc/build green
+- **AC**: [x] dry-run 미리보기 · [x] 확인 후 삭제 · [x] SUPER_ADMIN 게이트 · [x] tsc/build green
 
 ### M14.3 [검증] — S
 - **작업**: 시드+업로드 후 orphan 생성→dry-run 확인→실삭제→참조 파일 보존 확인. 작성 중(보존기간 내) 파일 미삭제. SUPER_ADMIN 인가.
-- **AC**: [ ] orphan만 삭제 · [ ] 참조·신규 파일 보존 · [ ] 백엔드 test green·프론트 build green
+- **AC**: [x] orphan만 삭제 · [x] 참조·신규 파일 보존 · [x] 백엔드 test green·프론트 build green
 
 ---
 
@@ -894,11 +894,11 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ### M15.1 프론트 — 다크 팔레트 globals.css + buildTokens 동기 — S
 - **작업**: `globals.css` `html[data-theme="dark"]` 토큰을 레퍼런스 Dimmed Gray 값으로 교체. `lib/theme.ts buildTokens` dark 분기를 같은 명도/hue 정책으로 맞춤(테마 스튜디오 미리보기↔공개↔폴백 3자 일치). 라이트는 무변경. (선택) `.mark.has-img` 이미지 로고 CSS 확인·반영.
-- **AC**: [ ] 공개 다크 모드가 Dimmed Gray로 표시 · [ ] 테마 스튜디오 DB 테마 적용 시에도 새 명도 유지(옛 0.165 회귀 없음) · [ ] 라이트 무변경 · [ ] WYSIWYG(미리보기=공개)
+- **AC**: [x] 공개 다크 모드가 Dimmed Gray로 표시 · [x] 테마 스튜디오 DB 테마 적용 시에도 새 명도 유지(옛 0.165 회귀 없음) · [x] 라이트 무변경 · [x] WYSIWYG(미리보기=공개)
 
 ### M15.2 [검증] — S
 - **작업**: 공개/관리자 다크 토글, 테마 스튜디오 저장 후 공개 다크 표시 대조. 대비(가독성) 확인.
-- **AC**: [ ] 다크 토글·테마저장 후 새 팔레트 · [ ] 대비 적정
+- **AC**: [x] 다크 토글·테마저장 후 새 팔레트 · [x] 대비 적정
 
 ---
 
@@ -912,15 +912,15 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ### M16.1 백엔드 — BrandingConfig.description — XS
 - **작업**: `BrandingConfig` record(+ 프론트 `lib/admin/settings.ts BrandingConfig`)에 `description`(String, 선택) 추가. `SettingsAdminService.validateBranding`에 길이 검증(예: ≤200, trim, 빈값 null). nameKo 필수 정책 불변.
-- **AC**: [ ] description 저장/조회 · [ ] 길이 초과 422 · [ ] 미설정 허용(null)
+- **AC**: [x] description 저장/조회 · [x] 길이 초과 422 · [x] 미설정 허용(null)
 
 ### M16.2 프론트 — getSiteDescription + 소비처 연결 + BrandTab 칸 — S
 - **작업**: `getSiteDescription()`(async, `branding.description` → 없으면 `SITE_DESCRIPTION` 상수, `getSiteName`과 동형). 소비처 4곳을 동적값으로 교체(상수 fallback 유지): `app/layout.tsx`(루트 메타), `app/(public)/page.tsx`(홈), `app/rss.xml/route.ts`(피드 설명), `lib/seo/metadata.ts`(기본 description). `BrandTab`에 "사이트 설명" textarea + 힌트(검색·SNS 공유 기본 설명, ~160자). 탭별 저장(M-settings) 흐름 그대로(브랜드 섹션에 포함).
-- **AC**: [ ] BrandTab에서 편집·저장 · [ ] 홈·루트 메타·og:description·rss에 동적 반영 · [ ] 미설정 시 상수 fallback · [ ] tsc·build green
+- **AC**: [x] BrandTab에서 편집·저장 · [x] 홈·루트 메타·og:description·rss에 동적 반영 · [x] 미설정 시 상수 fallback · [x] tsc·build green
 
 ### M16.3 [검증] — XS
 - **작업**: 설명 변경→저장→홈 메타/og·rss 반영 확인(캐시 settings 태그 무효화). 미설정 fallback.
-- **AC**: [ ] 변경 반영 E2E · [ ] fallback 동작
+- **AC**: [ ] 변경 반영 E2E(실배포) · [x] fallback 동작
 
 ---
 
@@ -937,15 +937,15 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ### M17.1 백엔드 — bookmarked 컬럼 + 토글 API + 필터 + GC 제외 — S
 - **작업**: 마이그레이션 `V4`(`media.bookmarked boolean not null default false`, 부분 인덱스 선택). `PATCH /api/admin/media/{id}/bookmark`(토글, EDITOR↑) → 갱신된 상태 반환. `GET /api/admin/media`에 `bookmarked` 옵션 필터(`?bookmarked=true`). `MediaItem`에 `bookmarked` 필드 추가. `MediaGcService` 미참조 산출에서 `bookmarked=true` 제외(M17-D2). 테스트(토글·필터·GC 제외·인가).
-- **AC**: [ ] 토글 저장 · [ ] `bookmarked=true` 필터 · [ ] `MediaItem.bookmarked` 노출 · [ ] 북마크된 미참조 GC 미삭제 · [ ] EDITOR↑
+- **AC**: [x] 토글 저장 · [x] `bookmarked=true` 필터 · [x] `MediaItem.bookmarked` 노출 · [x] 북마크된 미참조 GC 미삭제 · [x] EDITOR↑
 
 ### M17.2 프론트 — 북마크 버튼 + 북마크 탭 — S
 - **작업**: 라이브러리 셀 우상단 북마크 토글 아이콘(채워짐=북마크). 탭에 **"북마크"**(배지=개수) 추가 → `bookmarked=true` 조회. `mediaApi.toggleBookmark` + `MediaItem` 타입에 `bookmarked`. `use-media-library` 상태·낙관적 업데이트. 사용 중 배지(좌상단)와 시각 분리.
-- **AC**: [ ] 버튼 토글·즉시 반영 · [ ] 북마크 탭 필터 · [ ] tsc/build green
+- **AC**: [x] 버튼 토글·즉시 반영 · [x] 북마크 탭 필터 · [x] tsc/build green
 
 ### M17.3 [검증] — XS
 - **작업**: 북마크 토글→북마크 탭 표시→다른 글에서 재사용. GC dry-run 리포트에 북마크된 미참조 미포함 확인.
-- **AC**: [ ] 북마크 재사용 E2E · [ ] GC 북마크 제외
+- **AC**: [ ] 북마크 재사용 E2E(실배포) · [x] GC 북마크 제외
 
 ---
 
@@ -960,15 +960,15 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ### M18.1 백엔드 — (프리셋 채택 시) 살균 figure size 클래스 허용 — XS
 - **작업**: 프리셋 방식이면 `ALLOWED_FIGURE_CLASSES`에 `size-*` 화이트리스트 추가 + 회귀 테스트. 드래그-only면 **백엔드 무변경**(`img width` 이미 허용).
-- **AC**: [ ] (프리셋) size 클래스 살균 통과·기존 figure 회귀 0
+- **AC**: [x] (프리셋) size 클래스 살균 통과·기존 figure 회귀 0
 
 ### M18.2 프론트 — Figure 리사이즈 UI — S~M
 - **작업**: `figure-ext`에 리사이즈(프리셋 버튼 or NodeView 드래그 핸들), width 속성/size 클래스 설정·재편집 라운드트립. 공개 `.prose` CSS(`figure.size-*`·`img{max-width:100%}`). 살균 정합.
-- **AC**: [ ] 본문 이미지 크기 조절·발행 후 보존 · [ ] 반응형(모바일 안 깨짐) · [ ] tsc/build green
+- **AC**: [x] 본문 이미지 크기 조절·발행 후 보존 · [x] 반응형(모바일 안 깨짐) · [x] tsc/build green
 
 ### M18.3 [검증] — XS
 - **작업**: 크기 조절→발행→공개 표시 일치·재편집 라운드트립·모바일 폭 확인.
-- **AC**: [ ] WYSIWYG · [ ] 반응형
+- **AC**: [x] WYSIWYG · [x] 반응형
 
 ---
 
