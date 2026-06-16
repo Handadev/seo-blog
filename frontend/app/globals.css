@@ -409,6 +409,33 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
   border: 1px solid var(--border); background: var(--surface-2);
 }
 .prose figure.tt-figure figcaption { margin-top: 8px; font-size: 13px; color: var(--text-faint); text-align: center; }
+/* 크기 프리셋(M18) — 작게/기본/와이드.
+   기본(size 클래스 없음): img width:100% — 현행 유지.
+   size-sm: figure 를 360px/55% 로 캡·가운데 정렬. img 는 width:auto(자연 크기, 캡 초과만 축소).
+   size-wide: 두 레이아웃(SINGLE·STANDARD) 모두 가로 overflow 없이 — 아래 주석 참조. */
+.prose figure.tt-figure.size-sm {
+  max-width: min(360px, 55%);
+  margin-left: auto; margin-right: auto;
+}
+/* size-sm 에서 img 는 자연 크기(width:auto) — 작은 이미지가 강제 확대되지 않게. */
+.prose figure.tt-figure.size-sm img {
+  width: auto; max-width: 100%;
+}
+/* size-wide 기본(STANDARD·공통): 그리드 셀(1fr) 기준 100% — 셀 경계를 넘지 않아 overflow 0. */
+.prose figure.tt-figure.size-wide {
+  width: 100%;
+  max-width: 100%;
+}
+/* size-wide SINGLE 전용 breakout: article-wrap 이 뷰포트 중앙이므로 viewport-안전.
+   width = min(1080px, 100vw-48px) → 좌우 24px 거터 보장·어떤 폭에서도 overflow 0.
+   margin-left:50% + translateX(-50%) = article-wrap 의 50% 기준점을 뷰포트 중앙으로 이동.
+   .wrap:not(.layout) 셀렉터로 STANDARD(.layout 있음)에는 절대 적용되지 않음. */
+.wrap:not(.layout) .prose figure.tt-figure.size-wide {
+  width: min(1080px, calc(100vw - 48px));
+  max-width: min(1080px, calc(100vw - 48px));
+  margin-left: 50%;
+  transform: translateX(-50%);
+}
 .prose blockquote {
   margin: 28px 0; padding: 4px 0 4px 22px; border-left: 3px solid var(--accent);
   font-size: 20px; font-weight: 600; color: var(--text); line-height: 1.5; letter-spacing: -0.02em;

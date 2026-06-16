@@ -422,4 +422,56 @@ class HtmlSanitizerTest {
         assertThat(out).doesNotContain("evil.com").doesNotContain("onerror");
         assertThat(out).contains("class=\"tt-figure\"").contains("<figcaption>").contains("캡션");
     }
+
+    // ── M18: 본문 이미지 크기 프리셋 figure.tt-figure.size-sm/.size-wide ──
+
+    @Test
+    void preservesSizeSmFigure() {
+        // 작게 프리셋 — figure.tt-figure.size-sm + img(/uploads) + figcaption 보존.
+        String in = "<figure class=\"tt-figure size-sm\"><img src=\"/uploads/2026/06/9f/abc.webp\" alt=\"사진\">"
+                + "<figcaption>설명 캡션</figcaption></figure>";
+        String out = sanitizer.sanitize(in);
+        assertThat(out).contains("tt-figure").contains("size-sm")
+                .contains("/uploads/2026/06/9f/abc.webp")
+                .contains("<figcaption>").contains("설명 캡션");
+    }
+
+    @Test
+    void preservesSizeWideFigure() {
+        // 와이드 프리셋 — figure.tt-figure.size-wide 보존.
+        String in = "<figure class=\"tt-figure size-wide\"><img src=\"/uploads/a.webp\" alt=\"x\">"
+                + "<figcaption>캡션</figcaption></figure>";
+        String out = sanitizer.sanitize(in);
+        assertThat(out).contains("tt-figure").contains("size-wide")
+                .contains("/uploads/a.webp").contains("<figcaption>").contains("캡션");
+    }
+
+    @Test
+    void dropsDisallowedSizeFigureClass() {
+        // 허용 외 size 값(임의 size-*)은 제거. tt-figure 는 보존.
+        String out = sanitizer.sanitize(
+                "<figure class=\"tt-figure size-evil\"><img src=\"/uploads/a.webp\"></figure>");
+        assertThat(out).doesNotContain("size-evil").contains("tt-figure")
+                .contains("/uploads/a.webp");
+    }
+
+    @Test
+    void preservesDefaultTtFigureWithoutSizeClass() {
+        // 기본(default)은 size 클래스 없음 — 현행 figure.tt-figure 그대로 회귀 0.
+        String in = "<figure class=\"tt-figure\"><img src=\"/uploads/a.webp\">"
+                + "<figcaption>캡션</figcaption></figure>";
+        String out = sanitizer.sanitize(in);
+        assertThat(out).contains("class=\"tt-figure\"").doesNotContain("size-")
+                .contains("/uploads/a.webp").contains("<figcaption>").contains("캡션");
+    }
+
+    @Test
+    void removesDataMediaIdOnSizedFigure() {
+        // data-media-id 제거 회귀 — size 프리셋 figure 에서도 발행 시 제거.
+        String in = "<figure class=\"tt-figure size-wide\" data-media-id=\"7\">"
+                + "<img src=\"/uploads/a.webp\"><figcaption>캡션</figcaption></figure>";
+        String out = sanitizer.sanitize(in);
+        assertThat(out).doesNotContain("data-media-id").doesNotContain("\"7\"");
+        assertThat(out).contains("tt-figure").contains("size-wide").contains("/uploads/a.webp");
+    }
 }

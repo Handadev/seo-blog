@@ -597,6 +597,47 @@
   content: '캡션 입력(선택)'; color: var(--text-faint); opacity: .6;
 }
 
+/* 크기 프리셋(M18) — 공개 .prose 와 일치(WYSIWYG). */
+.admin-root .tt-body figure.tt-figure, .admin-root .prose-preview figure.tt-figure { position: relative; }
+.admin-root .tt-body figure.tt-figure.size-sm, .admin-root .prose-preview figure.tt-figure.size-sm {
+  max-width: min(360px, 55%); margin-left: auto; margin-right: auto;
+}
+/* size-sm: img 는 자연 크기(공개 prose 와 동일). */
+.admin-root .tt-body figure.tt-figure.size-sm img, .admin-root .prose-preview figure.tt-figure.size-sm img {
+  width: auto; max-width: 100%;
+}
+/* size-wide: 에디터 컨테이너 폭 100%(공개도 컨테이너 기준 width:100% — WYSIWYG 일치). */
+.admin-root .tt-body figure.tt-figure.size-wide, .admin-root .prose-preview figure.tt-figure.size-wide {
+  width: 100%; max-width: 100%; margin-left: 0; margin-right: 0;
+}
+
+/* 프리셋 토글 바 — figure 우상단, 선택/호버 시 노출(figcaption 편집 방해 안 함). */
+.admin-root .tt-body figure.tt-figure .tt-figsize {
+  position: absolute; top: 8px; right: 8px; z-index: 3;
+  display: inline-flex; gap: 2px; padding: 3px;
+  background: color-mix(in oklch, var(--surface) 88%, transparent);
+  border: 1px solid var(--border); border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.18); backdrop-filter: blur(4px);
+  opacity: 0; transform: translateY(-2px); pointer-events: none;
+  transition: opacity .12s, transform .12s;
+}
+.admin-root .tt-body figure.tt-figure:hover .tt-figsize,
+.admin-root .tt-body figure.tt-figure.ProseMirror-selectednode .tt-figsize {
+  opacity: 1; transform: none; pointer-events: auto;
+}
+.admin-root .tt-body figure.tt-figure .tt-figsize-btn {
+  font-family: inherit; font-size: 11.5px; font-weight: 700; line-height: 1;
+  color: var(--text-muted); background: none; border: none; cursor: pointer;
+  padding: 5px 10px; border-radius: 999px; white-space: nowrap;
+  transition: background .12s, color .12s;
+}
+.admin-root .tt-body figure.tt-figure .tt-figsize-btn:hover { background: var(--surface-3); color: var(--text); }
+.admin-root .tt-body figure.tt-figure .tt-figsize-btn.on {
+  color: var(--accent-strong); background: var(--accent-soft);
+}
+/* 미리보기(.prose-preview)는 비편집 — 토글 바 숨김. */
+.admin-root .prose-preview figure.tt-figure .tt-figsize { display: none; }
+
 /* 사이드 패널 개수 배지 */
 .admin-root .media-head-badge {
   margin-left: auto; font-size: 11px; font-weight: 700; color: var(--accent-strong); background: var(--accent-soft);
