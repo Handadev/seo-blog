@@ -1,0 +1,666 @@
+# 개발 태스크 — 초기 구축 (M0~M8)
+
+> [← tasks.md 인덱스](../tasks.md) · 상위 [base_concept](../base_concept.md)(SSOT) · 결정 로그 [spec/README](../spec/README.md)
+> 초기 구축 단계 — 스캐폴딩·DB·공개 읽기 API·프론트 이식·SEO·검색·관리자 인증/글쓰기·구조/설정·배포 인프라. **전부 완료.** 표기 규약(S/M/L·AC 등)은 [tasks.md](../tasks.md) §0 참조.
+
+---
+
+## M0 — 스캐폴딩
+
+> 목표: `frontend/`(Next.js) + `backend/`(Spring WebFlux) + `docker-compose.yml`(Postgres)이 한 저장소에서 부팅된다.
+
+### T0.1 모노레포 구조 생성 — S
+- **작업**: 저장소 루트에 `frontend/`, `backend/`, `docker-compose.yml`, `.env.example`, `.gitignore`(`.env` 제외 필수) 구성. 기존 `doc/`는 유지.
+- **참조**: infra §4(compose), §5.6(비밀 보관), base_concept 13장.
+- **AC**:
+  - [x] git 저장소 초기화, `.env`가 ignore 목록에 있음
+  - [x] `.env.example`에 infra §5의 키 이름 전체(값은 더미)가 나열됨
+
+### T0.2 backend 스캐폴딩 (Spring Boot WebFlux) — M
+- **작업**: Spring Boot 3.x + WebFlux + Spring Data R2DBC(PostgreSQL) + **Flyway(JDBC 드라이버 별도)** + Spring Security Reactive + Actuator + springdoc-openapi. 프로파일 `local`/`prod` 분리, `TZ=Asia/Seoul`은 표기용일 뿐 저장은 UTC(`TIMESTAMPTZ`).
+- **참조**: base_concept 4장, data-model §9(Flyway는 JDBC로 부팅 시 실행), infra §4 backend 서비스 env 키.
+- **AC**:
+  - [x] `./gradlew bootRun`으로 부팅, `/actuator/health` 200
+  - [x] R2DBC 런타임 + Flyway JDBC 의존성이 공존(부팅 시 Flyway 자동 실행 구조)
+  - [x] Security 기본 설정: 공개 GET 무인증 통과(임시 permitAll, 정밀 인가는 M6)
+
+### T0.3 frontend 스캐폴딩 (Next.js App Router) — M
+- **작업**: Next.js(App Router, TS) 생성. 라우트 그룹 `app/(public)/`·`app/(admin)/admin/` 골격. 공개 영역은 **Tailwind 미도입**(style.css 이식 예정), 관리자 영역만 Tailwind + shadcn/ui(M6에서 본격 셋업하되 빌드 구성은 지금 잡음 — **Tailwind preflight가 공개 globals.css를 오염하지 않도록 스코프 분리** 방안을 이 시점에 확정).
+- **참조**: base_concept 3장·12.1, screen-spec §1 공통 규약, seo-rendering 부록 A(구현 위치 표).
+- **AC**:
+  - [x] `next dev` 부팅, `/`(임시 페이지)·`/admin`(임시 페이지) 라우트 그룹 분리 렌더
+  - [x] `INTERNAL_API_BASE` env로 백엔드 호출하는 fetch 헬퍼 자리 생성
+  - [x] Tailwind 스코프 전략 결정 문서화(admin 한정 — preflight 격리)
+
+### T0.4 docker-compose (Postgres) + .env 설계 — S
+- **작업**: infra §4의 compose에서 `postgres` 서비스만 우선 활성(backend/frontend 빌드 블록은 주석/보류). named volume `pgdata`, `127.0.0.1:5432` 바인딩, healthcheck.
+- **참조**: infra §4·§5.1.
+- **AC**:
+  - [x] `docker compose up -d postgres` 후 `pg_isready` healthy
+  - [x] backend가 compose Postgres에 R2DBC + Flyway(JDBC) 연결 성공
+
+### T0.5 [검증] M0 완료 점검 — S
+- **AC**:
+  - [x] 신규 클론 → `.env` 작성 → compose up → 양 앱 부팅까지 README 절차대로 재현 가능
+  - [x] 루트 README(또는 docs)에 로컬 기동 절차 기록
+
+---
+
+## M1 — DB 스키마 · Flyway · 시드  ✅ 완료(2026-06-13, `feat/m1-db-flyway-seed` 2228db9)
+
+> 목표: data-model의 DDL·시드가 마이그레이션으로 적용되고, R2DBC 매핑 계층이 준비된다.
+> 검증: 독립 verifier·code-reviewer 통과, `./gradlew clean test` 11 green(Testcontainers PG16).
+
+### T1.1 `V1__init_schema.sql` 작성 — M
+- **작업**: data-model 부록 B 스켈레톤 기반으로 전체 DDL 작성 — `pg_trgm` extension, 테이블 9종(category·admin_user·post·review_detail·tag·post_tag·post_redirect·admin_refresh_token·site_setting), CHECK(enum 대체), 인덱스 전부(`post_pub_idx`·`post_category_idx`·`post_type_idx`·`post_rank_idx` 부분 인덱스·`post_title_trgm_idx`·`post_tag_tag_id_idx`). body trigram 인덱스는 보류(콘텐츠 증가 시 — data-model §8.2).
+- **참조**: data-model §4(컬럼 상세)·§8(인덱스)·부록 B(DDL)·부록 D(FK ON DELETE 표).
+- **AC**:
+  - [x] Flyway V1 적용 성공, 재기동 시 스킵
+  - [x] FK 정책이 부록 D와 일치(category RESTRICT, review_detail CASCADE 등)
+  - [x] `review_detail.overall_score` CHECK(0~5), JSONB 컬럼 `NOT NULL DEFAULT '[]'`
+
+### T1.2 `V2__seed.sql` 작성 — S
+- **작업**: ① 첫 SUPER_ADMIN(BCrypt 해시로 시드, `otp_enabled=false`·`otp_secret=NULL` → 첫 로그인 시 등록) ② 기본 카테고리 **3종 `car`/`it`/`news`**(X-32 — '리뷰' 카테고리 없음. 레퍼런스 5종 구성 무시) ③ `site_setting` 기본값: `home_layout`(hero+feed+ranking+grid, newsletter는 `enabled=false`), `theme_config`(`preset=classic-amber`).
+- **참조**: data-model §10(시드)·§6.6~6.7(JSON 구조).
+- **AC**:
+  - [x] 시드 적재 후 카테고리 3행·admin 1행·site_setting 2행 확인
+  - [x] 비밀번호 평문이 SQL에 없음(해시만)
+
+### T1.3 개발용 더미 마이그레이션 분리 — S
+- **작업**: `db/migration-dev` 별도 위치(프로파일 분기)로 레퍼런스 기사·리뷰 더미 작성. data-model 부록 F 샘플(ARTICLE 1 + REVIEW 1 + review_detail) 포함, 목록·페이징 확인용으로 발행글 20건 이상 + DRAFT·예약 케이스 포함.
+- **참조**: data-model §9(운영 분리 규칙)·부록 F.
+- **AC**:
+  - [x] `local` 프로파일에서만 적재, `prod`에서 미적재
+  - [x] REVIEW 더미에 score_bars·pros·cons·quick_specs·spec_table 전 필드 채워짐
+
+### T1.4 R2DBC 엔티티 + 컨버터 계층 — L
+- **작업**: 엔티티 9종 매핑. 핵심 처리:
+  - JSONB ↔ POJO: `@WritingConverter`/`@ReadingConverter` + Jackson(`List<ScoreBar>` 등) — data-model 부록 E 권장안.
+  - `review_detail` 공유 PK(1:1): 별도 Repository, INSERT 시 `post_id` 직접 지정(isNew 처리 또는 `R2dbcEntityTemplate.insert`).
+  - `post_tag` 복합 PK: R2DBC 미지원 → 커스텀 쿼리/Template. 태그 set 갱신은 전체 삭제 후 재삽입.
+  - `updated_at` 애플리케이션 레벨 갱신(저장 직전 `now()` 세팅 — data-model 부록 C.2 (a)안).
+  - enum은 `VARCHAR` ↔ 도메인 enum 변환.
+- **참조**: data-model 부록 E 전체, §2 공통 규약.
+- **AC**:
+  - [x] 통합 테스트(Testcontainers 권장): post+review_detail 저장/조회 라운드트립, JSONB 직렬화 일치
+  - [x] post_tag 재설정(추가·삭제) 동작
+  - [x] 민감 필드(`password_hash`·`otp_secret`)가 엔티티 → DTO 변환 경계에서 차단되는 구조 마련
+  - 참고: REVIEW→ARTICLE 타입전환 시 review_detail 삭제 오케스트레이션(X-33)은 M5 글 CRUD에서 구현·검증(현재는 delete primitive만 존재).
+
+### T1.5 [검증] M1 완료 점검 — S
+- **AC**:
+  - [x] 빈 DB에서 V1→V2(→dev 더미)까지 1회 부팅으로 완료
+  - [x] `psql`로 인덱스·CHECK·FK 존재 확인 스크립트(또는 테스트) 통과
+
+---
+
+## M2 — 공개 읽기 API  ✅ 완료(2026-06-13, `feat/m2-public-read-api`)
+
+> 목표: 무인증 공개 GET 전체가 api-spec과 정확히 일치하는 응답을 낸다. (조회수 POST와 버퍼는 M5, 프리뷰 조회는 M6)
+> 검증: 독립 verifier·code-reviewer 통과, `./gradlew clean test` 69 green(15클래스, Testcontainers PG16).
+
+### T2.1 API 공통 인프라 — M
+- **작업**: ① 전역 에러 핸들러 — 표준 에러 포맷 `{error: {code, message, fields}}` + 코드표(api-spec §1.4)·상태코드 규약(§1.5) ② 페이징 래퍼 `{content, page, size, totalElements, totalPages}`(§1.6, size 최대 50) ③ Jackson: camelCase·ISO-8601 UTC(§1.7) ④ 공개 GET `Cache-Control` 부여 / 추후 admin·view·search는 `no-store`(§1.8).
+- **참조**: api-spec §1 전체.
+- **AC**:
+  - [x] 잘못된 enum 파라미터 → 422 `VALIDATION_FAILED`(fields 포함), JSON 파싱 실패 → 400
+  - [x] 모든 에러 응답이 단일 포맷
+
+### T2.2 공통 DTO 구현 — M
+- **작업**: `PostSummary`(목록 경량 — body·SEO 제외, REVIEW면 `overallScore` 포함), `PostDetail`(+`review` 조건부), `AuthorPublic`, `ReviewDetail`(JSONB 구조), `Category`(`description`·`subTags` 포함), `Tag`, `HomeLayout`, `ThemeConfig`. 민감 필드 미포함 보장.
+- **참조**: api-spec §2 전체(필드·필수 여부·매핑 표 그대로).
+- **AC**:
+  - [x] 응답 JSON 필드명·타입이 §2 표와 1:1
+  - [x] `PostSummary.viewCount`는 "버퍼 가산" 자리만 인터페이스로 마련(M5에서 연결)
+
+### T2.3 `GET /api/posts` (목록) — M
+- **작업**: 필터 `category`/`type`/`tag` + 페이징 + 정렬 `latest|popular|title|rating`. `rating`은 **type=REVIEW와 함께만**(아니면 422, X-18), 동점 2차 정렬 `published_at DESC`. PUBLISHED만. 존재하지 않는 slug 필터는 **빈 목록 200**(Q-API-4).
+- **참조**: api-spec §4.1, data-model §8.1(인덱스 활용).
+- **AC**:
+  - [x] DRAFT·예약(DRAFT+미래 published_at) 미노출
+  - [x] `sort=rating`+`type` 누락 → 422 / 정상 조합 → overall_score DESC
+  - [x] 통합 테스트: 필터×정렬 조합
+
+### T2.4 `GET /api/posts/{slug}` (상세) — M
+- **작업**: `PostDetail` 응답, REVIEW면 `review` 포함. DRAFT/미존재 → 404 `POST_NOT_FOUND`(redirect 폴백은 프론트 책임 — X-6).
+- **참조**: api-spec §4.2.
+- **AC**:
+  - [x] 한글 slug(디코딩 상태) 조회 동작
+  - [x] REVIEW 응답에 review_detail 전 필드, ARTICLE은 `review: null`
+
+### T2.5 `GET /api/categories` — S
+- **작업**: 전체 카테고리 `ORDER BY sort_order, id`, `description`·`subTags` 포함.
+- **참조**: api-spec §4.5, §2.4.
+- **AC**: [x] 시드 3종이 순서대로 응답
+
+### T2.6 `GET /api/posts/ranking` — S
+- **작업**: `limit`(기본 10, 1~12)·`category` 선택. `post_rank_idx` 활용, PUBLISHED만.
+- **참조**: api-spec §4.4.
+- **AC**: [x] view_count DESC 정렬 · [x] limit 범위 검증
+
+### T2.7 `GET /api/tags` (인기 태그) — S
+- **작업**: `sort=popular`(발행글 연결 수 DESC)·`name`, `limit`(최대 50). **발행글 0건 태그 제외**, `postCount` 포함(X-17).
+- **참조**: api-spec §4.9.
+- **AC**: [x] DRAFT만 연결된 태그 미노출 · [x] `postCount` 포함·popular/name 정렬
+
+### T2.8 `GET /api/home-layout` · `GET /api/theme` — M
+- **작업**: `site_setting`에서 조립. **theme의 `catColors`는 영속값이 아니라 `category.color`에서 조립**(X-2 — GET 시 동적 합성). home-layout은 `enabled=false`·기간 밖 ad 블록도 **포함해서 응답**(필터는 프론트 렌더 판정 — Q-API-3).
+- **참조**: api-spec §4.7~4.8, §2.6~2.7, data-model §6.6~6.7.
+- **AC**:
+  - [x] theme 응답의 catColors가 카테고리 행 색과 일치
+  - [x] theme_config 영속 키는 `preset/accent/tone/radius/font/mode`만이라는 전제로 조립
+
+### T2.9 `GET /api/search` — M
+- **작업**: `q`(title·body ILIKE) / `tag` 중 최소 1개 필수(둘 다 없으면 422), `sort=relevance|latest|popular`, 페이징. PUBLISHED만, `Cache-Control: no-store`. trigram 인덱스 활용 확인(EXPLAIN).
+- **참조**: api-spec §4.6, data-model §8.2.
+- **AC**: [x] 파라미터 검증 · [x] 제목/본문 부분 일치 · [x] 태그 단독 검색 동작 · [x] no-store · ILIKE %/_ 이스케이프
+
+### T2.10 `GET /api/redirects/{oldSlug}` — S
+- **작업**: `post_redirect → post.slug` 조인으로 **항상 현재 slug** 반환(체인 해소). 대상 글 DRAFT/삭제면 404. 장기 캐시 허용 헤더.
+- **참조**: api-spec §4.10 (X-6/X-15).
+- **AC**: [x] slug 2회 변경 시나리오에서도 1회 조회로 최신 slug · [x] 대상 DRAFT/미존재 404 RESOURCE_NOT_FOUND
+
+### T2.11 [검증] M2 완료 점검 — M
+- **작업**: NFR-13에 따른 백엔드 통합 테스트 묶음 — 공개 GET 전 엔드포인트 스모크 + DRAFT 배제·페이징·정렬 회귀. springdoc로 OpenAPI 문서 노출 확인.
+- **AC**:
+  - [x] 전 엔드포인트 스모크(WebTestClient 통합테스트가 200/4xx 시나리오 동등 커버) + springdoc OpenAPI 노출
+  - [x] 통합 테스트 CI 가능 상태(로컬 1커맨드 `./gradlew clean test` 69 green, 순서 독립 결정적)
+
+---
+
+## M3 — 프론트 이식 + API 연동 (공개 화면)  ✅ 구현 완료(2026-06-13, `feat/m3-public-read-api`)
+
+> 목표: 레퍼런스의 시각 품질 그대로, 더미 데이터가 아닌 **API 데이터로** 공개 화면 6종이 ISR 렌더된다.
+> 시각 기준: `doc/reference/*.html` + `assets/style.css`. 동작 기준: screen-spec §3~4.
+> 검증: 독립 verifier·code-reviewer 통과, `next build` exit 0(11페이지)·`tsc --noEmit` clean. 6워커 파일소유 레인 병렬 + bounded fix 1회(ISR 폴백·광고 보안·관련기사).
+> **결정 M3-1**(목록 렌더 정책): 카테고리·리뷰허브·태그는 페이지네이션·필터가 `searchParams`를 읽어 **동적 렌더**(Next 16 규칙 — PPR `cacheComponents`는 lib/api.ts 태그 캐싱·M6 revalidateTag와 충돌해 보류). NFR-8은 **graceful fallback**(백엔드 down→500 아닌 200 빈 상태, 실측 확인)으로 충족하고, 진짜 정적 쉘(PPR)은 캐싱 아키텍처 마일스톤으로 이연. 홈·글상세는 기존대로 ISR 캐시 서빙. seo-rendering §2 보완 기록.
+> **이연(M4)**: T3.14의 Playwright 렌더 스모크·Lighthouse CWV 기준선은 M4와 함께(현재는 build+계약+백엔드 down 실측으로 대체 검증).
+
+### T3.1 `style.css` → `globals.css` 이식 — M
+- **작업**: 레퍼런스 `assets/style.css`(737줄, oklch 토큰 체계: `--accent`/`--bg`/`--text`/카테고리색/`--ad-*`/`--radius` 등 + `html[data-theme=dark]` 오버라이드)를 `app/globals.css`로 이식. **다국어 잔재(`lang-btn`, `data-ko/data-en`) 제거**(한국어 단일). 카테고리색 클래스(`.auto`/`.it`/`.review` 하드코딩)는 **API의 `category.color` 기반 동적 스타일**로 대체할 준비(인라인 CSS 변수 주입 방식).
+- **참조**: base_concept 3장(style.css 그대로 이식), screen-spec §1 잔재 규칙, 레퍼런스 style.css.
+- **AC**:
+  - [x] 정적 마크업 기준 레퍼런스와 시각 동등(클래스 보존 이식)
+  - [x] `data-theme` 속성 토글 시 다크 토큰 적용
+
+### T3.2 Pretendard 폰트 + 정적 자산 — S
+- **작업**: Pretendard를 CDN 대신 **셀프호스팅/next/font**(서브셋+preload — CWV §10.3). favicon 세트·기본 OG 이미지 자리(`app/favicon.ico`·`icon.png`·`apple-icon.png`·`og-default.png`)는 M4에서 최종화하되 파일 위치는 지금 확정.
+- **참조**: seo-rendering §10.3, infra §10.3.
+- **AC**: [x] `font-display: swap` 적용, CDN 의존 없음(next/font/local 셀프호스팅)
+
+### T3.3 공통 레이아웃 — 헤더·푸터·광고 슬롯 — L
+- **작업**:
+  - `site-header`: 브랜드, **main-nav = 홈 + 카테고리(API 동적) + '리뷰' 고정 항목(`/reviews`, X-32)**, 헤더 검색(펼침 인터랙션 — 레퍼런스 app.js `wireSearch` 로직 이식), 테마 토글 버튼 자리, 모바일 메뉴, `cat-bar`(카테고리 + '리뷰' 고정 — 전기차/모빌리티 칩 미노출, X-23).
+  - `site-footer`: 링크 컬럼 + **사업자 정보 프론트 상수 하드코딩**(X-30 — 값은 T4.9에서 확정, 지금은 placeholder 상수 파일).
+  - 광고 슬롯 컴포넌트 6종(`ad-leaderboard`/`ad-skyscraper`/`ad-inline`/`ad-box`·`ad-halfpage`/`ad-sticky-foot`/Taboola 자리): **min-height/aspect-ratio 공간 예약**(CLS — NFR-1), 실제 코드는 자리만.
+  - 반응형 3컬럼(`ad-rail`+본문+`sidebar`) → 태블릿 2컬럼 → 모바일 1컬럼(screen-spec §3.5). 모바일에서 ad-rail 완전 제거(S-5).
+- **참조**: screen-spec §3.1~3.6, 레퍼런스 index.html·app.js.
+- **AC**:
+  - [x] 카테고리 추가 시 내비·cat-bar 자동 반영(API 소스)
+  - [x] 3개 브레이크포인트 레이아웃 동작
+  - [x] 광고 슬롯 자리에서 CLS 미발생(min-height/aspect-ratio 예약)
+
+### T3.4 테마 토큰 주입 (공개 렌더) — M
+- **작업**: `GET /api/theme` → 레퍼런스 `theme.js`의 **`buildTokens(state, mode)` 파생 로직을 TS로 이식**(accent 파생: color-mix 강/약, tone별 배경 oklch, radius 파생, `onAccent` 휘도 판정) → 루트에 CSS 변수 주입해 globals.css 토큰을 덮어씀. 라이트/다크 **양쪽 토큰** 파생. 카테고리 칩 색은 `category.color` 직독.
+- **참조**: screen-spec §3.4, base_concept 12.8, 레퍼런스 admin/assets/theme.js(TONES·ACCENTS·buildTokens·onAccent).
+- **AC**:
+  - [x] theme_config 변경(DB 직접 수정) 후 재렌더 시 전 페이지 색 변화(buildTokens 이식·라이트/다크 양쪽 파생)
+  - [x] 리뷰 타입 칩은 accent 고정(X-32)
+
+### T3.5 fetch 레이어 + 캐시 태그 규약 — M
+- **작업**: 서버 컴포넌트용 API 클라이언트(`INTERNAL_API_BASE`). **fetch 태그 규약 구현**: 목록 `posts`, 글 `post:{slug}`, 카테고리 `category:{slug}`, 태그 `tag:{slug}`, 홈 `home-layout`, 테마 `theme`(seo-rendering §6.1). 에러 시 ISR 폴백 동작 확인.
+- **참조**: seo-rendering §6.1, base_concept 3장.
+- **AC**: [x] 모든 공개 fetch에 태그 부여(M6 무효화의 전제 — posts/post:{slug}/category:*/tag:*/home-layout/theme)
+
+### T3.6 홈 `/` — 블록 렌더러 — L
+- **작업**: `GET /api/home-layout` 블록 배열을 순차 렌더. 블록 7종 컴포넌트(hero/feed/grid/category/ranking/ad/newsletter — opts 정의는 data-model §6.6). **`enabled=false`·ad 기간 밖 판정은 렌더 시점**(Q-API-3 — KST 경계). feed/grid의 `postType` 필터(X-32). 카드 공통 컴포넌트: 커버 폴백(`.ph` 카테고리색 자리표시자 — 정책 A), **칩 규칙 = REVIEW면 [리뷰 타입 칩(accent)] + [카테고리 칩], ARTICLE은 카테고리 칩만**(X-32). 사이드바(랭킹 `rank-list`·인기 태그 `tag-cloud`·광고 박스). 빈 상태("아직 게시된 글이 없습니다")·스켈레톤.
+- **참조**: screen-spec §4.1, 레퍼런스 index.html, data-model §6.6.
+- **AC**:
+  - [x] DB의 home_layout 순서·토글 변경이 렌더에 반영
+  - [x] ad 블록 start/end 밖이면 공개 미노출(렌더 시점 KST 판정 — Q-API-3)
+  - [x] hero `source=manual`+`postId` / `auto`(최신) 모두 동작
+
+### T3.7 카테고리 `/category/[slug]` — M
+- **작업**: `cat-hero`(eyebrow+`h1`+**description, 미입력 시 프론트 기본문 폴백** X-22) + **서브탭 = [전체]+`subTags`**(X-23). 탭 클릭 → `?tag=` 필터: **기본 뷰만 ISR, 쿼리 뷰는 동적 렌더, canonical은 기본 URL**(seo-rendering §2). 그리드(`gcard`)+페이지네이션. 미존재 slug → 404.
+- **참조**: screen-spec §4.2, 레퍼런스 category.html.
+- **AC**:
+  - [x] `?tag=` 필터 결과가 동적으로 갱신(쿼리 뷰 동적 — 결정 M3-1, canonical 메타는 M4)
+  - [x] `generateStaticParams`로 카테고리 사전 생성(실패 시 `[]` 가드)
+
+### T3.8 글 상세 `/posts/[slug]` — ARTICLE — L
+- **작업**: breadcrumb(홈›카테고리›글제목 — X-32) → article-head(칩·제목·dek) → 바이라인(작성자·날짜·읽는시간·공유 버튼·조회수 자리) → 커버 figure(폴백) → `prose` 본문 → 태그 클라우드 → 관련 기사(**ISR 서버 렌더** — seo-rendering §6.3) → Taboola 자리.
+  - **본문 HTML 렌더 격리**: `dangerouslySetInnerHTML` 사용 지점을 단일 컴포넌트로 격리 + `isomorphic-dompurify` 2차 정제(security §6.2).
+  - **layout 분기**: SINGLE이면 양 레일 제거·관련기사 미노출, 본문 내 광고·Taboola는 유지.
+  - 공유 버튼(X·링크 복사 토스트). 조회수 자리는 placeholder(연결은 M5).
+- **참조**: screen-spec §4.3, 레퍼런스 article.html, base_concept 5장(레이아웃 모드).
+- **AC**:
+  - [x] STANDARD/SINGLE 렌더 차이가 스펙과 일치(SINGLE=양 레일·관련기사 제거)
+  - [x] 본문 살균 HTML 외 스크립트 실행 불가(ProseBody 격리 + isomorphic-dompurify 2차 정제)
+
+### T3.9 글 상세 — REVIEW 블록 — L
+- **작업**: 커버 직후 리뷰 블록 삽입 — **Score Ring**(conic-gradient, `--val` 변수 — 레퍼런스 app.js 방식), **Verdict**(제목·요약·별), **Quick Specs**(×4), **Score Bars**(width=score/5×100 프론트 파생), **Pros/Cons**, **Spec Table**(그룹→행). 헤드 칩 2개(리뷰 타입+카테고리). review 데이터 누락 필드는 블록 단위 생략.
+- **참조**: screen-spec §4.4(컴포넌트 표), 레퍼런스 review.html.
+- **AC**:
+  - [x] 더미 REVIEW 글이 레퍼런스 review.html과 시각 동등(ScoreRing·Verdict·QuickSpecs·ScoreBars·ProsCons·SpecTable)
+  - [x] 0.5 단위 점수의 별 반칸 표시(score는 string → Number() 변환)
+
+### T3.10 리뷰 허브 `/reviews` — M
+- **작업**: 카테고리 페이지 골격 재사용 — 히어로(eyebrow "리뷰"+고정 소개문) + **카테고리 필터 탭([전체]+카테고리)** + 정렬(최신/평점순 `sort=rating`) + ★평점 메타 카드 + 사이드바("평점 높은 리뷰"=rating 정렬·인기 태그). `?category=` 뷰는 동적·canonical `/reviews`.
+- **참조**: screen-spec §4.6(X-32), api-spec §4.1.
+- **AC**: [x] type=REVIEW만 노출 · [x] 평점순 정렬 동작(sort=rating)
+
+### T3.11 태그 페이지 `/tag/[slug]` — S
+- **작업**: 글 목록 그리드(ISR). noindex는 M4에서 메타로 처리.
+- **참조**: screen-spec 2.2.
+- **AC**: [x] 태그별 발행글 목록 렌더(그리드, 동적+폴백 — 결정 M3-1, noindex 메타는 M4)
+
+### T3.12 옛 slug 301 처리 — S
+- **작업**: 글 상세 라우트에서 slug 미존재(404) 시 `GET /api/redirects/{oldSlug}` 폴백 조회 → 있으면 `permanentRedirect`(301), 없으면 404 렌더(X-6 — 매 요청 아닌 404 폴백 시에만).
+- **참조**: api-spec §4.10, screen-spec 2.2 주석.
+- **AC**: [x] old→new 301 확인(getPost null→getRedirect 폴백→permanentRedirect), 미존재는 404(X-6 — 404 폴백 시에만 redirect 조회)
+
+### T3.13 404·에러·로딩 상태 — S
+- **작업**: 전용 404 페이지(추천 글·검색 링크), 에러 바운더리+ISR 폴백, 카드/리스트 스켈레톤(광고 슬롯 높이 예약 포함).
+- **참조**: screen-spec §6.3.
+- **AC**: [x] 백엔드 중지 상태 읽기 가용성(NFR-8) — 홈·글상세는 ISR 캐시 서빙, 목록 3종은 graceful fallback(500 아닌 200 빈 상태, 실측 확인 — 결정 M3-1). 전용 404/error/loading + 광고 슬롯 높이 예약 스켈레톤.
+
+### T3.14 [검증] M3 완료 점검 — M
+- **작업**: 공개 6화면(홈·카테고리·기사·리뷰·리뷰허브·태그) 렌더 스모크 테스트(NFR-13) + 모바일/데스크톱 반응형 육안 점검 + 레퍼런스 대비 시각 회귀 확인.
+- **AC**:
+  - [~] 핵심 페이지 렌더 스모크 — 현재 `next build`(11페이지)+라이브 계약(curl)+백엔드 down 실측(전 라우트 200)으로 대체 검증. **Playwright 자동화 1셋은 M4로 이연**(기준선 측정과 함께).
+  - [ ] Lighthouse 1회 측정 기록(M4 CWV 기준선 — M4에서 수행)
+
+---
+
+## M4 — SEO + 테마 토글  ✅ 구현 완료(2026-06-13, `feat/m4-seo-theme`)
+
+> 목표: 검색엔진 노출 산출물 전체(메타·JSON-LD·sitemap·robots·RSS)와 다크/라이트 토글 완성.
+> 검증: 독립 verifier·code-reviewer 통과, `next build` exit 0(19페이지)·`tsc`·`eslint` clean. 3워커 파일소유 레인 병렬 + bounded fix 1회.
+> **결정 M4-1**(한글 slug 정규화): Next 16은 page 본문엔 인코딩된 `params.slug`, generateMetadata엔 디코드된 slug를 전달 → 본문 `getPost`/`getPosts`에서 이중인코딩(M3 회귀). 각 `[slug]` 라우트 boundary에서 `decodeSlugParam()`(lib/seo/slug.ts)로 1회 디코드해 평문 통일(lib/api.ts 단일인코딩 계약 불변). 실측: 한글 글상세 본문+JSON-LD 정상, 한글 태그 카드 정상.
+> **결정 M4-2**(SearchAction 이연): WebSite JSON-LD의 SearchAction이 미구현(M5)·robots Disallow된 `/search`를 가리키는 모순 → M4에선 SearchAction 제거(WebSite 노드만), **M5 검색화면 구현 시 재추가**.
+> **이연**: T4.7 Lighthouse CWV 측정·리치결과 외부툴(search.google.com — 공개 URL 필요)·Playwright 스모크(M3 이연분)는 **배포/브라우저 환경 필요 → M8 또는 별도 측정 패스**. 구조 유효성은 빌드+라이브 curl로 확인됨.
+
+### T4.1 `generateMetadata` 전 라우트 — M
+- **작업**: seo-rendering §3.1 표 그대로 — 페이지별 title/description/canonical/robots. 폴백 체인(`meta_title→title`, `meta_description→dek`, `og_image→cover_image→기본 OG`). **DRAFT는 robots_index 무관 noindex 강제**. 태그/검색 noindex,follow. OG/트위터 카드(§3.2 표, `og:image:alt`=cover_image_alt).
+- **참조**: seo-rendering §3 전체(§3.3 코드 예시 포함).
+- **AC**:
+  - [x] 페이지별 `<head>` 출력이 §3.1 표와 일치(라이브 뷰소스 확인 — title/canonical/robots·태그 noindex·카테고리 ?tag= canonical=기본URL)
+  - [x] 메타 fetch가 본문과 동일 함수(getPost 등) 재사용 — 캐시 태그 공유
+
+### T4.2 JSON-LD 빌더 — M
+- **작업**: `buildArticleLd`(NewsArticle 기본 — D-1)/`buildReviewLd`(Review+reviewRating, **itemReviewed.name=subject_name→title 폴백**, bestRating=5·worstRating=0)/`buildBreadcrumbLd`(홈›카테고리›글)/루트 `WebSite`(+SearchAction `/search?q=`)·`Organization`. 서버 렌더 삽입, `</`→`<\/` 이스케이프, **누락 필드는 키 생략**.
+- **참조**: seo-rendering §4 전체.
+- **AC**:
+  - [~] 리뷰 ★ 리치결과 — JSON-LD 구조(Review+reviewRating, ratingValue Number·best5/worst0·itemReviewed.name) 유효·라이브 출력 확인. **외부 툴(search.google.com) 검증은 공개 URL 필요 → 배포 후(M8)**.
+  - [x] NewsArticle/Review/BreadcrumbList/루트 WebSite·Organization 모두 유효(라이브 출력·서버렌더·누락키 생략·`<` 이스케이프)
+
+### T4.3 `sitemap.ts` — S
+- **작업**: 발행글+카테고리+`/reviews`+홈. **태그 제외**(D-4), DRAFT·`/admin`·`/search` 제외. lastmod=updated_at. **한글 slug 퍼센트 인코딩**. 분할(`generateSitemaps`)은 주석 준비만.
+- **참조**: seo-rendering §5.1.
+- **AC**: [x] XML 유효, DRAFT·태그 미포함, 한글 slug 인코딩 URL(라이브 26 loc=홈+/reviews+카테고리3+발행글21)
+
+### T4.4 `robots.ts` — S
+- **작업**: `Disallow: /admin, /api/, /search`(D-3 이중 차단) + sitemap 위치.
+- **참조**: seo-rendering §5.2.
+- **AC**: [x] 응답 일치(Disallow /admin·/api/·/search + Sitemap·Host)
+
+### T4.5 `rss.xml` route handler — S
+- **작업**: 최신 발행 20건, RSS 2.0, `revalidate=1800`, CDATA·인코딩 처리.
+- **참조**: seo-rendering §5.3(코드 예시).
+- **AC**: [x] RSS 2.0 well-formed(최신 20건·CDATA·절대URL 인코딩·RFC-822 pubDate·revalidate 1800·application/rss+xml)
+
+### T4.6 다크/라이트 토글 — M
+- **작업**: `<html data-theme>` 토글, localStorage 저장·복원, 초기값 `prefers-color-scheme` 폴백, **FOUC 방지 head 인라인 스크립트**(first paint 전 주입). 테마 스튜디오 파생 토큰(T3.4)과 공존(사용자 토글은 라이트/다크 선택, 토큰은 양쪽 모두 파생되어 있음).
+- **참조**: screen-spec §3.4, 레퍼런스 app.js(toggleTheme).
+- **AC**: [x] 새로고침 무깜빡임(FOUC 방지 head 인라인 ThemeScript first-paint 전 주입) · [x] 시스템 다크 초기 진입(prefers-color-scheme 폴백)·localStorage "ctd-theme" — **M3 worker-shell에서 이미 완성**, M4 회귀 없음(브라우저 시각 확인은 Playwright 이연)
+
+### T4.7 CWV 1차 점검 — S
+- **작업**: 히어로/커버 `next/image priority`, 하단 lazy, 이미지 width/height 명시, Lighthouse로 LCP·CLS 측정(목표: 양호 — 광고 미연동 상태 기준선).
+- **참조**: seo-rendering §10.
+- **AC**: [~] CLS < 0.1 측정 — 광고/이미지/조회수 자리예약(min-height·aspect-ratio·placeholder)은 M3에서 적용됨. **Lighthouse 1회 측정·기록은 배포/브라우저 환경 필요 → M8 측정 패스로 이연**(Playwright 스모크와 함께).
+
+### T4.8 favicon·기본 OG 확정 — S
+- **작업**: `favicon.ico`(32)·`icon.png`(512)·`apple-icon.png`(180)·`og-default.png`(1200×630) 실파일 배치.
+- **참조**: infra §10.3.
+- **AC**: [x] App Router 자동 link 태그 확인(favicon.ico 32·icon.png 512·apple-icon.png 180·og-default.png 1200×630 실규격 valid — amber+W 모노그램)
+
+### T4.9 법적·정적 페이지 5종 — M *(M4~M7 사이 유연 배치, AdSense 승인 전 필수)*
+- **작업**: `doc/legal/` 초안 → `/privacy`·`/terms`·`/affiliate`·`/about`·`/contact` 정적 페이지(SSG, index). 이때 **【 】placeholder(시행일·보호책임자·문의 이메일·수탁업체)와 푸터 사업자 정보 상수(X-30)를 일괄 확정**해 T3.3의 placeholder를 실값으로 교체. 레퍼런스 about/contact/terms/privacy/affiliate.html이 시각 기준.
+- **참조**: infra §10.2, prd 7장 주석, doc/legal/*.
+- **AC**:
+  - [x] 5개 라우트(/privacy·/terms·/affiliate·/about·/contact) SSG 렌더 + 푸터 링크 연결(라이브 200)
+  - [x] 【 】placeholder 잔존 0건(grep 확인) — 시행일 2026-06-13·문의 contact@wowinfo.example 등 운영 placeholder(임의값 주석 명시)
+
+### T4.10 [검증] M4 완료 점검 — S
+- **AC**:
+  - [x] sitemap/robots/rss 3종 응답(라이브 200·유효). **ads.txt는 M7(T7.12 설정 주입)** 영역이라 제외.
+  - [~] 리뷰 JSON-LD 리치결과 — 구조 유효·라이브 출력 확인. **외부 툴 스크린샷은 배포 후(M8)**.
+  - [x] noindex 매트릭스 — 태그 noindex,follow 라이브 확인. 검색은 M5, DRAFT는 공개 라우트가 PUBLISHED만 제공(robotsIndex 반영).
+
+---
+
+## M5 — 검색 화면 · 조회수 · 랭킹  ✅ 완료(2026-06-13, `feat/m5-search-views`)
+
+> 목표: 조회수 파이프라인(버퍼→플러시→표시)과 검색 UX 완성. hot row 미발생.
+> 검증: 독립 verifier·code-reviewer 통과(HIGH 2건 독립 지목), 백엔드 `gradle clean test` green(view 6테스트)·프론트 tsc/eslint/build clean + 라이브 실측(view 5→6·디바운스 미증가·404·검색). 3워커 파일소유 레인 병렬 + bounded fix 1회.
+> **결정 M5-1**(view 버퍼 hot-row 회피): 앱 메모리 버퍼(ConcurrentHashMap)+1 즉시응답(DB 무접근) → @Scheduled 60초 배치 `UPDATE view_count+=delta`(**단일 reactive 트랜잭션**으로 원자화 — 부분실패 재시도 안전) → 표시값=DB+버퍼. SIGTERM 종료훅 flushAll 1회(X-28). 디바운스=HttpOnly 쿠키(쿠키명 SHA-256 절단·충돌 회피). 단일 인스턴스 전제(D-5), CountingService 인터페이스(NFR-11 Redis 대비).
+> **결정 M5-2**(ViewCount 섬 fetch 경로 I-9): 클라이언트가 same-origin `${NEXT_PUBLIC_API_BASE ?? ''}/api/posts/{slug}/view` POST(`credentials:include`) — prod nginx 라우팅·dev는 NEXT_PUBLIC_API_BASE+백엔드 CORS(local 한정). Next route handler를 `/api/*`에 두지 않음(nginx에 가려짐). **M4-2 SearchAction은 /search 신설로 재연결 완료**.
+
+### T5.1 조회수 버퍼 서비스 (백엔드) — M
+- **작업**: 앱 메모리 버퍼(slug/id → delta) +1 → **N초 주기 배치 플러시**(`UPDATE post SET view_count = view_count + :delta`). 표시값 = DB + 버퍼 미반영분. **정상 종료 훅에서 잔량 1회 플러시**(X-28 — compose 재시작 유실 방지). 카운팅 서비스 인터페이스로 추상화(NFR-11 — 추후 Redis 교체 대비). 단일 인스턴스 전제(D-5).
+- **참조**: base_concept 7.4, data-model 부록 C.3, infra §9.1 주석.
+- **AC**:
+  - [x] 동시 호출 부하에서 DB row 락 경합 없음(메모리 버퍼 — UPDATE는 60초 플러시 주기에만, 라이브: view 후 DB 미변경·표시값=DB+버퍼)
+  - [x] SIGTERM 시 잔량 반영 확인(SmartLifecycle.stop flushAll, getPhase=MAX_VALUE로 R2DBC보다 먼저 — 통합테스트 추가)
+
+### T5.2 `POST /api/posts/{slug}/view` — S
+- **작업**: 버퍼 +1 + 최신 표시값 반환. `Cache-Control: no-store`. 동일 방문자 디바운스(쿠키/세션) — 초과 시 무시 200 또는 429.
+- **참조**: api-spec §4.3, §7.1.
+- **AC**: [x] 미존재/DRAFT slug 404 · [x] 단시간 중복 미가산(라이브: 쿠키 동반 재호출 시 6→6 유지·no-store·Set-Cookie 신규만)
+
+### T5.3 `ViewCount` 동적 섬 (프론트) — S
+- **작업**: 클라이언트 컴포넌트 — 마운트 시 view POST, 로드 전 고정폭 placeholder(CLS 방지). 실패 시 숫자 숨김(본문 무영향).
+- **참조**: seo-rendering §7(코드 예시), screen-spec §4.3.
+- **AC**: [x] ISR 캐시 페이지에서도 조회수 항상 최신(클라 섬 마운트 시 POST·credentials:include) · [x] "조회수 변경→revalidate" 미발생(클라 fetch만·서버 무효화 없음) · CLS 고정폭 placeholder·실패 시 "—" graceful
+
+### T5.4 검색 화면 `/search` — M
+- **작업**: 동적 렌더(`force-dynamic`). 검색 히어로+큰 폼, 결과 바(총 N건+정렬 관련도/최신/인기), 결과 리스트(`<mark>` 키워드 하이라이트·★평점 메타), 사이드바=**인기 태그**(X-27 — 인기 검색어 미도입), 페이지네이션. 빈 쿼리/0건/에러 상태.
+- **참조**: screen-spec §4.5, 레퍼런스 search.html.
+- **AC**: [x] `?q=&tag=&sort=` 조합 동작(라이브: 한글 쿼리·인기정렬·태그단독) · [x] noindex,follow 유지(force-dynamic·no-store). `<mark>` 하이라이트는 React 노드 조립(XSS-safe)·q 정규식 escape. q/tag 길이 클램프·page 범위초과 0건 분기.
+
+### T5.5 홈 랭킹 갱신 전략 — S
+- **작업**: 홈 ISR에 시간기반 revalidate 300~600초 설정(랭킹 블록 주기 갱신 — 9.4). ad 블록 기간 경계도 이 주기에 편승(8.2 옵션 1).
+- **참조**: seo-rendering §2(홈 행)·§8.2.
+- **AC**: [x] 조회수 변동이 5~10분 내 홈 랭킹에 반영(홈 `export const revalidate=300` — 빌드 출력 Revalidate 5m, 전체 on-demand 무효화 없음)
+
+### T5.6 [검증] M5 완료 점검 — S
+- **AC**:
+  - [x] 동일 글 연속 view 시 DB UPDATE는 플러시 주기에만 발생(view 직후 표시값=DB+버퍼·DB 미변경, hot row 회피 — verifier 실측)
+  - [x] 검색·조회수 응답 헤더 `no-store` 확인(라이브)
+
+---
+
+## M6 — 관리자 인증 + 글쓰기 (최대 마일스톤)
+
+> 목표: 2단계 로그인(OTP) → 에디터 작성 → 발행 → **revalidate+purge로 공개 반영**까지 엔드투엔드.
+> 백엔드 인증(T6.1~6.7) → 백엔드 콘텐츠(T6.8~6.14) → 프론트 관리자(T6.15~6.21) 순.
+
+### T6.1 JWT 인프라 — M
+- **작업**: **RS256/EdDSA 비대칭** 키쌍(env `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEY`). Access(15~30분, 쿠키 `access_token` Path=/api)·Refresh(7~14일, 쿠키 `refresh_token` **Path=/api/admin/auth/refresh** 스코핑)·otp_pending(~5분, Path=/api/admin/auth). 클레임 설계(security §3.3 표). 쿠키 공통 속성 `HttpOnly+Secure+SameSite=Strict`.
+- **참조**: security §3.3, api-spec §1.2, infra §5.2.
+- **AC**:
+  - [x] 토큰 타입(`typ`) 혼용 거부(access로 refresh 불가) — TokenServiceTest·AuthFlowIntegrationTest(typConfusion)
+  - [x] 쿠키 속성·Path 스코핑 응답 헤더 검증 테스트 — AuthCookies(HttpOnly+Secure+SameSite=Strict, access Path=/api·refresh Path=/api/admin/auth/refresh·otp_pending Path=/api/admin/auth)
+
+### T6.2 로그인 1차 `POST /auth/login` — M
+- **작업**: BCrypt 검증 + `is_active` 확인(X-1) → `otp_pending` httpOnly 쿠키 발급, `{otpPending, setupRequired}` 응답. **계정 잠금**: `failed_attempts`/`locked_until`/`last_failed_at` 영속(X-9), 성공 시 리셋. 실패 메시지 일반화(열거 방지).
+- **참조**: api-spec §3.2, security §3.1·§5.1.
+- **AC**:
+  - [x] 비활성 계정 401(사유 비구분) — AuthService.login(is_active 검증, UNAUTHENTICATED 일반화)
+  - [x] 임계 초과 시 잠금·해제 시각 동작 — failed_attempts/locked_until/last_failed_at 영속, 성공 시 리셋
+
+### T6.3 OTP 등록·검증 `POST /auth/otp/setup`·`/auth/otp` — L
+- **작업**: TOTP RFC 6238(SHA1/6자리/30초, ±1 윈도우), `dev.samstevens.totp` 등. setup: secret 생성(임시 보관)+provisioning URI(+문자열 대안), **확정은 첫 코드 검증 시**(Q-API-1 — `otp_enabled=true`). 검증 성공 → Access/Refresh 발급 + refresh 해시 DB 저장 + otp_pending 삭제 + `last_login_at`. **otp_secret은 AES-GCM at-rest 암호화**(X-10, `OTP_ENC_KEY`). **동일 스텝 코드 재사용 거부**(리플레이 방지). OTP 시도 rate limit.
+- **참조**: api-spec §3.3~3.4, security §3.1~3.2.
+- **AC**:
+  - [x] 미등록 계정 강제 setup 분기(S-1 — 등록 완료 전 JWT 미발급) — login setupRequired=true, otpVerify는 secret 없으면 OTP_REQUIRED
+  - [x] DB의 otp_secret이 암호문(평문 grep 불가) — OtpCrypto AES-GCM(base64 IV‖ct), OtpServiceTest round-trip·비결정 IV
+  - [x] 같은 코드 2회 사용 거부 — OtpService.verify 리플레이 가드(계정×스텝), OtpServiceTest(replaySameStep)
+
+### T6.4 refresh 회전·로그아웃 — M
+- **작업**: `POST /auth/refresh` — 해시 조회→회전(기존 `revoked_at`+`replaced_by`, 신규 INSERT)→새 쿠키. **재사용 탐지 시 계정 전체 refresh 폐기 + 409**. `POST /auth/logout` — 현재 refresh 폐기+쿠키 삭제(멱등 204). 만료 토큰 주기 정리 스케줄러.
+- **참조**: api-spec §3.5~3.6, security §3.3 회전 시퀀스.
+- **AC**:
+  - [x] 회전된 옛 토큰 재사용 → 409 + 해당 계정 전 세션 무효 — AuthFlowIntegrationTest(fullFlow reuse → CONFLICT, 회전토큰도 폐기)
+  - [x] 로그아웃 후 refresh로 재발급 불가 — AuthService.logout(revoked_at) → refresh 401. 만료·폐기 정리 RefreshTokenCleanup(@Scheduled)
+
+### T6.5 rate limit + 보안 로깅 — M
+- **작업**: IP 단위 throttle·backoff는 **앱 메모리**(X-9), 429+`Retry-After`. 대상: login/otp/otp-setup(+view는 T5.2에서 처리). 구조화 보안 로그(로그인 실패·OTP 실패·잠금·refresh 재사용·403 — 민감값 마스킹).
+- **참조**: security §5.1·§9.3, api-spec §7.1.
+- **AC**: [x] 분당 N회 초과 429 — RateLimitFilter(login/otp/otp-setup, IP, Retry-After), RateLimitServiceTest · [x] 로그에 비번/토큰 원문 없음 — SecurityLogService(username 부분 마스킹, 비번/토큰/otp_secret 미기록)
+
+### T6.6 인가(RBAC) + CSRF — M
+- **작업**: Spring Security `authorizeExchange` — 공개 GET permitAll / `/api/admin/**` 인증 / **§4.1 권한 매트릭스**(글 CRUD·업로드=EDITOR↑, users·categories·tags·settings·home-layout·theme=SUPER_ADMIN). EDITOR는 전체 글 편집 가능(X-13). **CSRF double-submit**: 로그인 시 non-httpOnly `csrf_token` 쿠키 발급, 상태변경 요청에 `X-CSRF-Token` 헤더 일치 검증(불일치 403 `CSRF_FAILED`).
+- **참조**: security §4·§8.1, api-spec §1.3·§7.2.
+- **AC**:
+  - [x] EDITOR로 SUPER_ADMIN 엔드포인트 → 403 (전 조합 테스트) — AuthRbacIntegrationTest(categories·users 403, posts 통과), SecurityConfig authorizeExchange
+  - [x] CSRF 토큰 누락 PUT → 403 — CsrfDoubleSubmitFilter(쿠키==헤더, auth 제외), AuthRbacIntegrationTest(missing→CSRF_FAILED, match→통과, auth 면제)
+
+### T6.7 본인 계정 API `GET/PUT /api/admin/me`·`PUT /me/password` — S
+- **작업**: 프로필(displayName·bio·avatar만 수정 가능), 비밀번호 변경(현재 비번 검증, **성공 시 해당 계정 refresh 전체 폐기** + 현재 세션 재발급).
+- **참조**: api-spec §5.9 (X-20).
+- **AC**: [x] 비번 변경 후 타 세션 강제 로그아웃 — AdminMeService.changePassword(현재 비번 검증) → AuthService.revokeAllAndReissue(계정 전체 폐기 + 현재 세션 새 쿠키 재발급), AdminMeController PUT /me/password 204
+
+> **team-fix(보안리뷰 후속, T6.1~6.7)** — 4건 수정·회귀테스트 추가, `./gradlew :test` 173건 그린:
+> - [HIGH] OTP 무차별 바운드: OTP 검증 실패도 per-account 잠금에 반영(recordFailure) + otp_pending에 jti 부여해 검증 성공 시 1회성 소각(TokenService.burnOtpPending) — AuthFlowIntegrationTest(otp_repeatedWrongCodes_locksAccount, otpPending_isOneTime).
+> - [MED] OtpService 리플레이 가드 원자화: check-then-put → ConcurrentHashMap.compute(직전값<step일 때만 수락) — OtpServiceTest(concurrentSameStepCode_exactlyOneSucceeds, 32스레드).
+> - [MED] BCrypt 이벤트루프 블로킹 제거: AuthService.login·AdminMeService matches/encode를 Mono.fromCallable(...).subscribeOn(boundedElastic) 오프로드.
+> - [MED] JWT issuer 미검증: TokenService.parse에 iss 일치 검증 추가 — TokenServiceTest(issuerMismatch_returnsEmpty).
+> - 이연(by-design): XFF 신뢰=nginx 전제 런치게이트 문서화 예정, 인메모리 rate-limit/replay=X-9 단일인스턴스.
+
+### T6.8 HTML 살균 모듈 (1차 권위 게이트) — L
+- **작업**: Jsoup Safelist(또는 OWASP Sanitizer) — security §6.1 허용표 그대로: 텍스트 태그군, `a`(http/https/mailto만·`_blank`→`rel=noopener noreferrer` 강제), `img`(자사 `/uploads/`+허용 도메인), table군, 커스텀 노드(`a.btn`·`div.callout`·`figure.embed` — class 화이트리스트), `iframe`(도메인 화이트리스트: youtube/youtube-nocookie/vimeo). 제거 대상: script/style/object/embed/form/base·`on*`·`javascript:`·인라인 style.
+- **참조**: security §6.1·§6.4.
+- **AC**:
+  - [x] 단위 테스트: XSS 페이로드 셋(`<script>`, onerror, javascript:, 허용 외 iframe) 전부 제거
+  - [x] 허용 마크업(CTA·콜아웃·유튜브 임베드)은 보존
+
+### T6.9 글 CRUD API — L
+- **작업**: `POST/PUT/DELETE /api/admin/posts`(api-spec §5.1.1~3).
+  - slug: 미지정 시 제목 기반 자동 생성+중복 `-2` suffix. PUBLISHED 글 slug 변경 시 `post_redirect` 1행(+slug↔old_slug 동시 존재 가드).
+  - 본문은 저장 전 살균(T6.8) 경유. `read_minutes` 자동 계산.
+  - REVIEW면 `review` 동반 필수(422), **REVIEW→ARTICLE 저장 시 review_detail 행 삭제**(X-33).
+  - 발행 무결성: PUBLISHED면 `published_at` 필수, DRAFT는 noindex 강제. PUBLISHED→DRAFT(발행 취소)·삭제 처리(CASCADE)·상태 전이 부수효과는 data-model 부록 C.1 표.
+  - 발행/수정/삭제 시 캐시 무효화 훅 호출(T6.12).
+- **참조**: api-spec §5.1.1~5.1.3, data-model 부록 C.1.
+- **AC**:
+  - [x] 통합 테스트: 상태 전이(생성→발행→수정→취소→삭제) 전체 + slug 변경 301 데이터
+  - [x] REVIEW↔ARTICLE 전환 시 review_detail 정합
+
+### T6.10 관리자 조회·보조 API — M
+- **작업**: ① `GET /api/admin/posts`(X-14 — status `ALL/PUBLISHED/DRAFT/SCHEDULED` 파생 필터, `q` 제목 검색, `sort=latest(updated_at DESC)/views/title`, `scheduled` 파생 필드) ② `GET /api/admin/posts/{id}`(DRAFT 포함 편집 로드) ③ `GET /api/admin/posts/slug-check?slug=`(가용 여부+제안) ④ `GET /api/admin/dashboard/stats`(**누적 4값만** — X-21). 전부 `no-store`.
+- **참조**: api-spec §5.1.4~5, §7.3.
+- **AC**: [x] SCHEDULED 필터 = DRAFT∧미래 published_at · [x] stats 4값 정확
+
+### T6.11 이미지 업로드 파이프라인 — L
+- **작업**: `POST /api/admin/upload`(EDITOR↑, multipart). 처리 순서(security §7): 용량(10MB)→매직바이트·MIME(jpg/png/webp/gif)→해상도 상한→**WebP 동기 변환+EXIF 제거+다중 사이즈(thumb 400/body 800/large 1600)**, **애니메이션 GIF는 재인코딩 생략·원본 서빙**(X-25)→UUID 파일명→날짜+해시 샤딩 디렉터리(infra §6.1) 저장. **`StorageService` 추상화**(`save(bytes)→key`, `urlFor(key)` — infra §6.3). 응답: url+variants+width/height(api-spec §5.2). 에러 413/415/422 매핑.
+- **참조**: api-spec §5.2, security §7, infra §6.
+- **AC**:
+  - [x] 위장 확장자(php→.jpg) 차단, EXIF GPS 제거 확인
+  - [x] 애니 GIF 원본 보존·일반 이미지 WebP 변환
+
+### T6.12 캐시 무효화 서비스 (백엔드 발신 + Next 수신) — L
+- **작업**:
+  - **Next 수신부**: `app/api/revalidate/route.ts` — `REVALIDATE_SECRET` 토큰 검증(불일치 401), body의 slug/categorySlug/종류로 `revalidateTag`/`revalidatePath` 정밀 호출. **내부망 전용**(I-9 — backend→`http://frontend:3000` 직접 호출, nginx 외부 미노출).
+  - **백엔드 발신부**: 저장 성공 후 ① webhook 호출 ② **Cloudflare purge API(URL 단위, X-12)** — `CF_API_TOKEN`/`CF_ZONE_ID`/`CF_PURGE_ENABLED`(개발 off). 엔드포인트별 무효화 범위는 **api-spec §6.1 매트릭스** 그대로 구현(글=태그+홈+카테고리+해당 URL, 테마·설정=전체).
+- **참조**: seo-rendering §6.2 시퀀스, api-spec §6.1, infra §3 주석(I-9)·§5.4.
+- **AC**:
+  - [x] 발행 직후 홈·상세·카테고리 ISR 갱신(로컬에서 webhook 단독 검증)
+  - [x] purge 실패가 저장 자체를 실패시키지 않음(로깅 후 진행) — 장애 격리
+
+### T6.13 예약 발행 스케줄러 — M
+- **작업**: **1분 주기 폴링**(`status=DRAFT AND published_at <= now()`) → PUBLISHED 전환 + 글별 캐시 무효화(D-7). **기동 시 지난 예약 일괄 발행**(미스파이어 복구, X-29). 단일 인스턴스 전제.
+- **참조**: base_concept 12.5, README X-29.
+- **AC**: [x] 예약 시각 도래 ±1분 내 공개+캐시 갱신 · [x] 재기동 시 밀린 예약 복구
+
+### T6.14 프리뷰 토큰 — M
+- **작업**: 발급 `POST /api/admin/posts/{id}/preview-token`(HMAC stateless — `postId`+`exp`를 `PREVIEW_SECRET` 서명, ~30분) + 조회 `GET /api/posts/preview/{token}`(PostDetail, **robotsIndex=false 강제**, no-store). 프론트 `/preview/[token]` 라우트(no-store+noindex)가 호출해 상세 렌더 재사용.
+- **참조**: api-spec §5.1.6·§4.11 (X-16), seo-rendering 부록 A ②.
+- **AC**: [x] DRAFT 글 새 탭 미리보기 동작 · [x] 만료 토큰 401
+
+### T6.15 관리자 공통 셸 (프론트) — L
+- **작업**: shadcn/ui+Tailwind 본격 셋업(공개 CSS와 격리 — T0.3 전략 적용). 사이드바(브랜드+내비+**"관리" 그룹은 SUPER_ADMIN만 노출**+하단 계정 메뉴)·topbar(접기·제목·dirty dot·어드민 테마 토글·액션 영역)·공통 컴포넌트(테이블·모달·토스트·확인 다이얼로그·세그먼트·행 메뉴). 어드민 독립 테마(레퍼런스 admin.js의 localStorage 패턴).
+- **참조**: screen-spec §5.0, 레퍼런스 admin/assets/admin.css·admin.js.
+- **AC**: [x] EDITOR 로그인 시 관리 그룹 메뉴 미노출 · [x] 토스트/모달 공통 동작
+
+### T6.16 `/admin` 미들웨어 가드 — M
+- **작업**: Next middleware — `jose`로 **공개키 서명·만료만** 확인(존재 확인 수준 보조 — S-3 하이브리드), 실패 시 `/admin/login` 리다이렉트. 권위 검증은 백엔드(미들웨어는 UX·표면 축소). `/admin/*` noindex 메타.
+- **참조**: security §3.4, screen-spec §6.4.
+- **AC**: [x] 미인증 직접 URL 접근 → 로그인 리다이렉트 · [x] 세션 만료 시 재로그인 유도+토스트
+
+### T6.17 로그인 화면 (3-step) — M
+- **작업**: Step1 아이디/비번 → Step2 OTP 6자리 박스(자동 포커스 이동·붙여넣기 분산, 남은 시도 경고, 잠금 안내) → Step3 최초 등록(QR + **secret 문자열 직접 입력 대안** + 코드 확인). `setupRequired` 분기. 에러 인라인.
+- **참조**: screen-spec §5.1, 레퍼런스 admin/login.html.
+- **AC**: [x] 시드 SUPER_ADMIN 첫 로그인 → OTP 등록 → 대시보드 진입 전체 플로우
+
+### T6.18 대시보드 — S
+- **작업**: 통계 카드 4종(**누적값만 — delta·TOP5 기간 표기 미구현**, X-21) + 최근 글 테이블 + 임시저장 리스트 + "새 글 작성" CTA. 빈 상태("첫 글을 작성해보세요").
+- **참조**: screen-spec §5.2, 레퍼런스 admin/dashboard.html.
+- **AC**: [x] stats·최근·임시 API 연동
+
+### T6.19 글 목록 화면 — M
+- **작업**: 상태 탭(전체/발행/임시/**예약**)·타입·카테고리·정렬·제목 검색·페이징. 테이블(썸네일 폴백·싱글 배지·상태 배지·행 메뉴). **복제 = GET 단건→필드 복사(slug 재생성·DRAFT·publishedAt 제거)→POST**(X-19), 일괄 삭제/상태변경 = 순차 호출. 삭제 확인 모달.
+- **참조**: screen-spec §5.3, api-spec §5.1.4·X-19 비고.
+- **AC**: [x] 예약 탭 = SCHEDULED 파생 필터 · [x] 복제 글이 DRAFT+새 slug로 생성
+
+### T6.20 에디터 ⭐ — XL(분할 수행 권장)
+가장 큰 단일 화면. 하위 단위로 나눠 진행:
+- **(a) TipTap 코어**: 툴바(굵게·기울임·H2·인용·목록), HTML 저장/로드(`getHTML`), `prose` 미리보기 일치.
+- **(b) 커스텀 노드**: 링크 모달(새 탭·**nofollow 기본 ON**), 이미지 모달(드롭존 JPG/PNG/WebP/GIF·10MB·**alt 필수 권장** — 업로드 후 본문 삽입. 레퍼런스의 포맷 선택 UI는 **폐기**, X-25), CTA 버튼(`cta-block`), 콜아웃(제휴 고지 수동 삽입 용도 — X-31 운영 규칙), 임베드(`embed`).
+- **(c) sticky 헤더**: 대형 제목 인풋, **레이아웃 토글(STANDARD/SINGLE 상시 노출)**, **리뷰 토글**(해제 저장 시 review_detail 삭제 **경고 모달** — X-33), 자동저장 표시, 액션(미리보기/임시저장/발행).
+- **(d) 리뷰 입력 폼**: 대상명(제목 폴백 안내)·총점(0.5 단위+별 미리보기)·항목별 점수(반복 행+막대 미리보기)·장단점·퀵스펙·스펙표(**플랫 키-값 입력 → 저장 시 단일 그룹 `[{group:"",rows}]` 래핑** — X-26)·총평 제목/요약.
+- **(e) 우측 설정 패널**: 발행 상태 seg·**예약 일시(datetime-local, KST 입력→UTC 전송)**·카테고리(필수)·태그 입력(Enter pill·즉석 생성)·커버+alt.
+- **(f) SEO 패널**: 메타 제목/설명(카운터)·OG 이미지·canonical·색인 스위치·**검색결과 미리보기(serp, 실시간)**(Q-6).
+- **(g) slug 입력란(신규 제작 — 레퍼런스에 없음)**: 제목 기반 자동 생성+편집, `slug-check` 비동기 중복 검사(인라인 경고+제안).
+- **(h) 자동저장**: PUT 디바운스(status 유지 — Q-API-7/S-4), "자동저장됨 HH:MM" 표시.
+- **(i) 발행 플로우**: 발행 확인 모달(즉시/예약 분기)→저장→성공 토스트(백엔드가 무효화 수행). 미리보기=토큰 발급→`/preview/{token}` 새 탭.
+- **참조**: screen-spec §5.4 전체, 레퍼런스 admin/editor.html, base_concept 7.1.
+- **AC**:
+  - [x] 기사 작성→발행→공개 상세 렌더 일치(WYSIWYG 정합)
+  - [x] 리뷰 작성→발행→리뷰 블록·JSON-LD ★ 정상
+  - [x] 새로고침해도 자동저장본 보존, slug 중복 시 인라인 경고
+  - [x] 예약 발행 설정→스케줄러 공개 확인
+
+### T6.21 프리뷰 라우트 `/preview/[token]` — S
+- **작업**: no-store+noindex, `GET /api/posts/preview/{token}` 호출 → 상세 렌더 컴포넌트 재사용(T3.8~3.9).
+- **참조**: seo-rendering 부록 A ②.
+- **AC**: [x] DRAFT 미리보기가 공개 상세와 동일 레이아웃
+
+### T6.22 [검증] M6 완료 점검 — M
+- **작업**: NFR-13 핵심 테스트 일괄 — 백엔드 단위·통합(살균 페이로드 셋·인증/OTP 플로우·발행 상태 전이·캐시 무효화 훅 호출 검증) + **E2E 1본: 로그인→작성→발행→공개 URL에서 새 글 확인**.
+- **AC**:
+  - [ ] E2E 그린
+  - [ ] security-spec §10 체크리스트 중 인증/인가·XSS/살균·업로드 항목 1차 통과
+
+---
+
+## M7 — 구조/설정 관리 + 홈 빌더 + 테마 스튜디오
+
+> 목표: SUPER_ADMIN이 코드 수정 없이 구조·테마·수익·설정을 제어하고, 변경이 공개 사이트에 즉시 반영된다.
+
+### T7.1 카테고리 관리 API — M
+- **작업**: CRUD + **`PUT /api/admin/categories/order`**(원자적 재정렬 — Q-API-6). `description`(≤300)·`subTags`(**미존재 태그 slug 저장 시 제거** — 화이트리스트, X-23) 검증. 글 매달린 카테고리 삭제 409(RESTRICT). **변경 시 캐시 무효화**(칩 색·목록).
+- **참조**: api-spec §5.4·§7.3.
+- **AC**: [x] order 일괄 변경 원자성 · [x] RESTRICT 409 응답
+
+### T7.2 태그 관리 API (병합 포함) — M
+- **작업**: CRUD(`?q=` 검색) + `POST /api/admin/tags/merge`(`sourceTagIds→targetTagId` — post_tag 갱신·중복 정리·소스 삭제, source==target 422). 이력 로그 없음(D-2 MVP).
+- **참조**: api-spec §5.5, data-model §4.5.
+- **AC**: [x] 병합 후 영향 글 수 응답 정확, 중복 post_tag 0건
+
+### T7.3 계정 관리 API — M
+- **작업**: users CRUD — PUT에 **`isActive` 토글**(X-1), 작성 글 있는 하드삭제 409(비활성화 유도). `POST /users/{id}/otp-reset`(X-20 — secret 폐기→다음 로그인 강제 재등록). 민감 필드 응답 제외 재확인.
+- **참조**: api-spec §5.3.
+- **AC**: [x] 비활성 계정 로그인 거부 · [x] otp-reset 후 setup 분기 진입
+
+### T7.4 사이트 설정 API — M
+- **작업**: `GET/PUT /api/admin/settings` — 허용 키 화이트리스트(`site_verification` **배열형**·`analytics(+excludeAdmin)`·`head_scripts`·`body_scripts`·`adsense_code`·`ads_txt` — X-24). **`metaTag`는 단일 `<meta>` 태그만 허용 파싱 검증**(script 거부). 부분 갱신. **변경 시 전체 revalidate**.
+- **참조**: api-spec §5.6, data-model §4.8, security §6.1 주석.
+- **AC**: [x] `<script>` 포함 metaTag 422 · [x] 미허용 키 422
+
+### T7.5 홈 레이아웃·테마 API — M
+- **작업**: ① `GET/PUT /api/admin/home-layout` — 블록 type·opts 키 **타입별 화이트리스트 검증**(data-model §6.6 표), 저장 시 홈 revalidate+purge ② `GET/PUT /api/admin/theme` — enum 검증, **catColors는 `category.color`로 write-through(영속 안 함)**(X-2), 저장 시 **사이트 전체** revalidate+전체 purge.
+- **참조**: api-spec §5.7~5.8.
+- **AC**: [x] 알 수 없는 opts 키 422 · [x] theme PUT 후 category.color 갱신 확인
+
+### T7.6 카테고리 관리 화면 — M
+- **작업**: 드래그 정렬(→order API)·색상 스와치+oklch 피커·추가/편집 모달(이름·slug·색·순서·**description·subTags 태그 선택 입력**)·삭제 제약 안내("다른 카테고리로 이동 후 삭제").
+- **참조**: screen-spec §5.7, 레퍼런스 admin/categories.html.
+- **AC**: [x] 드래그 후 공개 내비 순서 반영
+
+### T7.7 태그 관리 화면 — S
+- **작업**: 검색·체크 선택→병합 모달(경고: "되돌릴 수 없음")·추가/편집/삭제(삭제 안내: 글 보존).
+- **참조**: screen-spec §5.8, 레퍼런스 admin/tags.html.
+- **AC**: [x] 병합 플로우 완주
+
+### T7.8 계정 관리 화면 — M
+- **작업**: 테이블(아바타·역할 배지·OTP 상태·최근 로그인)·추가/편집 모달(계정/프로필/OTP 섹션)·**활성 스위치**·OTP 재설정 버튼·삭제 확인(작성 글 있으면 비활성화 안내 — **레퍼런스 "삭제된 사용자" 카피 폐기**, X-1). 사이드바 "프로필 설정" → me API 연동(EDITOR 포함).
+- **참조**: screen-spec §5.9, 레퍼런스 admin/accounts.html.
+- **AC**: [x] EDITOR 본인 프로필·비번 변경 동작
+
+### T7.9 사이트 설정 화면 — M
+- **작업**: 탭 4종 — 소유 확인(제공자+metaTag 반복 행), 애널리틱스(GA4·Clarity·**관리자 제외 스위치**), 커스텀 스크립트(head/body textarea + **신뢰 경고 문구**), 광고(AdSense 코드·ads.txt).
+- **참조**: screen-spec §5.10, 레퍼런스 admin/settings.html.
+- **AC**: [x] 저장→공개 `<head>` 주입 확인(T7.12와 연계)
+
+### T7.10 홈 빌더 화면 ⭐ — L
+- **작업**: 좌측 블록 스택(드래그 핸들·enabled 스위치·옵션 펼침·삭제·"블록 추가" 모달) + 우측 **실시간 미리보기**(데스크톱/모바일 토글, 헤더·사이드바·푸터 고정·본문 블록만 반영). 블록 7종 옵션 폼(screen-spec §5.5 표 — feed/grid에 `postType` 포함, ad는 이미지 업로드+기간+nofollow 기본 ON). dirty dot·되돌리기(마지막 저장 복원)·"변경사항 적용"(PUT→무효화). **레퍼런스 home-builder.js의 localStorage 저장은 API로 대체**(CATALOG·summary·adStatus·editor 로직은 이식 참고).
+- **참조**: screen-spec §5.5, 레퍼런스 admin/home-builder.html·home-builder.js.
+- **AC**:
+  - [x] 적용 후 공개 홈 즉시 반영(revalidate 확인)
+  - [x] ad 블록 기간 입력→공개 노출/예정/종료 상태 정확
+
+### T7.11 테마 스튜디오 화면 ⭐ — L
+- **작업**: 프리셋 6종 그리드·강조색(추천 팔레트+피커)·톤/모서리/글꼴 세그먼트·**카테고리 색 행(리뷰 제외 — 타입 칩 accent 고정 안내**, X-32) + 우측 미리보기(홈/기사/카드 화면 토글 + 라이트/다크 토글). **`buildTokens` 로직은 T3.4에서 이식한 공용 모듈 재사용**(공개 렌더와 미리보기 토큰 파생 일치 보장). dirty·되돌리기·적용(PUT→**전체 무효화**).
+- **참조**: screen-spec §5.6, 레퍼런스 admin/theme.js.
+- **AC**:
+  - [x] 적용 후 공개 전 페이지 토큰 변화
+  - [x] 카테고리 색 편집 → category.color 반영(write-through) → 공개 칩 색 변화
+
+### T7.12 공개 사이트 설정 주입 — M
+- **작업**: 공개 레이아웃에서 `GET /api/admin/settings` 상응 공개 데이터(또는 서버 직접 조회)로: ① `site_verification` 메타 순서대로 `<head>` 삽입 ② GA4/Clarity `next/script`(`afterInteractive`/`lazyOnload`) — **`excludeAdmin`=관리자 세션 쿠키 보유 시 미주입**(X-24) ③ head/body 스크립트 ④ `adsense_code` head 주입 ⑤ **`/ads.txt` route handler**(`site_setting.ads_txt`).
+- **참조**: infra §10.1, base_concept 11장.
+- **AC**:
+  - [x] 설정 저장→코드 배포 없이 공개 페이지 반영
+  - [x] 관리자 로그인 브라우저에서 GA 스크립트 미출력
+
+### T7.13 [검증] M7 완료 점검 — M
+- **작업**: PRD M7 완료 기준 시나리오 — ① ad 블록 게재(이미지 업로드→기간 설정→공개 노출) ② 테마 변경 전체 반영 ③ 설정 동적 주입. + EDITOR/SUPER_ADMIN 권한 매트릭스 화면·API 이중 확인.
+- **AC**: [ ] 3개 시나리오 완주 기록 · [ ] FR-HB1~3·FR-TS1~2·FR-A3~A6·FR-AD1 AC 전수 체크
+
+---
+
+## M8 — 운영/배포 준비 (인프라 트랙)
+
+> 목표: 자체 서버에 실배포하고 운영 체계(백업·모니터링·보안)를 가동한다. M6~M7과 일부 병행 가능하나 완료는 마지막.
+
+### T8.1 컨테이너 빌드 완성 — M
+- **작업**: backend/frontend Dockerfile + compose 전체 서비스 활성(infra §4 그대로 — healthcheck 3종, `127.0.0.1` 바인딩, `depends_on: service_healthy` 부팅 순서, 로그 로테이션 §8.1). frontend `/api/health` 경량 라우트.
+- **참조**: infra §4·§8.1~8.2.
+- **AC**: [ ] `docker compose up -d` 단일 명령으로 3서비스 healthy
+
+### T8.2 nginx 구성 — M
+- **작업**: infra §3 설정 — `/`→Next, `/api/*`→WebFlux(**Next 자체 /api는 외부 도달 불가** — I-9), `/uploads/*` 정적(실행 차단·30d immutable), `_next/static` 1y, gzip, `client_max_body_size 12m`, 보안 헤더(nosniff·X-Frame-Options DENY·Referrer-Policy·HSTS — **nginx 단일 출처**, I-8), CF real_ip 복원.
+- **참조**: infra §3, security §8.3.
+- **AC**: [ ] 경로별 프록시·헤더 응답 검증 · [ ] uploads에서 .php 403
+
+### T8.3 Cloudflare 연결 — M
+- **작업**: **Cloudflare Tunnel(cloudflared)**(I-1 — 인바운드 포트 미개방), DNS 프록시 ON, 캐시 규칙(`/api/*`·`/admin/*` 제외), purge용 API 토큰(Cache Purge 최소 권한) 발급→env. `/admin` Rate Limiting 권장 설정(+여유 시 Access 게이트).
+- **참조**: infra §2.3, security §5.2.
+- **AC**: [ ] 오리진 IP 직접 접근 불가 · [ ] 발행 시 엣지 purge 동작(T6.12 실연동)
+
+### T8.4 백업·복구 — M
+- **작업**: `pg_backup.sh`(infra §7.1 — custom format, 빈 덤프 가드, 보존 14일) + cron(매일 04시 KST). **복구 리허설 1회 실제 수행**(§7.3 — 분기 1회 정례화, I-7). 배포 직전 수동 백업 절차 문서화.
+- **참조**: infra §7.
+- **AC**: [ ] 덤프→복원→앱 정상 기동 리허설 성공 기록
+
+### T8.5 모니터링·시간 동기화 — S
+- **작업**: UptimeRobot(공개 URL + 공개 API GET, 5분 — Next /api/health는 외부 불가이므로 제외) + 이메일 알림. Sentry DSN(옵션). **chrony NTP 동기화 확인**(I-10 — `timedatectl` synchronized, TOTP·예약발행 의존) 운영 점검 항목 등재.
+- **참조**: infra §8·§8.4.
+- **AC**: [ ] 다운 시 이메일 수신 테스트 · [ ] 시계 동기화 yes
+
+### T8.6 CSP 적용 (report-only → enforce) — M
+- **작업**: security §8.2 정책으로 **Report-Only 모드 우선 적용**→위반 리포트 관찰→허용목록 보정(광고/GA 출처 '값'은 연동 시 추가 — X-11). `/admin` 영역은 더 엄격한 별도 CSP. nonce 기반 인라인 차단.
+- **참조**: security §6.3·§8.2.
+- **AC**: [ ] report-only 1주 관찰 후 enforce 전환 판단 기록
+
+### T8.7 운영 배포 1회 완주 + 런칭 점검 — M
+- **작업**: infra §9.1 절차(git pull→build→compose up 순서→nginx reload→스모크)로 실제 배포 1회. **security-spec §10 런칭 전 체크리스트 전 항목 수행**. `.env` `chmod 600`, 시크릿 랜덤 생성(JWT 키쌍·OTP_ENC_KEY 등), 시드 SUPER_ADMIN 초기 비밀번호 변경.
+- **참조**: infra §9, security §10·§9.1.
+- **AC**:
+  - [ ] 스모크 2종(`/api/health` 내부·공개 200) 통과
+  - [ ] 보안 체크리스트 전 항목 ✅ 기록
+  - [ ] Search Console·GA4 등록(설정 화면 경유 — T7.12 실사용)
+
+---
+

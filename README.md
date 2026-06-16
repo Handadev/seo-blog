@@ -3,7 +3,7 @@
 자동차·IT·뉴스 정보/리뷰 블로그. 모노레포 구성 — Next.js(공개·관리자) + Spring WebFlux(API) + PostgreSQL.
 
 - **명세(SSOT)**: [`doc/base_concept.md`](doc/base_concept.md), [`doc/spec/`](doc/spec/), 결정 로그 [`doc/spec/README.md`](doc/spec/README.md)
-- **개발 태스크**: [`doc/tasks.md`](doc/tasks.md) (M0~M8)
+- **개발 태스크**: [`doc/tasks.md`](doc/tasks.md) — 인덱스 · 상세: [초기구축 M0~M8](doc/tasks/m0-m8-foundation.md) · [기능확장 M9~M18](doc/tasks/m9-m18-features.md)
 - **현재 단계**: **M18 완료(본문 이미지 사이즈 프리셋)** — 에디터 본문 이미지에 **작게/기본/와이드** 프리셋 토글. 클래스 기반(`figure.tt-figure.size-sm`/`.size-wide`)으로 살균 정합(인라인 style 금지)·라운드트립. 와이드 breakout은 SINGLE 레이아웃에서만 viewport-안전(STANDARD는 컬럼 100%·overflow 0). 백엔드 318 tests green·프론트 tsc/build green·verifier·code-review APPROVE. 직전 **M17(북마크)**·**M15(다크테마)**·**M16(사이트 설명)** 완료. **M0~M17까지 main 머지 완료, M18이 마지막 계획 마일스톤.** 남은 검증: 실환경 E2E(T6.22·T7.13·M9.4·M10.3·M11.4·M12.3·M13.3·M14.3·M15.2·M16.3·M17.3·M18.3)는 실배포 시 운영자 수행.
 
 ## 저장소 구조
@@ -133,7 +133,7 @@ docker compose down -v         # 볼륨(pgdata)까지 삭제 — DB 초기화
 - 환경 변수 전체: [infra §5](doc/spec/infra.md) · `.env.example`
 - Tailwind 스코프 전략(admin 한정·preflight 격리): [`doc/frontend-tailwind-scope.md`](doc/frontend-tailwind-scope.md)
 - backend 패키지: `com.wowinfo` · 시간 저장은 UTC(`TIMESTAMPTZ`), 표기 KST
-- **결정 M3-1 (목록 페이지 렌더 정책)**: 카테고리·리뷰허브·태그는 페이지네이션·필터가 `searchParams`를 읽어 **동적 렌더**로 둔다(Next 16에서 정적 프리렌더하려면 PPR `cacheComponents`가 필요하나, 이는 `lib/api.ts`의 `revalidate`/`tags` 캐싱 모델·M6 `revalidateTag` 무효화와 충돌). NFR-8(읽기 가용성)은 **graceful fallback**(백엔드 down 시 500이 아닌 200 빈 상태, 실측 확인)으로 충족하고, 데이터 fetch는 5분 캐싱한다. **홈·글상세는 기존대로 ISR 캐시 서빙**. 진짜 정적 쉘(PPR) 전환은 캐싱 아키텍처 마일스톤으로 이연. 상세는 [`doc/tasks.md` M3 헤더](doc/tasks.md) · seo-rendering §2.
+- **결정 M3-1 (목록 페이지 렌더 정책)**: 카테고리·리뷰허브·태그는 페이지네이션·필터가 `searchParams`를 읽어 **동적 렌더**로 둔다(Next 16에서 정적 프리렌더하려면 PPR `cacheComponents`가 필요하나, 이는 `lib/api.ts`의 `revalidate`/`tags` 캐싱 모델·M6 `revalidateTag` 무효화와 충돌). NFR-8(읽기 가용성)은 **graceful fallback**(백엔드 down 시 500이 아닌 200 빈 상태, 실측 확인)으로 충족하고, 데이터 fetch는 5분 캐싱한다. **홈·글상세는 기존대로 ISR 캐시 서빙**. 진짜 정적 쉘(PPR) 전환은 캐싱 아키텍처 마일스톤으로 이연. 상세는 [`doc/tasks.md` M3 헤더](doc/tasks/m0-m8-foundation.md) · seo-rendering §2.
 - **결정 M4-1 (한글 slug 정규화)**: Next 16은 page 본문엔 인코딩된 `params.slug`를, `generateMetadata`엔 디코드된 slug를 전달한다. 본문이 인코딩 slug를 `getPost`/`getPosts`에 넘기면 이중인코딩되어 백엔드 400(글상세 notFound)·빈결과(태그). 각 `[slug]` 라우트 boundary에서 `decodeSlugParam()`(lib/seo/slug.ts)로 1회 디코드해 평문 통일(`lib/api.ts` 단일인코딩 계약 불변). M3 회귀였고 M4에서 수정.
 - **결정 M4-2 (SearchAction 이연)**: WebSite JSON-LD의 SearchAction이 미구현(M5)·robots Disallow된 `/search`를 가리키는 모순 → M4에선 SearchAction 제거(WebSite 노드만 방출), **M5 검색화면 구현 시 재추가**(M5에서 재연결 완료).
 - **결정 M5-1 (조회수 버퍼 — hot row 회피)**: 앱 메모리 버퍼(`ConcurrentHashMap`)에 +1 즉시 응답(DB 무접근) → `@Scheduled` 60초 배치 `UPDATE view_count += delta`로 일괄 반영(**단일 reactive 트랜잭션**으로 원자화 — 부분 실패 시 롤백·재시도 안전). 표시값 = DB + 버퍼 미반영분. **SIGTERM 종료훅(`SmartLifecycle.stop`)에서 잔량 1회 flush**(X-28). 디바운스는 HttpOnly 쿠키(쿠키명 SHA-256 절단으로 충돌 회피). 단일 인스턴스 전제(D-5), `CountingService` 인터페이스로 추상화(NFR-11 — Redis 교체 대비).
