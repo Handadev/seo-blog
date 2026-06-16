@@ -949,7 +949,9 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
-## M18 — 본문 이미지 사이즈 조절 (TipTap Figure)  📋 계획(미착수)
+## M18 — 본문 이미지 사이즈 조절 (TipTap Figure)  ✅ 완료(검증됨·실배포 시각확인 권장)
+
+> **완료 요약(2026-06-16, team 2워커·opus, 브랜치 feat/m18-image-resize)**: 프리셋 방식 채택 — **작게(`size-sm`) / 기본(클래스 없음) / 와이드(`size-wide`)**. 백엔드 살균 `ALLOWED_FIGURE_CLASSES`에 size-sm·size-wide 추가(allowlist·임의 size 클래스 제거). 프론트 `figure-ext` `size` 속성(rendered:false·class 기반 라운드트립 parseHTML)·NodeView 프리셋 토글 바(비편집 DOM — **renderHTML 직렬화에 미포함**, getHTML엔 figure>img+figcaption만)·공개/에디터 CSS. **결정: 인라인 style/width 금지(살균 제거됨), 클래스만. size-wide breakout은 SINGLE 레이아웃(`.wrap:not(.layout)`·article-wrap 뷰포트중앙)에서만 viewport-안전(`min(1080px,100vw-48px)`·중앙), STANDARD(`.wrap.layout` 비대칭 3컬럼)는 100%(컬럼 꽉·overflow 0).** size-sm img는 width:auto·max-width:100%(작은 이미지 강제확대 방지). **검증**: 백엔드 318 tests green(살균 size 5건)·프론트 tsc/build green·verifier APPROVE·code-review(HIGH size-wide overflow → SINGLE한정 breakout으로 수정·MEDIUM size-sm·LOW media-flash classList 토글 반영). M18.3 실환경 시각확인(SINGLE/STANDARD×모바일/데스크톱)은 실배포 시.
 
 > 목표: 에디터 본문 이미지 크기 조절. TipTap 기본 `@tiptap/extension-image`는 **리사이즈 UI 없음** → 이미 쓰는 **커스텀 Figure 노드(`figure-ext.ts`)**에 추가. 살균기가 **이미 `img width`/`height` 허용**(`HtmlSanitizer:159`)이라 추가 작업 최소.
 >

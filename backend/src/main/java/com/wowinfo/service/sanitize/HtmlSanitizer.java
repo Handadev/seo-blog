@@ -47,8 +47,11 @@ public class HtmlSanitizer {
     /** 커스텀 노드 class 화이트리스트(§6.4) — 임의 마크업 유입 차단. */
     private static final Set<String> ALLOWED_A_CLASSES = Set.of("btn", "post-link");
     private static final Set<String> ALLOWED_DIV_CLASSES = Set.of("callout");
-    /** figure class 화이트리스트 — embed(M6) + tt-figure(M13 미디어 라이브러리 캡션 이미지). */
-    private static final Set<String> ALLOWED_FIGURE_CLASSES = Set.of("embed", "tt-figure");
+    /**
+     * figure class 화이트리스트 — embed(M6) + tt-figure(M13 미디어 라이브러리 캡션 이미지)
+     * + size-sm/size-wide(M18 본문 이미지 크기 프리셋, 기본=size 클래스 없음).
+     */
+    private static final Set<String> ALLOWED_FIGURE_CLASSES = Set.of("embed", "tt-figure", "size-sm", "size-wide");
     /** 체크박스 목록(M12) class 화이트리스트 — TipTap taskList 마크업. */
     private static final Set<String> ALLOWED_UL_CLASSES = Set.of("task-list");
     private static final Set<String> ALLOWED_LI_CLASSES = Set.of("task-item");
