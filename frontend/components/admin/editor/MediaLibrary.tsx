@@ -47,6 +47,7 @@ function MediaCell({
   onDelete,
   onToggleBookmark,
   onOpen,
+  onSelect,
 }: {
   m: MediaItem;
   used: boolean;
@@ -58,12 +59,15 @@ function MediaCell({
   onToggleBookmark?: (m: MediaItem) => void;
   /** 컴팩트(사이드 패널) 셀 클릭 — 라이브러리 열기. */
   onOpen?: () => void;
+  /** 선택 모드(커버 지정, M19.4) — 전달 시 셀 클릭으로 선택, 본문 액션 비노출. */
+  onSelect?: (m: MediaItem) => void;
 }) {
   return (
     <div
-      className={`lib-cell${used ? " is-used" : ""}`}
+      className={`lib-cell${used ? " is-used" : ""}${onSelect ? " is-pick" : ""}`}
       title={m.filename}
-      onClick={compact ? onOpen : undefined}
+      onClick={compact ? onOpen : onSelect ? () => onSelect(m) : undefined}
+      style={onSelect ? { cursor: "pointer" } : undefined}
     >
       {/* 라이브러리 썸네일 — 사용자 업로드(오리진 변동). next/image 비대상 의도적 img. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -97,7 +101,22 @@ function MediaCell({
           </em>
         </span>
       )}
-      {!compact && (
+      {!compact && onSelect && (
+        <span className="lib-actions">
+          <button
+            type="button"
+            className="lib-act"
+            onClick={(e) => {
+              // 셀 onClick 으로의 버블링 차단 — 중복 onSelect(토스트 2회) 방지.
+              e.stopPropagation();
+              onSelect(m);
+            }}
+          >
+            이 이미지 선택
+          </button>
+        </span>
+      )}
+      {!compact && !onSelect && (
         <span className="lib-actions">
           <button type="button" className="lib-act" onClick={() => onInsert?.(m)}>
             이 글에 삽입
@@ -141,6 +160,7 @@ export function LibraryModal({
   initialTab,
   onRequestUpload,
   onRequestDelete,
+  onSelect,
 }: {
   open: boolean;
   onClose: () => void;
@@ -148,6 +168,8 @@ export function LibraryModal({
   initialTab: "all" | "doc";
   onRequestUpload: () => void;
   onRequestDelete: (m: MediaItem) => void;
+  /** 선택 모드(커버 지정, M19.4) — 전달 시 셀 선택 콜백. "이 글에 사용" 탭은 숨김. */
+  onSelect?: (m: MediaItem) => void;
 }) {
   return open ? (
     <LibraryModalInner
@@ -156,6 +178,7 @@ export function LibraryModal({
       initialTab={initialTab}
       onRequestUpload={onRequestUpload}
       onRequestDelete={onRequestDelete}
+      onSelect={onSelect}
     />
   ) : null;
 }
@@ -168,14 +191,19 @@ function LibraryModalInner({
   initialTab,
   onRequestUpload,
   onRequestDelete,
+  onSelect,
 }: {
   onClose: () => void;
   lib: MediaLibraryState;
   initialTab: "all" | "doc";
   onRequestUpload: () => void;
   onRequestDelete: (m: MediaItem) => void;
+  onSelect?: (m: MediaItem) => void;
 }) {
-  const [tab, setTab] = useState<LibTab>(initialTab);
+  // 선택 모드(커버 지정)는 editor 가 없어 docMedia 가 비므로 "이 글에 사용" 탭을 강제 제외.
+  const [tab, setTab] = useState<LibTab>(
+    onSelect && initialTab === "doc" ? "all" : initialTab,
+  );
 
   const docCount = lib.docMedia.length;
   const { loadBookmarks, query } = lib;
@@ -242,13 +270,15 @@ function LibraryModalInner({
         >
           전체 <span className="lib-tab-n">{lib.total}</span>
         </button>
-        <button
-          type="button"
-          className={`lib-tab${tab === "doc" ? " on" : ""}`}
-          onClick={() => setTab("doc")}
-        >
-          이 글에 사용 <span className="lib-tab-n">{docCount}</span>
-        </button>
+        {!onSelect && (
+          <button
+            type="button"
+            className={`lib-tab${tab === "doc" ? " on" : ""}`}
+            onClick={() => setTab("doc")}
+          >
+            이 글에 사용 <span className="lib-tab-n">{docCount}</span>
+          </button>
+        )}
         <button
           type="button"
           className={`lib-tab${tab === "bookmark" ? " on" : ""}`}
@@ -281,6 +311,7 @@ function LibraryModalInner({
                 onDelete={onRequestDelete}
                 // id===0 은 items에 없는 본문 전용 synthetic 항목 — bookmarked 상태 미상이므로 버튼 미노출.
                 onToggleBookmark={m.id !== 0 ? lib.toggleBookmark : undefined}
+                onSelect={onSelect}
               />
             ))}
           </div>

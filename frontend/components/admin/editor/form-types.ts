@@ -42,6 +42,8 @@ export interface PostFormState {
   schedule: string;
   categoryId: number | null;
   tags: string[];
+  /** 이 글 작성자명 override(M19.8) — 미입력("")이면 계정 display_name 폴백(저장 시 null). */
+  authorName: string;
   coverImage: string;
   coverImageAlt: string;
   // SEO
@@ -67,6 +69,7 @@ export function emptyForm(): PostFormState {
     schedule: "",
     categoryId: null,
     tags: [],
+    authorName: "",
     coverImage: "",
     coverImageAlt: "",
     metaTitle: "",

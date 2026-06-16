@@ -156,6 +156,8 @@ export interface AdminPostDetail {
   body: string;
   category: CategoryDto;
   tags: TagDto[];
+  /** 글별 작성자명 override(M19.8) — null 이면 계정 display_name 폴백. 에디터 프리필용. */
+  authorName: string | null;
   coverImage: string;
   coverImageAlt: string;
   /** ISO-8601 UTC, nullable. */
@@ -197,6 +199,8 @@ export interface PostWriteRequest {
   title: string;
   dek?: string;
   body?: string;
+  /** 글별 작성자명 override(M19.8) — ≤60자. 미입력 시 null(계정 display_name 폴백). */
+  authorName?: string | null;
   /** 쓰기는 DRAFT|PUBLISHED 만. 예약 발행은 status=DRAFT(또는 미지정) + 미래 publishedAt. */
   status?: PostWriteStatus;
   layout?: PostLayout;

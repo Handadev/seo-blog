@@ -59,6 +59,9 @@
   --sidebar-w: 252px;
   --sidebar-collapsed: 70px;
   --topbar-h: 60px;
+  /* editor-head 의 sticky 높이 근사(M19.3 툴바 sticky offset). 제목 row + autosave row
+     + gap + padding 합. 가변이지만 툴바가 헤더 바로 아래에서 멈추도록 보수적 고정. */
+  --editor-head-h: 116px;
 
   --font: var(--font-pretendard), "Pretendard Variable", Pretendard,
           -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui,
@@ -519,21 +522,44 @@
 .admin-root .editor-grid { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 24px; align-items: start; }
 .admin-root .editor-panel { display: flex; flex-direction: column; gap: 16px; }
 
-.admin-root .tt-toolbar { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; padding: 8px; border: 1px solid var(--border); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: var(--surface-2); }
+/* 툴바(M19.3): 본문 스크롤 시 상단 고정. editor-head(top:var(--topbar-h)) 아래에 붙되
+   editor-head 보다 z-index 가 낮아 겹쳐도 헤더가 위에 온다. top 은 topbar + editor-head
+   높이 합(가변이라 clamp 으로 근사) — 헤더 아래에서 멈춰 본문만 그 아래로 흐른다. */
+.admin-root .tt-toolbar { position: sticky; top: calc(var(--topbar-h) + var(--editor-head-h)); z-index: 15; max-width: 760px; margin-inline: auto; display: flex; align-items: center; gap: 3px; flex-wrap: wrap; padding: 8px; border: 1px solid var(--border); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: var(--surface-2); }
 .admin-root .tt-btn { width: 32px; height: 32px; border-radius: 7px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; display: grid; place-items: center; font-weight: 700; font-size: 14px; }
 .admin-root .tt-btn:hover { background: var(--surface-3); color: var(--text); }
 .admin-root .tt-btn.on { background: var(--accent-soft); color: var(--accent-strong); }
 .admin-root .tt-btn svg { width: 17px; height: 17px; }
 .admin-root .tt-sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
-.admin-root .tt-body { border: 1px solid var(--border); border-radius: 0 0 var(--radius) var(--radius); background: var(--surface); padding: 22px 24px; min-height: 380px; font-size: 16px; line-height: 1.75; }
+/* 본문 너비(M19.2): 공개 .article-wrap(760px)와 일치 — 편집 폭 = 공개 폭(WYSIWYG).
+   툴바도 같은 폭으로 맞춰 상하 정렬을 유지(툴바 max-width 는 아래 규칙). */
+.admin-root .tt-body { max-width: 760px; margin-inline: auto; border: 1px solid var(--border); border-radius: 0 0 var(--radius) var(--radius); background: var(--surface); padding: 22px 24px; min-height: 380px; font-size: 16px; line-height: 1.75; }
 .admin-root .tt-body h2 { font-size: 23px; margin: 26px 0 10px; }
 .admin-root .tt-body p { margin: 0 0 16px; }
 .admin-root .tt-body blockquote { border-left: 3px solid var(--accent); padding-left: 16px; color: var(--text-muted); font-style: italic; margin: 18px 0; }
 /* CTA = a.btn(살균 허용). 본문/미리보기에선 accent 버튼으로 강조. */
 .admin-root .tt-body a.btn, .admin-root .prose-preview a.btn {
-  display: inline-flex; padding: 11px 20px; background: var(--accent); color: var(--on-accent);
-  border: none; border-radius: var(--radius-sm); font-weight: 700; margin: 6px 0; text-decoration: none; height: auto;
+  display: inline-flex; align-items: center; padding: 11px 20px; background: var(--accent); color: var(--on-accent);
+  border: 1px solid transparent; border-radius: var(--radius-sm); font-weight: 700; margin: 6px 0; text-decoration: none; height: auto; cursor: pointer;
 }
+/* CTA 프리셋(M19.6) — 색 3종(고정 계약 클래스). 에디터·미리보기 = 공개와 동형(WYSIWYG). */
+.admin-root .tt-body a.btn.btn-accent, .admin-root .prose-preview a.btn.btn-accent {
+  background: var(--accent); color: var(--on-accent); border-color: transparent;
+}
+.admin-root .tt-body a.btn.btn-neutral, .admin-root .prose-preview a.btn.btn-neutral {
+  background: var(--surface-2); color: var(--text); border-color: var(--border-strong);
+}
+.admin-root .tt-body a.btn.btn-outline, .admin-root .prose-preview a.btn.btn-outline {
+  background: transparent; color: var(--accent-strong); border-color: var(--accent);
+}
+/* 크기 프리셋 3종(md=기본, 클래스 없음). */
+.admin-root .tt-body a.btn.btn-sm, .admin-root .prose-preview a.btn.btn-sm { padding: 7px 14px; font-size: 13.5px; }
+.admin-root .tt-body a.btn.btn-lg, .admin-root .prose-preview a.btn.btn-lg { padding: 14px 28px; font-size: 17px; }
+/* CTA 모달 프리셋 세그먼트 토글(M19.6) — 색·크기 선택 그룹. */
+.admin-root .tt-seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; }
+.admin-root .tt-seg-btn { font-family: inherit; font-size: 13px; font-weight: 600; color: var(--text-muted); background: none; border: none; cursor: pointer; padding: 6px 14px; border-radius: 6px; transition: background .12s, color .12s; }
+.admin-root .tt-seg-btn:hover { color: var(--text); }
+.admin-root .tt-seg-btn.on { background: var(--surface); color: var(--accent-strong); box-shadow: var(--shadow-sm); }
 /* 임베드 = figure.embed > iframe(살균 허용). 16:9 비율 유지. */
 .admin-root .tt-body figure.embed, .admin-root .prose-preview figure.embed { margin: 16px 0; }
 .admin-root .tt-body figure.embed iframe, .admin-root .prose-preview figure.embed iframe {

@@ -17,8 +17,13 @@ import { Node, mergeAttributes } from "@tiptap/core";
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     ctaBlock: {
-      /** CTA 버튼 노드 삽입. */
-      setCtaBlock: (attrs: { label: string; href: string }) => ReturnType;
+      /** CTA 버튼 노드 삽입. color/size 는 프리셋(미지정 시 기본 accent·md). */
+      setCtaBlock: (attrs: {
+        label: string;
+        href: string;
+        color?: CtaColor;
+        size?: CtaSize;
+      }) => ReturnType;
     };
     embedBlock: {
       /** 임베드 삽입 — 입력 URL 을 화이트리스트 embed src 로 정규화. */
@@ -73,7 +78,38 @@ export function toEmbedSrc(raw: string): string | null {
 }
 
 /**
- * CTA 버튼 — <a class="btn" href>label →</a>. 살균 허용(a.btn). atom(내부 편집 없음).
+ * CTA 프리셋(M19.6) — 색 3종·크기 3종. **고정 계약(백엔드 ALLOWED_A_CLASSES 정합)**:
+ * 발행 마크업 a 클래스는 정확히 이 집합만 → btn · btn-accent/btn-neutral/btn-outline ·
+ * btn-sm/btn-lg(md 는 클래스 없음). 인라인 style 금지(살균 제거) — 프리셋은 클래스로만 표현.
+ */
+export type CtaColor = "accent" | "neutral" | "outline";
+export type CtaSize = "sm" | "md" | "lg";
+
+const CTA_COLORS: CtaColor[] = ["accent", "neutral", "outline"];
+const CTA_SIZES: CtaSize[] = ["sm", "md", "lg"];
+
+/** color attr → 색 클래스(항상 1개). */
+function ctaColorClass(color: CtaColor): string {
+  return `btn-${color}`;
+}
+/** size attr → 크기 클래스(md 는 없음 → 빈 문자열). */
+function ctaSizeClass(size: CtaSize): string {
+  return size === "md" ? "" : `btn-${size}`;
+}
+
+/** class 문자열에서 color/size 역파싱(parseHTML 라운드트립). 미지정·미허용 시 기본값. */
+function ctaColorFromClass(cls: string | null): CtaColor {
+  const set = (cls ?? "").split(/\s+/);
+  return CTA_COLORS.find((c) => set.includes(`btn-${c}`)) ?? "accent";
+}
+function ctaSizeFromClass(cls: string | null): CtaSize {
+  const set = (cls ?? "").split(/\s+/);
+  return CTA_SIZES.find((s) => s !== "md" && set.includes(`btn-${s}`)) ?? "md";
+}
+
+/**
+ * CTA 버튼 — <a class="btn btn-{color} [btn-{size}]" href>label →</a>. 살균 허용(a.btn + 프리셋
+ * 클래스). atom(내부 편집 없음). color/size 는 클래스로만 직렬화(인라인 style 없음).
  */
 export const CtaBlock = Node.create({
   name: "ctaBlock",
@@ -84,8 +120,29 @@ export const CtaBlock = Node.create({
 
   addAttributes() {
     return {
-      label: { default: "자세히 보기" },
-      href: { default: "#" },
+      // label/href 도 라운드트립(M19.6 AC) — 재편집 시 본문 텍스트·href 복원.
+      // renderHTML 이 `${label} →` 로 출력하므로 trailing 화살표(공백 포함)를 제거해 역파싱.
+      label: {
+        default: "자세히 보기",
+        parseHTML: (el) => (el.textContent ?? "").replace(/\s*→\s*$/, "").trim() || "자세히 보기",
+        renderHTML: () => ({}),
+      },
+      href: {
+        default: "#",
+        parseHTML: (el) => el.getAttribute("href") || "#",
+        renderHTML: () => ({}),
+      },
+      // class 에서 역파싱(라운드트립). renderHTML 은 class 만 출력하므로 개별 attr 직렬화 없음.
+      color: {
+        default: "accent" as CtaColor,
+        parseHTML: (el) => ctaColorFromClass(el.getAttribute("class")),
+        renderHTML: () => ({}),
+      },
+      size: {
+        default: "md" as CtaSize,
+        parseHTML: (el) => ctaSizeFromClass(el.getAttribute("class")),
+        renderHTML: () => ({}),
+      },
     };
   },
 
@@ -94,10 +151,17 @@ export const CtaBlock = Node.create({
   },
 
   renderHTML({ HTMLAttributes, node }) {
-    const { label, href } = node.attrs as { label: string; href: string };
+    const { label, href, color, size } = node.attrs as {
+      label: string;
+      href: string;
+      color: CtaColor;
+      size: CtaSize;
+    };
+    // class 는 항상 "btn" + 색클래스 + (md 가 아니면) 크기클래스. 고정 계약 순서.
+    const cls = ["btn", ctaColorClass(color), ctaSizeClass(size)].filter(Boolean).join(" ");
     return [
       "a",
-      mergeAttributes(HTMLAttributes, { class: "btn", href: href || "#" }),
+      mergeAttributes(HTMLAttributes, { class: cls, href: href || "#" }),
       `${label} →`,
     ];
   },

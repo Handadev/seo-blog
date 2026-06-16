@@ -13,6 +13,7 @@
 
 import { useState } from "react";
 import { Modal } from "@/components/admin";
+import type { CtaColor, CtaSize } from "./nodes";
 
 // ── 체크박스(레퍼런스 .cbx) ───────────────────────────────────
 function Checkbox({
@@ -142,6 +143,53 @@ function LinkForm({
 export interface CtaSubmit {
   label: string;
   href: string;
+  color: CtaColor;
+  size: CtaSize;
+}
+
+// 프리셋 선택지(라벨·값). 색 3종·크기 3종 — 발행 클래스는 nodes.ts 가 결정(고정 계약).
+const CTA_COLOR_OPTS: { v: CtaColor; label: string }[] = [
+  { v: "accent", label: "강조" },
+  { v: "neutral", label: "기본" },
+  { v: "outline", label: "외곽선" },
+];
+const CTA_SIZE_OPTS: { v: CtaSize; label: string }[] = [
+  { v: "sm", label: "작게" },
+  { v: "md", label: "보통" },
+  { v: "lg", label: "크게" },
+];
+
+// 프리셋 토글 그룹(세그먼트). 선택 항목에 .on 부여(admin.css .tt-seg).
+function CtaSegment<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { v: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="field">
+      <label className="label">{label}</label>
+      <div className="tt-seg" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button
+            key={o.v}
+            type="button"
+            role="radio"
+            aria-checked={value === o.v}
+            className={`tt-seg-btn${value === o.v ? " on" : ""}`}
+            onClick={() => onChange(o.v)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function CtaModal({
@@ -165,6 +213,8 @@ function CtaForm({
 }) {
   const [label, setLabel] = useState("자세히 보기");
   const [href, setHref] = useState("https://");
+  const [color, setColor] = useState<CtaColor>("accent");
+  const [size, setSize] = useState<CtaSize>("md");
 
   const valid = label.trim() !== "" && href.trim() !== "" && href.trim() !== "https://";
 
@@ -180,7 +230,7 @@ function CtaForm({
             type="button"
             className="btn primary"
             disabled={!valid}
-            onClick={() => onSubmit({ label: label.trim(), href: href.trim() })}
+            onClick={() => onSubmit({ label: label.trim(), href: href.trim(), color, size })}
           >
             삽입
           </button>
@@ -205,6 +255,22 @@ function CtaForm({
           value={href}
           onChange={(e) => setHref(e.target.value)}
         />
+      </div>
+      <CtaSegment label="색" value={color} options={CTA_COLOR_OPTS} onChange={setColor} />
+      <CtaSegment label="크기" value={size} options={CTA_SIZE_OPTS} onChange={setSize} />
+      {/* 미리보기 — 선택 프리셋이 적용된 버튼(공개·에디터와 동일 클래스). */}
+      <div className="field">
+        <label className="label">미리보기</label>
+        <div className="prose-preview" style={{ padding: "4px 0" }}>
+          <a
+            className={["btn", `btn-${color}`, size === "md" ? "" : `btn-${size}`]
+              .filter(Boolean)
+              .join(" ")}
+            onClick={(e) => e.preventDefault()}
+          >
+            {(label.trim() || "버튼") + " →"}
+          </a>
+        </div>
         <p className="hint">버튼은 본문에 <code>a.btn</code> 으로 삽입됩니다.</p>
       </div>
     </Modal>

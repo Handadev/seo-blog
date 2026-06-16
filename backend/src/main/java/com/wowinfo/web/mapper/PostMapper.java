@@ -93,6 +93,7 @@ public final class PostMapper {
                 cat,
                 tagDtos,
                 authorDto,
+                p.getAuthorName(),
                 p.getReadMinutes(),
                 p.getViewCount(),
                 p.getPublishedAt(),

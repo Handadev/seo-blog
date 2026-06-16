@@ -92,6 +92,8 @@ function PostJsonLd({
 }) {
   const isReview = post.type === "REVIEW";
   const canonical = post.canonicalUrl || `${SITE_URL}/posts/${post.slug}`;
+  // 작성자명(M19.8) — 글별 override 우선, 없으면 계정 표시 이름. 바이라인과 동일 effective 값.
+  const authorName = post.authorName ?? post.author.displayName;
 
   const primary =
     isReview && post.review
@@ -101,7 +103,7 @@ function PostJsonLd({
           overallScore: post.review.overallScore,
           verdictTitle: post.review.verdictTitle,
           verdictSummary: post.review.verdictSummary,
-          authorName: post.author.displayName,
+          authorName,
           publishedAt: post.publishedAt,
           branding,
         })
@@ -113,7 +115,7 @@ function PostJsonLd({
           coverImage: post.coverImage,
           publishedAt: post.publishedAt,
           updatedAt: post.updatedAt,
-          authorName: post.author.displayName,
+          authorName,
           categoryName: post.category.name,
           canonicalUrl: canonical,
           branding,
@@ -150,14 +152,17 @@ function Breadcrumb({ post }: { post: PostDetail }) {
   );
 }
 
-/** 바이라인 — 작성일 · 읽는시간 · 조회수(동적 섬) · 공유 버튼. */
+/** 바이라인 — 작성자명 · 작성일 · 읽는시간 · 조회수(동적 섬) · 공유 버튼. */
 function Byline({ post }: { post: PostDetail }) {
   const date = formatDate(post.publishedAt);
   const reading = readingTime(post.readMinutes);
   const meta = [date, reading].filter(Boolean).join(" · ");
+  // 작성자명(M19.8) — 글별 override 우선, 없으면 계정 표시 이름.
+  const author = post.authorName ?? post.author?.displayName;
   return (
     <div className="byline">
       <div className="who">
+        {author && <span className="byline-author">{author}</span>}
         <span className="date">{meta}</span>
       </div>
       {/* 조회수(동적 섬) — ISR 캐시와 무관하게 마운트 시 클라이언트가 fetch(seo §7). */}

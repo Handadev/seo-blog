@@ -61,6 +61,8 @@ export function buildWriteRequest(
     layout: form.layout,
     coverImage: form.coverImage || undefined,
     coverImageAlt: form.coverImageAlt || undefined,
+    // 글별 작성자명 override(M19.8) — 미입력("")은 null(계정 display_name 폴백).
+    authorName: form.authorName.trim() || null,
     tagNames: form.tags,
     metaTitle: form.metaTitle || undefined,
     metaDescription: form.metaDescription || undefined,
@@ -106,6 +108,8 @@ export function detailToForm(d: AdminPostDetail): PostFormState {
     schedule,
     categoryId: d.category?.id ?? null,
     tags: d.tags.map((t) => t.name),
+    // 작성자명 override 프리필(M19.8) — null 이면 빈 문자열(미입력 = 계정명 폴백).
+    authorName: d.authorName ?? "",
     coverImage: d.coverImage ?? "",
     coverImageAlt: d.coverImageAlt ?? "",
     metaTitle: d.metaTitle ?? "",

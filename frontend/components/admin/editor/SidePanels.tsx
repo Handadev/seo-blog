@@ -85,6 +85,20 @@ export function SettingsPanel({
           <TagInput tags={form.tags} onChange={(tags) => patch({ tags })} />
         </div>
 
+        <div className="field">
+          <label className="label">
+            이 글 작성자명 <span className="faint" style={{ fontWeight: 500 }}>(선택)</span>
+          </label>
+          <input
+            className="input"
+            maxLength={60}
+            placeholder="미입력 시 계정 표시 이름 사용"
+            value={form.authorName}
+            onChange={(e) => patch({ authorName: e.target.value })}
+          />
+          <p className="hint">이 글에만 적용되는 작성자명입니다. 비우면 계정 이름으로 표시됩니다.</p>
+        </div>
+
         <SlugField slug={form.slug} onChange={onSlugChange} excludeId={excludeId} />
       </Panel>
 
@@ -152,6 +166,7 @@ export function SeoPanel({ form, patch }: { form: PostFormState; patch: Patch })
           url={form.ogImage}
           alt={form.metaTitle || form.title}
           onUploaded={(url) => patch({ ogImage: url })}
+          cropRatio={1200 / 630}
         />
         <p className="hint">미입력 시 커버 이미지를 사용합니다. 권장 1200×630.</p>
       </div>
