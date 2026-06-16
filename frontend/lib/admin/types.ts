@@ -293,6 +293,8 @@ export interface MediaItem {
   filename: string;
   /** ISO-8601 UTC. */
   createdAt: string;
+  /** 북마크(즐겨찾기) 여부 — 사이트 공용(M17-D1). */
+  bookmarked: boolean;
 }
 
 /** GET /api/admin/media 응답 — 페이징(최신순). */
@@ -312,6 +314,14 @@ export interface MediaListParams {
   size?: number;
   /** 파일명·alt 부분일치 검색어. */
   q?: string;
+  /** true 면 북마크된 미디어만(M17). */
+  bookmarked?: boolean;
+}
+
+/** PATCH /api/admin/media/{id}/bookmark 응답 (M17). */
+export interface MediaBookmarkResult {
+  id: number;
+  bookmarked: boolean;
 }
 
 // ── media GC (M14 — orphan 정리) ──────────────────────────────

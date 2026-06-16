@@ -11,7 +11,7 @@
  */
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/admin";
 import type { ImageFormat, MediaItem } from "@/lib/admin";
 import type { MediaLibraryState, MediaUploadInput } from "./use-media-library";
@@ -21,6 +21,7 @@ import {
   IconWarning,
   IconImage,
   IconUpload,
+  IconBookmark,
 } from "./editor-icons";
 
 // ── 포맷·치수·크기 라벨 ────────────────────────────────────────
@@ -44,6 +45,7 @@ function MediaCell({
   onInsert,
   onLocate,
   onDelete,
+  onToggleBookmark,
   onOpen,
 }: {
   m: MediaItem;
@@ -52,6 +54,8 @@ function MediaCell({
   onInsert?: (m: MediaItem) => void;
   onLocate?: (m: MediaItem) => void;
   onDelete?: (m: MediaItem) => void;
+  /** 북마크 토글(우상단 버튼). 미전달 시 버튼 미노출. */
+  onToggleBookmark?: (m: MediaItem) => void;
   /** 컴팩트(사이드 패널) 셀 클릭 — 라이브러리 열기. */
   onOpen?: () => void;
 }) {
@@ -69,6 +73,21 @@ function MediaCell({
           <IconCheck />
           사용 중
         </span>
+      )}
+      {!compact && onToggleBookmark && (
+        <button
+          type="button"
+          className={`lib-bookmark${m.bookmarked ? " on" : ""}`}
+          aria-pressed={m.bookmarked}
+          aria-label={m.bookmarked ? "북마크 해제" : "북마크"}
+          title={m.bookmarked ? "북마크 해제" : "북마크"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleBookmark(m);
+          }}
+        >
+          <IconBookmark filled={m.bookmarked} />
+        </button>
       )}
       {!compact && (
         <span className="lib-cell-name">
@@ -141,6 +160,8 @@ export function LibraryModal({
   ) : null;
 }
 
+type LibTab = "all" | "doc" | "bookmark";
+
 function LibraryModalInner({
   onClose,
   lib,
@@ -154,13 +175,29 @@ function LibraryModalInner({
   onRequestUpload: () => void;
   onRequestDelete: (m: MediaItem) => void;
 }) {
-  const [tab, setTab] = useState<"all" | "doc">(initialTab);
+  const [tab, setTab] = useState<LibTab>(initialTab);
 
   const docCount = lib.docMedia.length;
-  // 이 글 탭은 본문 등장 순서(docMedia). 전체 탭은 목록(최신순) — 검색은 서버 q.
-  const list = tab === "doc" ? lib.docMedia : lib.items;
+  const { loadBookmarks, query } = lib;
+  // 모달 오픈 시 1회 eager 로드 — 북마크 탭을 한 번도 열지 않아도 bookmarkTotal을 서버 진실값으로 시작.
+  useEffect(() => {
+    loadBookmarks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // intentionally runs once on mount; loadBookmarks identity is stable (useCallback)
+  // 북마크 탭 진입·검색어 변경 시 0페이지 재조회(서버 ?bookmarked=true).
+  // setTimeout(0): 탭/쿼리 급변 디바운스용 — 연속 전환 시 마지막 상태만 fetch.
+  useEffect(() => {
+    if (tab !== "bookmark") return;
+    const timer = setTimeout(() => loadBookmarks(), 0);
+    return () => clearTimeout(timer);
+  }, [tab, query, loadBookmarks]);
 
-  const empty = list.length === 0 && !lib.loading;
+  // 이 글 탭은 본문 등장 순서(docMedia). 북마크 탭은 bookmarkItems. 전체 탭은 목록(최신순) — 검색은 서버 q.
+  const list =
+    tab === "doc" ? lib.docMedia : tab === "bookmark" ? lib.bookmarkItems : lib.items;
+  const tabLoading = tab === "bookmark" ? lib.bookmarkLoading : lib.loading;
+
+  const empty = list.length === 0 && !tabLoading;
 
   return (
     <Modal
@@ -212,13 +249,20 @@ function LibraryModalInner({
         >
           이 글에 사용 <span className="lib-tab-n">{docCount}</span>
         </button>
+        <button
+          type="button"
+          className={`lib-tab${tab === "bookmark" ? " on" : ""}`}
+          onClick={() => setTab("bookmark")}
+        >
+          북마크 <span className="lib-tab-n">{lib.bookmarkTotal}</span>
+        </button>
       </div>
 
       {empty ? (
         <LibraryEmpty
           tab={tab}
           query={lib.query.trim()}
-          error={lib.error}
+          error={tab === "bookmark" ? lib.bookmarkError : lib.error}
           onUpload={onRequestUpload}
         />
       ) : (
@@ -235,6 +279,8 @@ function LibraryModalInner({
                   setTimeout(() => lib.locate(x.url), 180);
                 }}
                 onDelete={onRequestDelete}
+                // id===0 은 items에 없는 본문 전용 synthetic 항목 — bookmarked 상태 미상이므로 버튼 미노출.
+                onToggleBookmark={m.id !== 0 ? lib.toggleBookmark : undefined}
               />
             ))}
           </div>
@@ -246,6 +292,18 @@ function LibraryModalInner({
               disabled={lib.loading}
             >
               {lib.loading ? "불러오는 중…" : `더 보기 (${lib.total - lib.items.length}개 남음)`}
+            </button>
+          )}
+          {tab === "bookmark" && lib.bookmarkHasMore && (
+            <button
+              type="button"
+              className="btn block lib-more"
+              onClick={lib.loadMoreBookmarks}
+              disabled={lib.bookmarkLoading}
+            >
+              {lib.bookmarkLoading
+                ? "불러오는 중…"
+                : `더 보기 (${lib.bookmarkTotal - lib.bookmarkItems.length}개 남음)`}
             </button>
           )}
         </>
@@ -260,7 +318,7 @@ function LibraryEmpty({
   error,
   onUpload,
 }: {
-  tab: "all" | "doc";
+  tab: LibTab;
   query: string;
   error: string | null;
   onUpload: () => void;
@@ -295,6 +353,17 @@ function LibraryEmpty({
         </div>
         <div className="le-ttl">이 글에 사용된 이미지가 없습니다</div>
         <div className="le-sub">‘전체’ 탭에서 이미지를 골라 본문에 삽입하세요.</div>
+      </div>
+    );
+  }
+  if (tab === "bookmark") {
+    return (
+      <div className="lib-empty">
+        <div className="le-ico">
+          <IconBookmark />
+        </div>
+        <div className="le-ttl">북마크한 이미지가 없습니다</div>
+        <div className="le-sub">자주 쓰는 이미지의 우상단 북마크 버튼을 눌러 즐겨찾기하세요.</div>
       </div>
     );
   }

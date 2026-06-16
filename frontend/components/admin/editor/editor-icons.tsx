@@ -119,6 +119,13 @@ export const IconLibrary = (p: IconProps) => (
   <Svg {...p}><rect x="3" y="7" width="13" height="13" rx="2" /><path d="M8 7V4.5A1.5 1.5 0 0 1 9.5 3H20a1 1 0 0 1 1 1v10.5A1.5 1.5 0 0 1 19.5 16H17" /></Svg>
 );
 
+// 북마크(즐겨찾기) — filled 면 채움(currentColor), 아니면 빈 외곽선(M17).
+export const IconBookmark = ({ filled, ...p }: IconProps & { filled?: boolean }) => (
+  <Svg fill={filled ? "currentColor" : "none"} {...p}>
+    <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z" />
+  </Svg>
+);
+
 // "내 글" 버튼 — 문서 + 링크(reference btn-insert-post).
 export const IconPostLink = (p: IconProps) => (
   <Svg {...p}>

@@ -924,6 +924,52 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 
 ---
 
+## M17 — 미디어 라이브러리 북마크 (사이트 공용)  ✅ 완료(검증됨)
+
+> **완료 요약(2026-06-16, team 2워커·opus, 브랜치 feat/m17-media-bookmark)**: 마이그레이션 V4(`media.bookmarked` 불리언 + `WHERE bookmarked` 부분 인덱스) · `PATCH /api/admin/media/{id}/bookmark`(set 멱등·빈 바디 null 422·EDITOR↑·CSRF) · `GET ?bookmarked=true` 필터(q·페이징과 AND, count 동일 필터) · `MediaItem.bookmarked` · **GC 제외(M17-D2: 북마크 url을 referenced 집합에 넣어 레코드+variants 파일 둘 다 보존)** + 프론트 셀 우상단 북마크 토글(낙관적·롤백) · 북마크 탭(전체/이 글/북마크, 모달 오픈 시 eager 로드로 카운트 정확) · synthetic docMedia 버튼 비노출 · PATCH를 CSRF MUTATING에 추가. **검증**: 백엔드 313 tests green(토글·필터·GC제외·빈바디422·CSRF403 포함)·프론트 tsc/build green·verifier APPROVE·code-review APPROVE(0 blocker/high, MEDIUM 카운트드리프트·docMedia 수정). 결정 M17-D1(사이트 공용)·M17-D2(GC 제외). M17.3 실환경 재사용 E2E는 실배포 시.
+
+> 목표: 라이브러리 이미지를 **북마크(즐겨찾기)**해 **"전체 / 이 글에 사용 / 북마크"** 3탭으로 자주 쓰는 이미지를 빠르게 재사용. 셀 **우상단** 북마크 토글 버튼(좌상단 "사용 중" 배지와 위치 분리).
+>
+> **결정(확정):**
+> - **M17-D1 범위 = 사이트 공용(전역)**: `media`에 `bookmarked` 불리언(기본 false) 1개 추가(마이그레이션 V4). 모든 운영자가 북마크를 공유(운영자별 개인 join 테이블 아님 — 구현 단순, 1인/소수 운영 적합).
+> - **M17-D2 GC 제외(M14 연계)**: 북마크된 media는 **orphan GC(M14) 대상에서 제외**(="보관" 의도 존중 — 미참조·보존기간 지나도 북마크면 미삭제). `MediaGcService` 미참조 산출에서 `bookmarked=true` 제외.
+> - 북마크 버튼은 상시 노출(호버 불필요 — 찾기 쉽게).
+
+### M17.1 백엔드 — bookmarked 컬럼 + 토글 API + 필터 + GC 제외 — S
+- **작업**: 마이그레이션 `V4`(`media.bookmarked boolean not null default false`, 부분 인덱스 선택). `PATCH /api/admin/media/{id}/bookmark`(토글, EDITOR↑) → 갱신된 상태 반환. `GET /api/admin/media`에 `bookmarked` 옵션 필터(`?bookmarked=true`). `MediaItem`에 `bookmarked` 필드 추가. `MediaGcService` 미참조 산출에서 `bookmarked=true` 제외(M17-D2). 테스트(토글·필터·GC 제외·인가).
+- **AC**: [ ] 토글 저장 · [ ] `bookmarked=true` 필터 · [ ] `MediaItem.bookmarked` 노출 · [ ] 북마크된 미참조 GC 미삭제 · [ ] EDITOR↑
+
+### M17.2 프론트 — 북마크 버튼 + 북마크 탭 — S
+- **작업**: 라이브러리 셀 우상단 북마크 토글 아이콘(채워짐=북마크). 탭에 **"북마크"**(배지=개수) 추가 → `bookmarked=true` 조회. `mediaApi.toggleBookmark` + `MediaItem` 타입에 `bookmarked`. `use-media-library` 상태·낙관적 업데이트. 사용 중 배지(좌상단)와 시각 분리.
+- **AC**: [ ] 버튼 토글·즉시 반영 · [ ] 북마크 탭 필터 · [ ] tsc/build green
+
+### M17.3 [검증] — XS
+- **작업**: 북마크 토글→북마크 탭 표시→다른 글에서 재사용. GC dry-run 리포트에 북마크된 미참조 미포함 확인.
+- **AC**: [ ] 북마크 재사용 E2E · [ ] GC 북마크 제외
+
+---
+
+## M18 — 본문 이미지 사이즈 조절 (TipTap Figure)  📋 계획(미착수)
+
+> 목표: 에디터 본문 이미지 크기 조절. TipTap 기본 `@tiptap/extension-image`는 **리사이즈 UI 없음** → 이미 쓰는 **커스텀 Figure 노드(`figure-ext.ts`)**에 추가. 살균기가 **이미 `img width`/`height` 허용**(`HtmlSanitizer:159`)이라 추가 작업 최소.
+>
+> **결정(구현 시 확정):** 방식 — ⓐ **프리셋 클래스**(기본/와이드/작게: `figure.size-*`, `ALLOWED_FIGURE_CLASSES`에 추가 필요) / ⓑ **드래그 자유**(img `width` 속성 — 살균 이미 허용, 백엔드 무변경) / ⓒ **둘다**(프리셋+미세조정). 블로그 반응형 일관성엔 프리셋 권장, 유연성엔 드래그. img는 `max-width:100%`로 반응형 보장.
+> **주의(M6-FE-3)**: 발행 마크업이 살균 통과해야 — `img width/height`는 허용, `figure.size-*` 클래스는 allowlist 추가 필요, 인라인 `style`은 제거됨.
+
+### M18.1 백엔드 — (프리셋 채택 시) 살균 figure size 클래스 허용 — XS
+- **작업**: 프리셋 방식이면 `ALLOWED_FIGURE_CLASSES`에 `size-*` 화이트리스트 추가 + 회귀 테스트. 드래그-only면 **백엔드 무변경**(`img width` 이미 허용).
+- **AC**: [ ] (프리셋) size 클래스 살균 통과·기존 figure 회귀 0
+
+### M18.2 프론트 — Figure 리사이즈 UI — S~M
+- **작업**: `figure-ext`에 리사이즈(프리셋 버튼 or NodeView 드래그 핸들), width 속성/size 클래스 설정·재편집 라운드트립. 공개 `.prose` CSS(`figure.size-*`·`img{max-width:100%}`). 살균 정합.
+- **AC**: [ ] 본문 이미지 크기 조절·발행 후 보존 · [ ] 반응형(모바일 안 깨짐) · [ ] tsc/build green
+
+### M18.3 [검증] — XS
+- **작업**: 크기 조절→발행→공개 표시 일치·재편집 라운드트립·모바일 폭 확인.
+- **AC**: [ ] WYSIWYG · [ ] 반응형
+
+---
+
 ## 9. 테스트 전략 요약 (NFR-13)
 
 | 레벨 | 대상 | 도입 시점 |

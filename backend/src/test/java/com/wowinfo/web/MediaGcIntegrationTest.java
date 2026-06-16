@@ -437,6 +437,55 @@ class MediaGcIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    // ── M17-D2: 북마크된 미참조 레코드는 GC 에서 제외 ──
+
+    @Test
+    void dryRun_bookmarkedUnreferencedRecord_excluded() throws IOException {
+        // 북마크된 레코드는 어디에도 참조되지 않아도 삭제 후보에서 제외(M17-D2).
+        Media bookmarked = insertBookmarkedMediaWithFiles("bm/keep.webp", "bm/keep-t.webp", "d1".repeat(32));
+        Media unused = insertMediaWithFiles("bm/unused.webp", "bm/unused-t.webp", "d2".repeat(32));
+
+        superAdmin().post().uri("/api/admin/media/gc?dryRun=true")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                // 북마크 보존 → 미참조는 unused 1건만.
+                .jsonPath("$.unreferencedRecords").isEqualTo(1)
+                .jsonPath("$.sampleRecords[0].id").isEqualTo(unused.getId().intValue());
+
+        assertThat(mediaRepository.findById(bookmarked.getId()).block()).isNotNull();
+    }
+
+    @Test
+    void realDelete_bookmarkedUnreferencedRecord_preserved() throws IOException {
+        // 실삭제 경로에서도 북마크 레코드·파일은 보존(M17-D2). 디스크 orphan 스캔도 같은 파일을 안 지움.
+        Media bookmarked = insertBookmarkedMediaWithFiles("bm/r-keep.webp", "bm/r-keep-t.webp", "e1".repeat(32));
+        Media unused = insertMediaWithFiles("bm/r-unused.webp", "bm/r-unused-t.webp", "e2".repeat(32));
+
+        superAdmin().post().uri("/api/admin/media/gc?dryRun=false")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.deletedRecords").isEqualTo(1);
+
+        // 북마크 레코드·파일 보존, unused 삭제.
+        assertThat(mediaRepository.findById(bookmarked.getId()).block()).isNotNull();
+        assertThat(Files.exists(uploadDir.resolve("bm/r-keep.webp"))).isTrue();
+        assertThat(Files.exists(uploadDir.resolve("bm/r-keep-t.webp"))).isTrue();
+        assertThat(mediaRepository.findById(unused.getId()).block()).isNull();
+    }
+
+    /** 북마크된 media 레코드 + 디스크 파일 생성 (M17-D2 검증용). */
+    private Media insertBookmarkedMediaWithFiles(String baseKey, String thumbKey, String hash) throws IOException {
+        Media m = insertMediaWithFiles(baseKey, thumbKey, hash);
+        db.sql("UPDATE media SET bookmarked = true WHERE id = :id")
+                .bind("id", m.getId()).fetch().rowsUpdated().block();
+        m.setBookmarked(true);
+        return m;
+    }
+
     // ── 인가: SUPER_ADMIN 전용 ──
 
     @Test

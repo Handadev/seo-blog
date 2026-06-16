@@ -252,6 +252,136 @@ class MediaIntegrationTest extends AbstractIntegrationTest {
                 .expectStatus().isNotFound();
     }
 
+    // ── M17 북마크: 토글·필터·노출 ──
+
+    @Test
+    void mediaItem_exposesBookmarkedField() {
+        insertMedia("/uploads/bm.webp", "x.webp", null, "webp", "1".repeat(64));
+
+        editor().get().uri("/api/admin/media")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.items[0].bookmarked").isEqualTo(false);
+    }
+
+    @Test
+    void bookmark_toggleTrue_persistsAndReturns200() {
+        Media m = insertMedia("/uploads/t.webp", "x.webp", null, "webp", "1".repeat(64));
+
+        editor().patch().uri("/api/admin/media/" + m.getId() + "/bookmark")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("bookmarked", true))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.id").isEqualTo(m.getId().intValue())
+                .jsonPath("$.bookmarked").isEqualTo(true);
+
+        assertThat(mediaRepository.findById(m.getId()).block().isBookmarked()).isTrue();
+    }
+
+    @Test
+    void bookmark_toggleFalse_clearsFlag() {
+        Media m = insertMedia("/uploads/f.webp", "x.webp", null, "webp", "1".repeat(64));
+        editor().patch().uri("/api/admin/media/" + m.getId() + "/bookmark")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("bookmarked", true))
+                .exchange().expectStatus().isOk();
+
+        editor().patch().uri("/api/admin/media/" + m.getId() + "/bookmark")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("bookmarked", false))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.bookmarked").isEqualTo(false);
+
+        assertThat(mediaRepository.findById(m.getId()).block().isBookmarked()).isFalse();
+    }
+
+    @Test
+    void bookmark_notFound_returns404() {
+        editor().patch().uri("/api/admin/media/999999/bookmark")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("bookmarked", true))
+                .exchange()
+                .expectStatus().isNotFound();
+    }
+
+    @Test
+    void list_bookmarkedFilter_returnsOnlyBookmarked() {
+        Media a = insertMedia("/uploads/b1.webp", "alpha.webp", null, "webp", "1".repeat(64));
+        insertMedia("/uploads/b2.webp", "beta.webp", null, "webp", "2".repeat(64));
+        bookmark(a.getId());
+
+        editor().get().uri("/api/admin/media?bookmarked=true")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.total").isEqualTo(1)
+                .jsonPath("$.items[0].id").isEqualTo(a.getId().intValue())
+                .jsonPath("$.items[0].bookmarked").isEqualTo(true);
+
+        // bookmarked 생략 시 전체.
+        editor().get().uri("/api/admin/media")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.total").isEqualTo(2);
+    }
+
+    @Test
+    void list_bookmarkedFilter_combinesWithQuery() {
+        Media a = insertMedia("/uploads/q1.webp", "여행사진.webp", null, "webp", "1".repeat(64));
+        Media b = insertMedia("/uploads/q2.webp", "여행메모.webp", null, "webp", "2".repeat(64));
+        insertMedia("/uploads/q3.webp", "여행기타.webp", null, "webp", "3".repeat(64));
+        bookmark(a.getId());
+        bookmark(b.getId());
+
+        // q=여행 으로 3건 매칭이지만 북마크 필터로 a·b 2건만.
+        editor().get().uri("/api/admin/media?q=여행&bookmarked=true")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.total").isEqualTo(2);
+    }
+
+    @Test
+    void bookmark_missingField_returns422() {
+        // 빈 바디({}) → bookmarked=null → VALIDATION_FAILED 422 (무음 false 해제 방지, #1).
+        Media m = insertMedia("/uploads/v.webp", "x.webp", null, "webp", "1".repeat(64));
+
+        editor().patch().uri("/api/admin/media/" + m.getId() + "/bookmark")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of())
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void bookmark_csrfMissing_returns403() {
+        // CSRF 헤더/쿠키 없이 PATCH → 403 CSRF_FAILED (CSRF 필터 회귀 가드, #2).
+        Media m = insertMedia("/uploads/c.webp", "x.webp", null, "webp", "2".repeat(64));
+
+        editor().patch().uri("/api/admin/media/" + m.getId() + "/bookmark")
+                // csrf_token 쿠키·X-CSRF-Token 헤더 모두 생략.
+                .bodyValue(Map.of("bookmarked", true))
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("CSRF_FAILED");
+    }
+
+    private void bookmark(Long id) {
+        editor().patch().uri("/api/admin/media/" + id + "/bookmark")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("bookmarked", true))
+                .exchange().expectStatus().isOk();
+    }
+
     private void insertPostWithBody(String slug, String body) {
         long carId = db.sql("SELECT id FROM category WHERE slug = 'car'")
                 .map(row -> row.get("id", Long.class)).one().block();

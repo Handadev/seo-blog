@@ -64,7 +64,7 @@ function readCookie(name: string): string | null {
 }
 
 export interface AdminFetchOptions {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** JSON 직렬화할 본문. FormData 면 body 로 직접 전달(아래). */
   json?: unknown;
   /** multipart 등 raw 본문(FormData). json 과 동시 사용 금지. */
@@ -77,7 +77,7 @@ export interface AdminFetchOptions {
   _retryOnUnauthorized?: boolean;
 }
 
-const MUTATING = new Set(["POST", "PUT", "DELETE"]);
+const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /** 비-2xx 응답을 AdminApiError 로 변환해 던진다. */
 async function throwApiError(res: Response): Promise<never> {

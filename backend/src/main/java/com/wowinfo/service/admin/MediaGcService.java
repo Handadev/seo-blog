@@ -101,6 +101,10 @@ public class MediaGcService {
                         boolean referenced = urls.stream().anyMatch(u -> refText.contains(u));
                         if (referenced) {
                             referencedMediaUrls.addAll(urls);
+                        } else if (m.isBookmarked()) {
+                            // 북마크된 레코드는 미참조여도 삭제 후보에서 제외(사이트 공용 즐겨찾기, M17-D2).
+                            // url 도 보존집합에 넣어 디스크 orphan 스캔이 같은 파일을 지우지 않게 한다.
+                            referencedMediaUrls.addAll(urls);
                         } else if (isRecent(m.getCreatedAt(), cutoff)) {
                             skippedRecent++; // 미참조지만 보존기간 미만 → 제외(작성 중 보호, D4).
                         } else {

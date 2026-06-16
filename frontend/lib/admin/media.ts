@@ -8,13 +8,14 @@
 
 import { adminFetch } from "./client";
 import type {
+  MediaBookmarkResult,
   MediaGcReport,
   MediaListParams,
   MediaListResponse,
 } from "./types";
 
 /**
- * 미디어 목록 — 최신순 페이징. q 는 파일명·alt 부분일치(옵션). no-store.
+ * 미디어 목록 — 최신순 페이징. q 는 파일명·alt 부분일치(옵션). bookmarked=true 면 북마크만(M17). no-store.
  */
 export function listMedia(params: MediaListParams = {}): Promise<MediaListResponse> {
   const sp = new URLSearchParams();
@@ -22,8 +23,19 @@ export function listMedia(params: MediaListParams = {}): Promise<MediaListRespon
   if (params.size != null) sp.set("size", String(params.size));
   const q = params.q?.trim();
   if (q) sp.set("q", q);
+  if (params.bookmarked) sp.set("bookmarked", "true");
   const qs = sp.toString();
   return adminFetch<MediaListResponse>(`/api/admin/media${qs ? `?${qs}` : ""}`);
+}
+
+/**
+ * 북마크 토글 — 갱신된 상태 반환(M17). 권한 EDITOR↑. CSRF 자동.
+ */
+export function setBookmark(id: number, bookmarked: boolean): Promise<MediaBookmarkResult> {
+  return adminFetch<MediaBookmarkResult>(`/api/admin/media/${id}/bookmark`, {
+    method: "PATCH",
+    json: { bookmarked },
+  });
 }
 
 /**

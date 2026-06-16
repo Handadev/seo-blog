@@ -66,6 +66,10 @@ public class Media {
     /** uploaded_by — 컬럼명 자동 스네이크 변환. 업로더 삭제 시 SET NULL. */
     private Long uploadedBy;
 
+    /** 사이트 공용 북마크(즐겨찾기, M17-D1). 북마크된 레코드는 orphan GC 에서 제외(M17-D2). */
+    @Builder.Default
+    private boolean bookmarked = false;
+
     /** 저장 시 DB default now() — 조회 시 채워진다. */
     private OffsetDateTime createdAt;
 }
