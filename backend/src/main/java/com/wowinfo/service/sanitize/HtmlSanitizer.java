@@ -44,8 +44,14 @@ public class HtmlSanitizer {
             "i.ytimg.com",
             "img.youtube.com");
 
-    /** 커스텀 노드 class 화이트리스트(§6.4) — 임의 마크업 유입 차단. */
-    private static final Set<String> ALLOWED_A_CLASSES = Set.of("btn", "post-link");
+    /**
+     * 커스텀 노드 class 화이트리스트(§6.4) — 임의 마크업 유입 차단.
+     * btn/post-link(M6·M10) + CTA 프리셋(M19.6): 색상 btn-accent/btn-neutral/btn-outline,
+     * 크기 btn-sm/btn-lg. 프리셋 외 class 는 기존대로 제거(href 게이트·rel 정책 불변).
+     */
+    private static final Set<String> ALLOWED_A_CLASSES = Set.of(
+            "btn", "post-link",
+            "btn-accent", "btn-neutral", "btn-outline", "btn-sm", "btn-lg");
     private static final Set<String> ALLOWED_DIV_CLASSES = Set.of("callout");
     /**
      * figure class 화이트리스트 — embed(M6) + tt-figure(M13 미디어 라이브러리 캡션 이미지)

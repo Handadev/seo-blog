@@ -49,6 +49,8 @@ import {
   IconColAdd,
   IconColDel,
   IconTrash,
+  IconHeaderRow,
+  IconHeaderCol,
 } from "./editor-icons";
 import { CtaBlock, EmbedBlock, CalloutBlock, toEmbedSrc } from "./nodes";
 import { TableClean } from "./table-ext";
@@ -58,7 +60,7 @@ import {
   PostLinkSuggestion,
   type PostLinkSuggestionController,
 } from "./post-link-suggestion";
-import { LinkModal, CtaModal, EmbedModal } from "./EditorModals";
+import { LinkModal, CtaModal, EmbedModal, type CtaSubmit } from "./EditorModals";
 import {
   PostSearchModal,
   PostLinkPopup,
@@ -296,9 +298,9 @@ export function BodyEditor({ value, onChange, onMediaController }: BodyEditorPro
     [editor],
   );
 
-  // ── CTA 버튼 삽입 ───────────────────────────────────────────
+  // ── CTA 버튼 삽입(프리셋 색·크기 포함, M19.6) ─────────────────
   const applyCta = useCallback(
-    (v: { label: string; href: string }) => {
+    (v: CtaSubmit) => {
       editor?.chain().focus().setCtaBlock(v).run();
       setCtaOpen(false);
     },
@@ -530,6 +532,9 @@ function Toolbar({
       {/* 표 안에 캐럿이 있을 때만 행·열 조작 버튼 노출. */}
       {inTable && (
         <>
+          <span className="tt-sep" />
+          {btn(false, "헤더 행 토글", () => editor.chain().focus().toggleHeaderRow().run(), <IconHeaderRow />)}
+          {btn(false, "헤더 열 토글", () => editor.chain().focus().toggleHeaderColumn().run(), <IconHeaderCol />)}
           <span className="tt-sep" />
           {btn(false, "행 추가", () => editor.chain().focus().addRowAfter().run(), <IconRowAdd />)}
           {btn(false, "행 삭제", () => editor.chain().focus().deleteRow().run(), <IconRowDel />)}

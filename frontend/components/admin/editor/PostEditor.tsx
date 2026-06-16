@@ -293,6 +293,19 @@ export function PostEditor({
             value={form.title}
             onChange={(e) => setTitle(e.target.value)}
           />
+          {/* 발췌(dek) — 제목 바로 아래(M19.1). 목록·상단 노출 요약문. */}
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label className="label">
+              발췌 (dek) <span className="count">{form.dek.length}/200</span>
+            </label>
+            <textarea
+              className="textarea"
+              maxLength={200}
+              placeholder="목록과 상단에 노출되는 요약문"
+              value={form.dek}
+              onChange={(e) => patch({ dek: e.target.value })}
+            />
+          </div>
           <div className="row">
             <div className="flex items-center gap-8">
               <span className="label" style={{ margin: 0 }}>레이아웃</span>
@@ -384,18 +397,6 @@ export function PostEditor({
                   onChange={setBody}
                   onMediaController={setMediaController}
                 />
-                <div className="field">
-                  <label className="label">
-                    발췌 (dek) <span className="count">{form.dek.length}/200</span>
-                  </label>
-                  <textarea
-                    className="textarea"
-                    maxLength={200}
-                    placeholder="목록과 상단에 노출되는 요약문"
-                    value={form.dek}
-                    onChange={(e) => patch({ dek: e.target.value })}
-                  />
-                </div>
               </>
             )}
           </div>

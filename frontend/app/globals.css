@@ -393,6 +393,9 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .byline .who { display: flex; flex-direction: column; line-height: 1.35; }
 .byline .who .name { font-weight: 700; font-size: 14.5px; }
 .byline .who .date { font-size: 12.5px; color: var(--text-faint); }
+/* 작성자 필명(M19.8 — FE-2 가 바이라인에 <span class="byline-author"> 렌더).
+   글별 override 작성자명/계정 표시명. .byline .who .name 과 동형 강조. */
+.byline-author { font-weight: 600; color: var(--text); }
 .byline .share { margin-left: auto; display: flex; gap: 7px; }
 
 .prose { font-size: 17.5px; line-height: 1.8; color: var(--text); }
@@ -471,6 +474,9 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .prose table { width: 100%; border-collapse: collapse; margin: 24px 0; font-size: 15px; }
 .prose th, .prose td { border: 1px solid var(--border); padding: 9px 12px; text-align: left; }
 .prose thead th { background: var(--surface-2); font-weight: 700; }
+/* 헤더 행/열 강조(M19.5) — TipTap th 는 tbody 안에 들어가므로(thead 없음) th 전반에
+   회색 강조를 적용. 헤더 행(최상단)·헤더 열(최좌측 th) 모두 자동 적용된다. 톤=--surface-2. */
+.prose table th { background: var(--surface-2); font-weight: 700; }
 /* 체크박스 목록(M12) — 발행 본문은 input 없는 li.task-item[data-checked](살균이 input/label 제거).
    공개는 비상호작용 — CSS ::before 로 체크박스를 렌더(결정 M12-2). */
 .prose ul.task-list { list-style: none; padding-left: 4px; }
@@ -492,9 +498,20 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
   display: inline-flex; align-items: center; gap: 6px;
   padding: 11px 20px; margin: 6px 0;
   background: var(--accent); color: var(--on-accent);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm); font-weight: 700; text-decoration: none; border-bottom: 0;
 }
 .prose a.btn:hover { background: var(--accent-strong); }
+/* CTA 프리셋(M19.6) — 색 3종·크기 3종. 고정 계약 클래스(에디터 a.btn 과 동형 WYSIWYG).
+   md(보통)는 클래스 없음 = 기본 .btn 패딩. */
+.prose a.btn.btn-accent { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.prose a.btn.btn-accent:hover { background: var(--accent-strong); }
+.prose a.btn.btn-neutral { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
+.prose a.btn.btn-neutral:hover { background: var(--surface-3, var(--surface-2)); }
+.prose a.btn.btn-outline { background: transparent; color: var(--accent-strong); border-color: var(--accent); }
+.prose a.btn.btn-outline:hover { background: var(--accent-soft); }
+.prose a.btn.btn-sm { padding: 7px 14px; font-size: 14px; }
+.prose a.btn.btn-lg { padding: 14px 28px; font-size: 18px; }
 /* 콜아웃: div.callout (제휴 고지 등 — X-31) */
 .prose .callout {
   margin: 24px 0; padding: 16px 18px;

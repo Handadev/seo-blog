@@ -52,6 +52,10 @@ public class Post {
     @Column("author_id")
     private Long authorId;
 
+    /** 글별 작성자명 override(M19.8) — NULL 이면 author_id 의 displayName 노출. 일반 텍스트(≤60). */
+    @Column("author_name")
+    private String authorName;
+
     @Column("read_minutes")
     private Integer readMinutes;
 

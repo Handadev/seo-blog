@@ -321,6 +321,7 @@ public class AdminPostService {
         base.setCoverImage(req.coverImage());
         base.setCoverImageAlt(req.coverImageAlt());
         base.setAuthorId(authorId);
+        base.setAuthorName(normalizeAuthorName(req.authorName()));
         base.setReadMinutes(readMinutes);
         if (base.getViewCount() == null) {
             base.setViewCount(0L);
@@ -332,6 +333,26 @@ public class AdminPostService {
         base.setCanonicalUrl(req.canonicalUrl());
         base.setRobotsIndex(robots);
         return base;
+    }
+
+    /**
+     * 글별 작성자명 override 정규화(M19.8) — 일반 텍스트라 살균이 아니라 단순 정제다.
+     * 제어문자(개행·탭 포함)를 제거하고 trim 한 뒤, 빈문자는 {@code null}(override 없음=author_id 노출)로,
+     * 60자 초과는 422 로 거부한다(DB VARCHAR(60) 정합·공개 노출 길이 가드).
+     */
+    private String normalizeAuthorName(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        // 제어문자(C0/C1·DEL) 제거 — 공개 노출 텍스트에 개행/제어문자 유입 차단.
+        String cleaned = raw.replaceAll("\\p{Cntrl}", "").trim();
+        if (cleaned.isEmpty()) {
+            return null;
+        }
+        if (cleaned.length() > 60) {
+            throw validation(Map.of("authorName", "60자 이하여야 합니다."));
+        }
+        return cleaned;
     }
 
     private void validateReviewPresence(PostType type, ReviewInput review) {

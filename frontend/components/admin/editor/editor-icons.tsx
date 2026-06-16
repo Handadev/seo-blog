@@ -103,6 +103,13 @@ export const IconColDel = (p: IconProps) => (
 export const IconTrash = (p: IconProps) => (
   <Svg {...p}><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" /></Svg>
 );
+// M19.5 — 표 헤더 행/열 토글. 강조 영역(최상단 행 / 최좌측 열)을 채워 표시.
+export const IconHeaderRow = (p: IconProps) => (
+  <Svg {...p}><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M3 9h18M9 9v11M15 9v11" /><path d="M4 4.5h16v4H4z" fill="currentColor" stroke="none" opacity="0.35" /></Svg>
+);
+export const IconHeaderCol = (p: IconProps) => (
+  <Svg {...p}><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M9 4v16M3 9h18M3 15h18" /><path d="M3.5 5h5v14h-5z" fill="currentColor" stroke="none" opacity="0.35" /></Svg>
+);
 
 // ── M13 미디어 라이브러리 ───────────────────────────────────────
 export const IconSearch = (p: IconProps) => (

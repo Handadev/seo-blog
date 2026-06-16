@@ -159,6 +159,56 @@ class HtmlSanitizerTest {
                 .contains("CTA");
     }
 
+    // ── M19.6: CTA 프리셋 class 정합 ──
+
+    @Test
+    void preservesCtaPresetClasses() {
+        // CTA 프리셋(색상·크기)은 btn 과 함께 보존되어야 한다(href·rel 정책 불변).
+        for (String preset : new String[] {"btn-accent", "btn-neutral", "btn-outline", "btn-sm", "btn-lg"}) {
+            String out = sanitizer.sanitize(
+                    "<a class=\"btn " + preset + "\" href=\"https://example.com\">CTA</a>");
+            assertThat(out).contains(preset)
+                    .contains("class=\"btn " + preset + "\"")
+                    .contains("href=\"https://example.com\"")
+                    .contains("CTA");
+        }
+    }
+
+    @Test
+    void preservesMultipleCtaPresetClassesTogether() {
+        // 색상 + 크기 동시 적용(btn-accent btn-lg) — 둘 다 보존.
+        String out = sanitizer.sanitize(
+                "<a class=\"btn btn-accent btn-lg\" href=\"https://example.com\">구매</a>");
+        assertThat(out).contains("btn-accent").contains("btn-lg").contains("btn")
+                .contains("구매");
+    }
+
+    @Test
+    void stripsNonWhitelistedAnchorClass() {
+        // 프리셋·btn·post-link 외 임의 a class 는 제거되고, 허용 class 만 남는다(회귀).
+        String out = sanitizer.sanitize(
+                "<a class=\"btn btn-evil danger\" href=\"https://example.com\">CTA</a>");
+        assertThat(out).contains("btn")
+                .doesNotContain("btn-evil").doesNotContain("danger")
+                .contains("CTA");
+    }
+
+    @Test
+    void stripsJavascriptHrefEvenWithCtaPresetClass() {
+        // CTA 프리셋 class 위장 + javascript: href — href 게이트는 불변(XSS 차단).
+        String out = sanitizer.sanitize(
+                "<a class=\"btn btn-accent\" href=\"javascript:alert(1)\">공격</a>");
+        assertThat(out).doesNotContain("javascript:").contains("공격");
+    }
+
+    @Test
+    void enforcesRelOnBlankTargetWithCtaPreset() {
+        // target=_blank 의 rel 강제 정책은 CTA 프리셋과 무관하게 유지된다.
+        String out = sanitizer.sanitize(
+                "<a class=\"btn btn-accent\" href=\"https://example.com\" target=\"_blank\">외부</a>");
+        assertThat(out).contains("rel=\"noopener noreferrer\"").contains("btn-accent");
+    }
+
     // ── M12: 밑줄/형광펜 ──
 
     @Test

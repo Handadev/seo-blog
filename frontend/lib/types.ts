@@ -134,6 +134,8 @@ export interface PostDetail {
   category: CategoryDto;
   tags: TagDto[];
   author: AuthorPublicDto;
+  /** 글별 작성자명 override(M19.8) — null 이면 author.displayName 사용. */
+  authorName: string | null;
   readMinutes: number;
   viewCount: number;
   /** ISO-8601 UTC 문자열. */

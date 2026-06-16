@@ -271,3 +271,88 @@
 
 ---
 
+## M19 — 에디터 개선 묶음 (Phase 1)  ✅ 코드 완료(검증됨·실배포 시각확인 권장)
+
+> **완료 요약(2026-06-16, team 3워커·opus — editor-core/editor-panels/backend 파일소유 레인)**: 8개 작업 전부 구현. 사전 고정 계약(CTA 클래스 7종 = `btn,post-link,btn-accent,btn-neutral,btn-outline,btn-sm,btn-lg` / authorName 키)으로 워커 간 충돌 0. **검증**: tsc green·M19 변경 14개 프론트 파일 eslint 0 errors(repo 잔여 lint 10건은 M19 미변경 theme/users 기존 이슈)·백엔드 `./gradlew test` green(HtmlSanitizerTest 59·AdminPostIntegrationTest 16, 신규 9건)·독립 verifier APPROVE·code-review APPROVE(0 blocker/high)·security LOW(0 blocking). **Bounded fix**: CoverCropModal lint(ref-render→state·set-state-in-effect→onload)·MediaLibrary 선택모드 중복 onSelect 토스트(stopPropagation)·크롭 소스좌표 원본경계 클램프. **잔여(실배포 시각확인)**: M19.3 툴바 sticky `--editor-head-h:116px` 근사값(z-index 15<20로 겹침 시 헤더가 위라 깨짐 0, 실측 조정만)·모바일, size-wide/크롭/커버 시각.
+
+> **출처**: 운영자 사용 피드백(2026-06-16) 항목 #3·4·5·6·7·8·9 + 테이블 헤더 강조 추가. **PR 3건으로 분할**(주제별 깔끔, "기능 단위 묶음" 결정).
+> - **PR A — 에디터 UX(프론트 only, 마이그레이션 ✗)**: M19.1~M19.5
+> - **PR B — 에디터 콘텐츠 기능(FE + 백엔드 살균)**: M19.6~M19.7
+> - **PR C — 작성자 필명(Flyway V5)**: M19.8
+>
+> **결정 로그(2026-06-16 의논 확정)**:
+> - #3 커버↔라이브러리: **데이터는 이미 `media` 테이블·`/api/admin/upload` 공유 중**(커버는 `usage:cover_og`). UX만 분리 → ImagePicker에 "라이브러리에서 선택" 연결(기존 `MediaLibrary` 재사용). 마이그레이션·백엔드 무변경.
+> - #4 커버 잘림: 백엔드는 **축소만**(crop 없음), 잘림은 공개 카드 `aspect-ratio`+`object-fit:cover`. **업로드 시 크롭 툴**(클라이언트 드래그 크롭 → 확정 이미지 업로드) 채택.
+> - #7 CTA: **프리셋 클래스 채택**(자유 hex 색은 살균 `style` 표면 확대로 비채택). 색 3~4종 + 크기 3종 → 노드 attr → renderHTML 클래스 → `ALLOWED_A_CLASSES` 확장(M18 패턴).
+> - #9 작성자: **글별 필명 override**("여러 사람처럼" 의도). `post.author_name` 컬럼(V5, NULL=계정 `display_name` 폴백). 글 단위라 과거 글 소급 변경 없음.
+> - 테이블 강조: **th 기반 헤더 행/열 토글**(살균 이미 `th` 허용 → 백엔드 무변경). **톤=회색(`--surface-2`)** 결정(accent 틴트 비채택). 의미상 헤더라 a11y/SEO 유리.
+
+### M19.1 (#5) 발췌 입력 위치 이동 — XS · PR A
+- **작업**: `PostEditor.tsx`의 dek(발췌) textarea를 본문 에디터 아래 → 제목 입력(`.editor-head`) 바로 아래로 이동. 상태(`patch({dek})`)·200자 카운터 유지.
+- **AC**: [x] 발췌가 제목 아래 노출 · [x] 저장/자동저장 정상 · [x] tsc/build green
+
+### M19.2 (#8) 에디터 본문 너비 제한(WYSIWYG) — XS · PR A
+- **작업**: `admin.css` `.tt-body`에 `max-width:760px; margin-inline:auto;` 추가(공개 `.article-wrap` 760px와 일치). 표/와이드 이미지(`size-wide`) breakout 회귀 확인.
+- **AC**: [x] 편집 폭=공개 폭 · [x] size-wide/표 안 깨짐(컨테이너 기준 회귀 0) · [x] build green
+
+### M19.3 (#6) 서식 툴바 상단 고정 — S · PR A
+- **작업**: `.tt-toolbar`를 `position:sticky`로(현재 `.editor-head`만 sticky `top:var(--topbar-h)`). editor-head 높이만큼 offset·z-index 조정(헤더 아래 겹침 0).
+- **AC**: [x] 본문 스크롤 시 툴바 상단 고정(sticky) · [ ] editor-head와 겹침/깜빡임 0(z-index 방어 완료·`--editor-head-h` 실측 조정은 실배포 시) · [ ] 모바일 확인(실배포)
+
+### M19.4 (#3) 커버 ↔ 미디어 라이브러리 선택 연결 — S · PR A
+- **작업**: `ImagePicker.tsx`(커버)에 "라이브러리에서 선택" 버튼 추가 → 기존 `MediaLibrary` 모달 재사용해 기존 미디어 URL을 커버로 지정. 새 업로드(`usage:cover_og`) 경로는 유지.
+- **AC**: [x] 라이브러리 이미지로 커버 지정 · [x] 신규 업로드도 동작 · [x] build green
+
+### M19.5 (테이블 강조) 헤더 행/열 토글 — S · PR A
+- **작업**: 표 내부(`inTable`) 툴바에 "헤더 행"·"헤더 열" 토글 버튼(`toggleHeaderRow`/`toggleHeaderColumn`). 강조색=`--surface-2`(회색). **공개 CSS 보정**: TipTap th는 `tbody` 안 → `.prose thead th`(globals.css:473)만으론 안 먹음 → `.prose table th`·첫 열 th 강조 규칙 추가. 에디터 CSS(`table.tt-table th`)는 기존 활용.
+- **AC**: [x] 최상단 행/최좌측 열 강조 토글 · [x] 발행 후 공개 화면에서 강조 표시(th 살균 통과·`.prose table th`) · [x] 독립 토글(둘다/하나/끄기)
+
+### M19.6 (#7) CTA 버튼 프리셋(색·크기) — M · PR B
+- **작업**: `nodes.ts` `CtaBlock`에 `color`/`size` attr → renderHTML 클래스(예: `btn btn-accent btn-lg`). `EditorModals.tsx` CtaModal에 색 3~4종·크기 3종 토글 UI. 백엔드 `HtmlSanitizer.ALLOWED_A_CLASSES`에 프리셋 클래스 추가(allowlist·임의 클래스 제거). 에디터/공개 CSS. parseHTML 라운드트립.
+- **주의(M6-FE-3)**: 인라인 `style`은 살균 제거 → **클래스만**. `href` 게이트 불변.
+- **AC**: [x] 색·크기 선택·발행 후 보존(FE 출력 클래스 = BE allowlist 정합) · [x] 살균 통과(허용 외 클래스 제거 테스트 5건) · [x] 백엔드 cleantest green
+
+### M19.7 (#4) 커버 업로드 크롭 툴 — M · PR B
+- **작업**: 커버 업로드 모달에 드래그 크롭 UI(비율 가이드 = OG/커버 비율). 크롭 확정 이미지를 `/api/admin/upload`로 업로드(백엔드는 받은 이미지 그대로 축소·기존 로직). 라이브러리 선택(M19.4)과 분기 정합.
+- **AC**: [x] 업로드 시 크롭·원하는 영역 지정(canvas 좌표역산·경계클램프) · [x] 커버/카드/OG 비율 정합 · [x] build green
+
+### M19.8 (#9) 작성자 글별 필명 override — M · PR C · **Flyway V5**
+- **작업**: `V5__post_author_name.sql` — `post.author_name VARCHAR(60) NULL`(NULL=계정 `display_name` 폴백). 백엔드 post write/응답 DTO·살균(텍스트만). 에디터 설정 패널에 "이 글 작성자명"(선택) 입력. 공개 `Byline`에 작성자명 렌더(**현재 누락 복원**)·JSON-LD `author.name` 정합(override 우선).
+- **AC**: [x] 글별 작성자명 지정·미지정 시 계정명 폴백 · [x] 공개 바이라인 노출 · [x] JSON-LD 정합(override 우선) · [x] 백엔드 tests green
+
+### M19.9 [검증] — S
+- **작업**: 독립 verifier + code-reviewer(+필요 시 security: CTA 클래스·작성자명 살균). 백엔드 cleantest·프론트 tsc/build green 재현. PR A/B/C 각 머지 전.
+- **AC**: [x] verifier APPROVE · [x] code-review 0 blocker · [x] 전 테스트 green(+security LOW 0 blocking)
+
+---
+
+## M20 — 공개면/구조 묶음 (Phase 2)  ⬜ 계획
+
+> **출처**: 운영자 피드백(2026-06-16) 항목 #1·2·10. **PR 3건 분할**.
+> - **PR D — 홈/공개 광고 더미 제거(프론트 only)**: M20.1
+> - **PR E — 카테고리별 레이아웃(Flyway V6)**: M20.2
+> - **PR F — 푸터 하이브리드 CMS(Flyway V7)**: M20.3
+>
+> **결정 로그(2026-06-16 의논 확정)**:
+> - #10 광고: **공개 전체에서 더미 placeholder 미노출**(렌더 null). 슬롯 인프라·직접판매 `AdBlock`(홈빌더 ad 블록)은 유지 — 실광고 설정 전까지 빈 화면.
+> - #2 카테고리: **카테고리별 개별 레이아웃**. `category.layout JSONB`(V6) + 홈빌더 블록/검증·관리 UI 재사용. layout 비어있으면 현행 기본 페이지.
+> - #1 푸터: **하이브리드** — 메뉴 구조(대분류+링크+순서) DB화 + 일반 페이지 CMS(에디터 작성). **개인정보/이용약관은 코드 유지**(사업자정보 동적주입·법적 정확성 리스크).
+
+### M20.1 (#10) 홈/공개 광고 더미 미노출 — S · PR D
+- **작업**: `AdSlot.tsx` 더미 placeholder(AdLeaderboard/Skyscraper/Inline/Box/Halfpage/StickyFoot/TaboolaWidget)를 전 공개 페이지에서 미노출(렌더 null 또는 호출부 제거). 직접판매 `AdBlock`은 유지. 레이아웃 공백 정리(빈 레일/사이드바 깨짐 0).
+- **AC**: [ ] 공개 전 화면 더미 광고 미노출 · [ ] AdBlock 정상 · [ ] 레이아웃 깨짐 0 · [ ] build green
+
+### M20.2 (#2) 카테고리별 레이아웃 빌더 — M~L · PR E · **Flyway V6**
+- **작업**: `V6__category_layout.sql` — `category.layout JSONB NOT NULL DEFAULT '[]'`. 백엔드 `CategoryAdminService`/Controller에 layout PUT·블록 검증(홈빌더 로직 재사용). 관리자 카테고리 편집에 레이아웃 빌더 UI(홈빌더 컴포넌트 재사용). 공개 카테고리 페이지: layout 있으면 블록 렌더, 없으면 현행 기본(글 그리드).
+- **AC**: [ ] 카테고리별 레이아웃 저장·공개 반영 · [ ] 빈 layout 폴백 정상 · [ ] 블록 검증(허용 opts) · [ ] 백엔드 tests green
+
+### M20.3 (#1) 푸터 하이브리드 CMS — L · PR F · **Flyway V7**
+- **작업**: `V7__footer_pages.sql` — 푸터 메뉴 그룹/링크(대분류+순서) + 일반 페이지(`page`: slug·title·body html·순서) 모델. 백엔드 CRUD·순서변경·살균(본문). 관리자 UI(그룹/페이지 추가·드래그 순서·에디터). 공개 푸터가 DB 메뉴 렌더, 동적 페이지 라우트(`/[page-slug]`). **법적/이용약관/개인정보 페이지는 코드 유지**(현행 동적주입). `lib/site-constants.ts` 하드코딩 푸터 링크 → DB 소비로 전환.
+- **AC**: [ ] 관리자에서 대분류·하위페이지 추가/순서변경 · [ ] 공개 푸터·페이지 반영 · [ ] 법적 페이지 무영향 · [ ] 살균 통과 · [ ] 백엔드 tests green
+
+### M20.4 [검증] — S
+- **작업**: 독립 verifier + code-reviewer(+security: 푸터 페이지 본문 살균·카테고리 layout 주입). 마이그레이션 V6/V7 적용 확인. 전 테스트 green.
+- **AC**: [ ] verifier APPROVE · [ ] code-review 0 blocker · [ ] 마이그레이션 정상 · [ ] 전 테스트 green
+
+---
+

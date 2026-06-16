@@ -164,6 +164,76 @@ class AdminPostIntegrationTest extends AbstractIntegrationTest {
                 .map(row -> row.get("id", Long.class)).one().block();
     }
 
+    // ─────────────────────────── M19.8 글별 작성자명 override ───────────────────────────
+
+    @Test
+    void authorNameOverride_savedAndReturnedOnAdminAndPublic() {
+        // 작성자명 override 를 담아 발행 — 관리 응답과 공개 상세 둘 다 동일 키(authorName)로 노출.
+        editor().post().uri("/api/admin/posts")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "type", "ARTICLE", "categoryId", carId, "status", "PUBLISHED",
+                        "slug", "필명-글", "title", "필명 글",
+                        "body", "<p>본문</p>", "authorName", "  김기자  "))
+                .exchange()
+                .expectStatus().isCreated()
+                // trim 후 저장값이 관리 응답에 그대로(프리필용).
+                .expectBody().jsonPath("$.authorName").isEqualTo("김기자");
+
+        // 공개 상세에도 동일 키로 노출. author 객체(displayName 등)는 별개로 유지.
+        client.get().uri("/api/posts/필명-글")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.authorName").isEqualTo("김기자")
+                .jsonPath("$.author.displayName").isNotEmpty();
+    }
+
+    @Test
+    void authorNameOverride_blankNormalizesToNull() {
+        // 공백만 입력하면 override 없음(null) — author_id 노출로 폴백.
+        java.util.Map<String, Object> body = new java.util.HashMap<>();
+        body.put("type", "ARTICLE");
+        body.put("categoryId", carId);
+        body.put("title", "공백 필명");
+        body.put("slug", "공백-필명");
+        body.put("body", "<p>x</p>");
+        body.put("authorName", "   ");
+        editor().post().uri("/api/admin/posts")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(body)
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody().jsonPath("$.authorName").doesNotExist();
+    }
+
+    @Test
+    void authorNameOverride_tooLongRejected() {
+        // 60자 초과는 422(공개 노출 길이 가드·DB VARCHAR(60) 정합).
+        String tooLong = "가".repeat(61);
+        editor().post().uri("/api/admin/posts")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "type", "ARTICLE", "categoryId", carId, "title", "롱 필명",
+                        "slug", "롱-필명", "body", "<p>x</p>", "authorName", tooLong))
+                .exchange()
+                .expectStatus().isEqualTo(422);
+    }
+
+    @Test
+    void authorNameOverride_stripsControlChars() {
+        // 제어문자(개행 등)는 제거 후 저장 — 공개 노출 텍스트 위생.
+        editor().post().uri("/api/admin/posts")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "type", "ARTICLE", "categoryId", carId, "status", "PUBLISHED",
+                        "slug", "제어-필명", "title", "제어 필명",
+                        "body", "<p>x</p>", "authorName", "김\n기\t자"))
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody().jsonPath("$.authorName").isEqualTo("김기자");
+    }
+
     // ─────────────────────────── T6.9 slug 변경 301 데이터 ───────────────────────────
 
     @Test

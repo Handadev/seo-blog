@@ -19,6 +19,7 @@ import java.util.List;
  * @param body          HTML — 저장 전 살균(§10.1)
  * @param publishedAt   ISO — 미래값=예약(status=DRAFT 유지, D-6)
  * @param robotsIndex   기본 true — DRAFT 는 강제 noindex
+ * @param authorName    글별 작성자명 override(M19.8) — nullable, trim 후 빈문자→null, ≤60(텍스트)
  * @param review        {@code type=REVIEW} 필수(누락 시 422)
  */
 public record PostWriteRequest(
@@ -40,5 +41,6 @@ public record PostWriteRequest(
         String ogImage,
         String canonicalUrl,
         Boolean robotsIndex,
+        String authorName,
         ReviewInput review) {
 }
