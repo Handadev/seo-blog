@@ -67,6 +67,22 @@ const EMPTY_FORM: FormState = {
   system: false,
 };
 
+/**
+ * 본문에 쓸 수 있는 치환 토큰(M21.2 — 백엔드 PageTokenResolver). 발행 시 사이트 설정값으로
+ * 자동 치환된다(미설정 토큰은 빈 문자열). 순서·키는 PageTokenResolver 와 일치.
+ */
+const SETTING_TOKENS: { token: string; label: string }[] = [
+  { token: "{{siteName}}", label: "사이트명" },
+  { token: "{{companyName}}", label: "회사명" },
+  { token: "{{ceo}}", label: "대표자" },
+  { token: "{{bizRegNo}}", label: "사업자등록번호" },
+  { token: "{{email}}", label: "이메일" },
+  { token: "{{phone}}", label: "전화번호" },
+  { token: "{{address}}", label: "주소" },
+  { token: "{{privacyOfficer}}", label: "개인정보보호책임자" },
+  { token: "{{mailOrderNo}}", label: "통신판매업신고번호" },
+];
+
 export default function AdminPagesPage() {
   const { toast } = useToast();
 
@@ -418,6 +434,45 @@ export default function AdminPagesPage() {
           ) : (
             <BodyEditor value={form.body} onChange={onBodyChange} />
           )}
+          {/* 치환 토큰 안내(M21.2) — 본문에 넣으면 발행 시 사이트 설정값으로 자동 치환. 클릭=복사. */}
+          <details style={{ marginTop: 10 }}>
+            <summary
+              style={{ cursor: "pointer", fontSize: 12.5, color: "var(--text-muted)" }}
+            >
+              본문에 쓸 수 있는 값 ({"{{토큰}}"}) — 클릭하면 복사
+            </summary>
+            <p className="hint" style={{ margin: "8px 0 10px" }}>
+              아래 토큰을 본문에 넣으면 발행 시 <b>사이트 설정값</b>으로 자동 치환됩니다
+              (설정 미입력 시 빈 값). 값은 설정 &gt; 사업자 정보·브랜드에서 관리합니다.
+            </p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {SETTING_TOKENS.map((t) => (
+                <button
+                  key={t.token}
+                  type="button"
+                  title={`${t.token} → ${t.label} (클릭하면 복사)`}
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(t.token);
+                    toast(`${t.token} 복사됨`);
+                  }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "4px 9px",
+                    border: "1px solid var(--border)",
+                    borderRadius: 7,
+                    background: "var(--surface-2)",
+                    cursor: "pointer",
+                    fontSize: 12.5,
+                  }}
+                >
+                  <code style={{ color: "var(--accent-strong)" }}>{t.token}</code>
+                  <span style={{ color: "var(--text-muted)" }}>{t.label}</span>
+                </button>
+              ))}
+            </div>
+          </details>
         </div>
 
         <div className="field">

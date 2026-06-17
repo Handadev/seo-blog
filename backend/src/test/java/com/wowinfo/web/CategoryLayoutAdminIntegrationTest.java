@@ -144,6 +144,69 @@ class CategoryLayoutAdminIntegrationTest extends AbstractIntegrationTest {
                 .expectBody().jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
     }
 
+    /** postList 블록 저장 + 공개 노출(M23 — display=grid). */
+    @Test
+    void category_postListBlock_savesAndExposesPublicly() {
+        Map<String, Object> postList = Map.of(
+                "type", "postList", "enabled", true,
+                "opts", Map.of("display", "grid", "title", "글 목록"));
+
+        admin().post().uri("/api/admin/categories")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "slug", "plgrid", "name", "글목록", "color", "oklch(0.5 0.1 100)",
+                        "layout", List.of(postList)))
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$.layout.length()").isEqualTo(1)
+                .jsonPath("$.layout[0].type").isEqualTo("postList")
+                .jsonPath("$.layout[0].opts.display").isEqualTo("grid");
+
+        client.get().uri("/api/categories")
+                .exchange().expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.content[?(@.slug=='plgrid')].layout[0].type").isEqualTo("postList");
+    }
+
+    /** postList display 미지정 허용(프론트 기본값 list 위임). */
+    @Test
+    void category_postListBlock_displayOmitted_ok() {
+        admin().post().uri("/api/admin/categories")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "slug", "pldefault", "name", "기본글목록", "color", "oklch(0.5 0.1 100)",
+                        "layout", List.of(Map.of("type", "postList", "enabled", true,
+                                "opts", Map.of("title", "글 목록")))))
+                .exchange().expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$.layout[0].type").isEqualTo("postList");
+    }
+
+    /** postList 잘못된 display 값 → 422. */
+    @Test
+    void category_postListBlock_invalidDisplay_returns422() {
+        admin().post().uri("/api/admin/categories")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("slug", "plbad", "name", "잘못표시", "color", "oklch(0.5 0.1 100)",
+                        "layout", List.of(Map.of("type", "postList", "enabled", true,
+                                "opts", Map.of("display", "carousel")))))
+                .exchange().expectStatus().isEqualTo(422)
+                .expectBody().jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    /** postList 미허용 opts 키 → 422. */
+    @Test
+    void category_postListBlock_unknownOptsKey_returns422() {
+        admin().post().uri("/api/admin/categories")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("slug", "plbadkey", "name", "잘못키", "color", "oklch(0.5 0.1 100)",
+                        "layout", List.of(Map.of("type", "postList", "enabled", true,
+                                "opts", Map.of("count", 5)))))
+                .exchange().expectStatus().isEqualTo(422)
+                .expectBody().jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
     private long createBare(String slug, String name) {
         admin().post().uri("/api/admin/categories")
                 .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)

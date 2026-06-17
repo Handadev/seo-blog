@@ -19,6 +19,7 @@ import {
   POST_TYPE_LABELS,
   HERO_SOURCE_LABELS,
   AD_FORMAT_LABELS,
+  POST_LIST_DISPLAY_LABELS,
   COLS_VALUES,
   COUNT_MAX_FEED,
   COUNT_MAX_RANKING,
@@ -334,6 +335,16 @@ export function BlockOptions({ block, categories, onChange }: Props) {
             맞습니다. 신뢰할 수 있는 제휴처에 <b>백링크를 넘기려면 끄세요.</b>
           </div>
         </>
+      )}
+
+      {block.type === "postList" && (
+        <Row label="표시 방식">
+          <Select
+            value={str(o.display) || "list"}
+            options={selectOptions(POST_LIST_DISPLAY_LABELS)}
+            onChange={(e) => onChange({ display: e.target.value })}
+          />
+        </Row>
       )}
 
       {block.type === "newsletter" && (

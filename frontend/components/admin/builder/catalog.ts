@@ -45,6 +45,12 @@ export const AD_FORMAT_LABELS: Record<string, string> = {
   box: "사각형 300×250",
 };
 
+/** 글목록 표시방식 라벨(postList, M23). backend POST_LIST_DISPLAY_VALUES. */
+export const POST_LIST_DISPLAY_LABELS: Record<string, string> = {
+  list: "리스트 · 가로형",
+  grid: "그리드 · 카드형",
+};
+
 /** 열 수 후보(grid/category). backend COLS_VALUES. */
 export const COLS_VALUES = [2, 3, 4] as const;
 
@@ -118,9 +124,15 @@ export const CATALOG: Record<HomeBlockType, BlockCatalogEntry> = {
     desc: "구독 유도 박스",
     defaults: { title: "뉴스레터 구독", desc: "매주 핵심 소식을 메일함으로" },
   },
+  postList: {
+    type: "postList",
+    name: "글 목록",
+    desc: "이 카테고리 글 목록(페이지네이션·태그필터)",
+    defaults: { display: "list" },
+  },
 };
 
-/** 카탈로그 순서(추가 모달). */
+/** 홈빌더 카탈로그 순서(추가 모달) — postList 미포함(카테고리 전용). */
 export const CATALOG_ORDER: readonly HomeBlockType[] = [
   "hero",
   "feed",
@@ -129,4 +141,10 @@ export const CATALOG_ORDER: readonly HomeBlockType[] = [
   "ranking",
   "ad",
   "newsletter",
+];
+
+/** 카테고리 레이아웃 빌더 카탈로그 순서 — 글목록(postList)을 맨 앞에 노출. */
+export const CATEGORY_CATALOG_ORDER: readonly HomeBlockType[] = [
+  "postList",
+  ...CATALOG_ORDER,
 ];

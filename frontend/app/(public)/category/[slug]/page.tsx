@@ -1,37 +1,37 @@
 /*
- * 카테고리 목록 (T3.7 — screen-spec §4.2 / 레퍼런스 category.html).
+ * 카테고리 목록 (T3.7·M23 — screen-spec §4.2 / 레퍼런스 category.html).
  *
- * cat-hero(eyebrow + 카테고리명 h1 + 설명) + 서브탭([전체]+category.subTags, X-23)
- * 까지가 정적 쉘(params + 카테고리 메타). 본문 그리드·페이지네이션은 ?tag=/?page= 쿼리에
- * 의존하므로 <Suspense> 경계 안의 자식(CategoryFeed)에서 searchParams 를 await 해 동적 처리한다.
- * → 기본 "전체" 뷰는 ISR 쉘로 서빙되고, 쿼리 뷰만 동적 렌더(Next16). description 폴백(X-22).
+ * cat-hero(eyebrow + 카테고리명 h1 + 설명) + 서브탭([전체]+category.subTags, X-23)까지가
+ * 정적 쉘(params + 카테고리 메타)이다. 서브탭은 항상 노출하며(M23 #2) 태그 클릭 → ?tag → 글목록
+ * 블록이 필터한다. CatTabs 는 useSearchParams 를 쓰므로 <Suspense> 로 감싼다.
+ *
+ * 본문은 홈빌더식 "기본 블록 포함" 모델(M23): category.layout 이 비어있으면 암묵적으로
+ * [{postList(list)}] 1개로 해석해 렌더한다(빈 화면 아님). 레이아웃 블록을 순서대로 렌더하되,
+ * postList 블록만 ?page·?tag 에 의존하므로 <Suspense> 경계 안에서 searchParams 를 await 한다(동적).
+ * 나머지 블록(hero/grid/ranking/ad 등)은 기존 정적 블록 렌더(withCategoryContext + BlockRenderer).
+ *
  * 모든 fetch 는 .catch 폴백 — 백엔드 down 에도 throw 금지(NFR-8). 미존재 slug → notFound().
  */
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import {
   getCategories,
-  getPosts,
   getRanking,
   getTags,
 } from "@/lib/api";
 import type {
   CategoryDto,
   HomeLayoutBlock,
-  PageResponse,
   PostSummary,
 } from "@/lib/types";
 import { SITE_URL, getSiteName } from "@/lib/site";
 import { buildListMetadata } from "@/lib/seo/metadata";
 import { decodeSlugParam } from "@/lib/seo/slug";
 import {
-  GCard,
   Box,
   RankList,
   TagCloud,
-  AdInline,
   AdBox,
   AdHalfpage,
 } from "@/components/public";
@@ -39,18 +39,16 @@ import {
   BlockRenderer,
   isBlockVisible,
 } from "@/components/public/blocks/BlockRenderer";
-import { HomeSidebar } from "@/components/public/blocks/HomeSidebar";
+import { PostListBlock } from "@/components/public/blocks/PostListBlock";
+import { parsePostList } from "@/components/public/blocks/opts";
 import { EmptyState } from "@/components/public/blocks/EmptyState";
 import { GridSkeleton } from "@/components/public/GridSkeleton";
 import { CatTabs } from "./CatTabs";
 
-const emptyPage: PageResponse<PostSummary> = {
-  content: [],
-  page: 0,
-  size: 0,
-  totalElements: 0,
-  totalPages: 0,
-};
+/** layout 이 비어있을 때의 암묵 기본 블록(M23 — 글목록 리스트). */
+const DEFAULT_LAYOUT: HomeLayoutBlock[] = [
+  { type: "postList", enabled: true, opts: { display: "list" } },
+];
 
 /** 카테고리 description 미입력 시 폴백 소개문(X-22). */
 function categoryDescription(cat: CategoryDto): string {
@@ -116,9 +114,9 @@ export default async function CategoryPage({
   const category = categories.find((c) => c.slug === slug);
   if (categories.length > 0 && !category) notFound();
 
-  // M20.2: 카테고리에 layout(블록 배열)이 있으면 홈처럼 블록 렌더, 없으면 현행 기본 그리드.
-  // 각 블록 opts.category 가 비어있으면 이 카테고리 slug 를 주입해 블록을 카테고리 스코프로 동작시킨다.
-  const layout = category?.layout ?? [];
+  // M23: layout 이 비어있으면 암묵적으로 기본 글목록 블록 1개로 해석(빈 화면 아님).
+  const raw = category?.layout ?? [];
+  const layout = raw.length > 0 ? raw : DEFAULT_LAYOUT;
 
   return (
     <>
@@ -130,44 +128,33 @@ export default async function CategoryPage({
             ? categoryDescription(category)
             : `${slug} 카테고리의 최신 소식과 깊이 있는 이야기를 전합니다.`}
         </p>
-        {/* 큐레이션 서브탭은 기본 그리드 뷰에서만 의미 — layout 모드에선 블록이 자체 필터를 가짐. */}
-        {layout.length === 0 && (
+        {/* 서브탭 항상 노출(M23 #2) — 태그 클릭 → ?tag → 글목록 블록 필터. */}
+        <Suspense fallback={<nav className="cat-tabs" />}>
           <CatTabs slug={slug} subTags={category?.subTags ?? []} />
-        )}
+        </Suspense>
       </div>
 
-      {layout.length > 0 ? (
-        <CategoryLayout slug={slug} layout={layout} />
-      ) : (
-        <main className="wrap layout no-ad-rail">
-          <Suspense fallback={<GridSkeleton />}>
-            {/* tag/page 쿼리 의존 — searchParams 는 이 경계 안에서만 await(동적). */}
-            <CategoryFeed slug={slug} searchParams={searchParams} />
-          </Suspense>
-
-          <aside className="sidebar">
-            <AdBox />
-            <CategorySidebar slug={slug} />
-            <AdHalfpage />
-          </aside>
-        </main>
-      )}
+      <CategoryLayout slug={slug} layout={layout} searchParams={searchParams} />
     </>
   );
 }
 
 /**
- * 카테고리 layout 블록 렌더(M20.2) — 홈(/)과 동형(M20.1 광고 레일 제거 후 본문+사이드바 2컬럼).
- * 노출 판정(isBlockVisible)을 통과한 블록을 순서대로 렌더하되, feed/grid/category 블록의
- * opts.category 가 비어있으면 이 카테고리 slug 를 주입한다(블록을 카테고리 스코프로 자동 연결).
+ * 카테고리 layout 블록 렌더(M23) — 홈(/)과 동형(본문+사이드바 2컬럼).
+ * 노출 판정(isBlockVisible)을 통과한 블록을 순서대로 렌더하되:
+ *  - postList 블록은 ?page·?tag 의존이라 <Suspense> 경계 안에서 searchParams 를 await(동적).
+ *  - 나머지(hero/feed/grid/ranking/ad 등)는 기존 정적 블록 렌더. feed/grid/category 블록의
+ *    opts.category 가 비어있으면 이 카테고리 slug 를 주입한다(블록을 카테고리 스코프로 자동 연결).
  * 운영자가 블록에 다른 카테고리를 명시했으면 그 의도를 존중한다(덮어쓰지 않음).
  */
 function CategoryLayout({
   slug,
   layout,
+  searchParams,
 }: {
   slug: string;
   layout: HomeLayoutBlock[];
+  searchParams: Promise<{ tag?: string; page?: string }>;
 }) {
   const scoped = layout.map((block) => withCategoryContext(block, slug));
   const visible = scoped.filter(isBlockVisible);
@@ -178,13 +165,27 @@ function CategoryLayout({
         {visible.length === 0 ? (
           <EmptyState />
         ) : (
-          visible.map((block, i) => (
-            <BlockRenderer key={`${block.type}-${i}`} block={block} />
-          ))
+          visible.map((block, i) =>
+            block.type === "postList" ? (
+              <Suspense key={`${block.type}-${i}`} fallback={<GridSkeleton />}>
+                <PostListBlock
+                  slug={slug}
+                  opts={parsePostList(block.opts)}
+                  searchParams={searchParams}
+                />
+              </Suspense>
+            ) : (
+              <BlockRenderer key={`${block.type}-${i}`} block={block} />
+            ),
+          )
         )}
       </div>
 
-      <HomeSidebar />
+      <aside className="sidebar">
+        <AdBox />
+        <CategorySidebar slug={slug} />
+        <AdHalfpage />
+      </aside>
     </main>
   );
 }
@@ -204,60 +205,6 @@ function withCategoryContext(
   const cur = block.opts?.category;
   if (typeof cur === "string" && cur.trim() !== "") return block;
   return { ...block, opts: { ...block.opts, category: slug } };
-}
-
-/** 본문 그리드 + 페이지네이션 — searchParams(tag·page) 의존(동적). */
-async function CategoryFeed({
-  slug,
-  searchParams,
-}: {
-  slug: string;
-  searchParams: Promise<{ tag?: string; page?: string }>;
-}) {
-  const sp = await searchParams;
-  const activeTag = sp.tag;
-  const page = Math.max(0, Number(sp.page ?? 0) || 0);
-
-  const posts = await getPosts({ category: slug, tag: activeTag, page }).catch(
-    () => emptyPage,
-  );
-
-  return (
-    <div>
-      {posts.content.length === 0 ? (
-        <div className="no-results">
-          <h3>이 카테고리에 글이 없습니다</h3>
-          <p>곧 새로운 소식으로 찾아오겠습니다.</p>
-        </div>
-      ) : (
-        <>
-          <div className="grid">
-            {posts.content.slice(0, 4).map((post) => (
-              <GCard key={post.id} post={post} />
-            ))}
-          </div>
-
-          {posts.content.length > 4 && (
-            <>
-              <AdInline />
-              <div className="grid">
-                {posts.content.slice(4).map((post) => (
-                  <GCard key={post.id} post={post} />
-                ))}
-              </div>
-            </>
-          )}
-
-          <Pagination
-            basePath={`/category/${slug}`}
-            tag={activeTag}
-            page={posts.page}
-            totalPages={posts.totalPages}
-          />
-        </>
-      )}
-    </div>
-  );
 }
 
 /** 사이드바 위젯(이 카테고리 인기글·인기 태그) — searchParams 비의존. fetch 실패 시 빈 배열. */
@@ -281,72 +228,3 @@ async function CategorySidebar({ slug }: { slug: string }) {
   );
 }
 
-/**
- * 페이지네이션 — 이전/다음 + "N / M" 표기. 0-base page.
- * tag 가 있으면 쿼리에 유지(쿼리 뷰 페이지 이동).
- */
-function Pagination({
-  basePath,
-  tag,
-  page,
-  totalPages,
-}: {
-  basePath: string;
-  tag?: string;
-  page: number;
-  totalPages: number;
-}) {
-  if (totalPages <= 1) return null;
-
-  const href = (p: number) => {
-    const qs = new URLSearchParams();
-    if (tag) qs.set("tag", tag);
-    if (p > 0) qs.set("page", String(p));
-    const s = qs.toString();
-    return s ? `${basePath}?${s}` : basePath;
-  };
-
-  return (
-    <nav
-      className="cat-tabs"
-      style={{ justifyContent: "center", marginTop: 34 }}
-      aria-label="페이지 이동"
-    >
-      {page > 0 ? (
-        <Link href={href(page - 1)}>이전</Link>
-      ) : (
-        <span style={pagenavDisabled} aria-disabled>
-          이전
-        </span>
-      )}
-      <span style={pagenavIndicator}>{`${page + 1} / ${totalPages}`}</span>
-      {page < totalPages - 1 ? (
-        <Link href={href(page + 1)}>다음</Link>
-      ) : (
-        <span style={pagenavDisabled} aria-disabled>
-          다음
-        </span>
-      )}
-    </nav>
-  );
-}
-
-/* 페이지네이션 보조 span(앵커가 아니라 .cat-tabs a 스타일 미적용) 인라인 픽스. */
-const pagenavBase: React.CSSProperties = {
-  padding: "8px 16px",
-  borderRadius: 100,
-  fontSize: 14,
-  fontWeight: 600,
-  border: "1px solid var(--border)",
-};
-const pagenavIndicator: React.CSSProperties = {
-  ...pagenavBase,
-  color: "var(--text)",
-  background: "var(--surface)",
-};
-const pagenavDisabled: React.CSSProperties = {
-  ...pagenavBase,
-  color: "var(--text-faint)",
-  background: "var(--surface)",
-  opacity: 0.55,
-};

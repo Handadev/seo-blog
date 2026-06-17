@@ -522,11 +522,14 @@
 .admin-root .editor-grid { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 24px; align-items: start; }
 .admin-root .editor-panel { display: flex; flex-direction: column; gap: 16px; }
 
-/* 툴바(M19.3): 본문 스크롤 시 상단 고정. editor-head(top:var(--topbar-h)) 아래에 붙되
-   editor-head 보다 z-index 가 낮아 겹쳐도 헤더가 위에 온다. top 은 topbar + editor-head
-   높이 합. --editor-head-h 는 PostEditor 의 ResizeObserver 가 실측해 .page-body 에 주입
-   (제목 줄바꿈·발췌 dek 으로 헤더 높이 가변 → 아래 :root 의 116px 는 초기/폴백값). */
-.admin-root .tt-toolbar { position: sticky; top: calc(var(--topbar-h) + var(--editor-head-h)); z-index: 15; max-width: 760px; margin-inline: auto; display: flex; align-items: center; gap: 3px; flex-wrap: wrap; padding: 8px; border: 1px solid var(--border); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: var(--surface-2); }
+/* 툴바(M19.3): 기본은 static — 페이지 편집 모달 등 BodyEditor 재사용처에서는 본문과 함께
+   스크롤된다(모달 스크롤 컨테이너 안 sticky 기준이 불안정해 툴바가 엉뚱한 위치에 떠 본문이
+   툴바를 뚫고 지나가던 문제 회피).
+   풀 에디터 페이지(.editor-panel)에서만 sticky 로 상단 고정한다(아래 스코프 규칙). */
+.admin-root .tt-toolbar { z-index: 15; max-width: 760px; margin-inline: auto; display: flex; align-items: center; gap: 3px; flex-wrap: wrap; padding: 8px; border: 1px solid var(--border); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: var(--surface-2); }
+/* 풀 에디터 페이지 한정 sticky: editor-head(sticky) 아래에 붙도록 top 오프셋.
+   --editor-head-h 는 PostEditor 의 ResizeObserver 가 실측해 .page-body 에 주입(가변, :root 116px 폴백). */
+.admin-root .editor-panel .tt-toolbar { position: sticky; top: calc(var(--topbar-h) + var(--editor-head-h)); }
 .admin-root .tt-btn { width: 32px; height: 32px; border-radius: 7px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; display: grid; place-items: center; font-weight: 700; font-size: 14px; }
 .admin-root .tt-btn:hover { background: var(--surface-3); color: var(--text); }
 .admin-root .tt-btn.on { background: var(--accent-soft); color: var(--accent-strong); }

@@ -177,6 +177,22 @@ export function parseAd(opts: Record<string, unknown>): AdOpts {
   };
 }
 
+export type PostListDisplay = "grid" | "list";
+
+const POST_LIST_DISPLAYS = ["grid", "list"] as const;
+
+export interface PostListOpts {
+  title: string;
+  /** 표시 방식 — 기본 list(M23). */
+  display: PostListDisplay;
+}
+export function parsePostList(opts: Record<string, unknown>): PostListOpts {
+  return {
+    title: str(opts.title) ?? "",
+    display: oneOf(opts.display, POST_LIST_DISPLAYS, "list"),
+  };
+}
+
 export interface NewsletterOpts {
   title: string;
   desc: string;

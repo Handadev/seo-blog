@@ -27,7 +27,21 @@ import type {
   ThemeConfigDto,
 } from "./types";
 
-const API_BASE = process.env.INTERNAL_API_BASE ?? "http://localhost:8080";
+// 서버 컴포넌트(SSR): INTERNAL_API_BASE 로 백엔드 직접 호출(compose 망/localhost).
+const SERVER_API_BASE = process.env.INTERNAL_API_BASE ?? "http://localhost:8080";
+
+/**
+ * 호출 컨텍스트별 base URL.
+ *  - 서버(typeof window === "undefined"): SERVER_API_BASE(INTERNAL_API_BASE) 직접.
+ *  - 브라우저: NEXT_PUBLIC_API_BASE(기본 빈값) → same-origin 상대경로 /api/* (dev rewrite·운영 nginx).
+ * 클라이언트 컴포넌트가 공개 apiGet 을 호출해도 :8080 직접(크로스 오리진/CORS 실패)이 아니라
+ * 프록시 경유 same-origin 으로 나간다.
+ */
+function apiBase(): string {
+  return typeof window === "undefined"
+    ? SERVER_API_BASE
+    : process.env.NEXT_PUBLIC_API_BASE ?? "";
+}
 
 export interface ApiFetchOptions {
   /** Next 캐시 태그 — revalidateTag 무효화 대상 (seo-rendering §6.1) */
@@ -59,7 +73,7 @@ export async function apiGet<T>(
   path: string,
   opts: ApiFetchOptions = {},
 ): Promise<T> {
-  const url = `${API_BASE}${path}`;
+  const url = `${apiBase()}${path}`;
 
   const next: { tags?: string[]; revalidate?: number | false } = {};
   if (opts.tags) next.tags = opts.tags;

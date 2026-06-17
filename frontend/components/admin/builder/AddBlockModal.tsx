@@ -14,13 +14,15 @@ interface Props {
   open: boolean;
   onClose: () => void;
   onAdd: (type: HomeBlockType) => void;
+  /** 노출할 블록 type 순서(기본 홈 7종 — postList 제외). 카테고리 빌더는 확장 순서를 넘긴다. */
+  order?: readonly HomeBlockType[];
 }
 
-export function AddBlockModal({ open, onClose, onAdd }: Props) {
+export function AddBlockModal({ open, onClose, onAdd, order = CATALOG_ORDER }: Props) {
   return (
     <Modal open={open} onClose={onClose} title="블록 추가" wide>
       <div className={styles.typeGrid}>
-        {CATALOG_ORDER.map((type) => {
+        {order.map((type) => {
           const c = CATALOG[type];
           return (
             <button

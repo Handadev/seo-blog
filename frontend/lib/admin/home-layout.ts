@@ -18,7 +18,10 @@
 import { adminFetch } from "./client";
 import type { HomeLayoutBlock } from "@/lib/types";
 
-/** 홈 블록 type 7종(data-model §6.6, backend BLOCK_TYPES). */
+/**
+ * 블록 type(data-model §6.6, backend BLOCK_TYPES + M23 postList).
+ * postList 는 카테고리 레이아웃 전용 — 홈빌더 카탈로그엔 노출하지 않는다(CATALOG_ORDER 분기).
+ */
 export type HomeBlockType =
   | "hero"
   | "feed"
@@ -26,7 +29,8 @@ export type HomeBlockType =
   | "category"
   | "ranking"
   | "ad"
-  | "newsletter";
+  | "newsletter"
+  | "postList";
 
 /**
  * 관리 화면용 블록 — 공개 HomeLayoutBlock 에 클라 전용 식별자(uid)를 더한다.
@@ -47,7 +51,7 @@ export interface AdminHomeLayoutDto {
 
 const PATH = "/api/admin/home-layout";
 
-/** 7종 블록 type 인지. */
+/** 블록 type 화이트리스트(홈 7종 + 카테고리 전용 postList). */
 export const BLOCK_TYPES: readonly HomeBlockType[] = [
   "hero",
   "feed",
@@ -56,6 +60,7 @@ export const BLOCK_TYPES: readonly HomeBlockType[] = [
   "ranking",
   "ad",
   "newsletter",
+  "postList",
 ] as const;
 
 function isBlockType(t: string): t is HomeBlockType {
