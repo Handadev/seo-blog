@@ -64,6 +64,8 @@ const DEFAULT_BRAND: BrandingConfig = {
   monogram: "W",
   logoUrl: null,
   faviconUrl: null,
+  reviewNavEnabled: true,
+  reviewNavLabel: "리뷰",
 };
 
 /** 사업자 폼 기본값 — DTO 미설정 시 빈 폼. */

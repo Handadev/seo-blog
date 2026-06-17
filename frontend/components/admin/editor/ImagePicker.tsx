@@ -18,6 +18,7 @@ import { IconImage } from "./editor-icons";
 import { CoverCropModal } from "./CoverCropModal";
 import { LibraryModal } from "./MediaLibrary";
 import { useMediaLibrary } from "./use-media-library";
+import { FocusPicker } from "./FocusPicker";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -30,6 +31,7 @@ export function ImagePicker({
   alt,
   onUploaded,
   cropRatio = DEFAULT_RATIO,
+  focus,
 }: {
   url: string;
   alt: string;
@@ -37,6 +39,15 @@ export function ImagePicker({
   onUploaded: (url: string) => void;
   /** 크롭 프레임 비율(커버 16:9, OG ≈ 1.905). */
   cropRatio?: number;
+  /**
+   * 포커스 지점 피커 활성화(M21.3 — 커버 전용). 지정 시 미리보기 아래 FocusPicker 노출.
+   * OG 등 다른 용도에선 미전달 → 피커 미노출.
+   */
+  focus?: {
+    x: number | null;
+    y: number | null;
+    onChange: (x: number, y: number) => void;
+  };
 }) {
   const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -133,6 +144,17 @@ export function ImagePicker({
         <IconImage />
         라이브러리에서 선택
       </button>
+
+      {/* 포커스 지점 피커(M21.3 — 커버 전용·focus prop 활성 + 이미지 존재 시). */}
+      {focus && url && (
+        <FocusPicker
+          url={url}
+          alt={alt}
+          focusX={focus.x}
+          focusY={focus.y}
+          onChange={focus.onChange}
+        />
+      )}
 
       {/* 크롭 모달(M19.7) — 확정 시 Blob 업로드. */}
       <CoverCropModal

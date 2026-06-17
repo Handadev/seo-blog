@@ -17,7 +17,12 @@ import {
   getRanking,
   getTags,
 } from "@/lib/api";
-import type { CategoryDto, PageResponse, PostSummary } from "@/lib/types";
+import type {
+  CategoryDto,
+  HomeLayoutBlock,
+  PageResponse,
+  PostSummary,
+} from "@/lib/types";
 import { SITE_URL, getSiteName } from "@/lib/site";
 import { buildListMetadata } from "@/lib/seo/metadata";
 import { decodeSlugParam } from "@/lib/seo/slug";
@@ -26,11 +31,16 @@ import {
   Box,
   RankList,
   TagCloud,
-  AdSkyscraper,
   AdInline,
   AdBox,
   AdHalfpage,
 } from "@/components/public";
+import {
+  BlockRenderer,
+  isBlockVisible,
+} from "@/components/public/blocks/BlockRenderer";
+import { HomeSidebar } from "@/components/public/blocks/HomeSidebar";
+import { EmptyState } from "@/components/public/blocks/EmptyState";
 import { GridSkeleton } from "@/components/public/GridSkeleton";
 import { CatTabs } from "./CatTabs";
 
@@ -106,6 +116,10 @@ export default async function CategoryPage({
   const category = categories.find((c) => c.slug === slug);
   if (categories.length > 0 && !category) notFound();
 
+  // M20.2: 카테고리에 layout(블록 배열)이 있으면 홈처럼 블록 렌더, 없으면 현행 기본 그리드.
+  // 각 블록 opts.category 가 비어있으면 이 카테고리 slug 를 주입해 블록을 카테고리 스코프로 동작시킨다.
+  const layout = category?.layout ?? [];
+
   return (
     <>
       <div className="wrap cat-hero">
@@ -116,27 +130,80 @@ export default async function CategoryPage({
             ? categoryDescription(category)
             : `${slug} 카테고리의 최신 소식과 깊이 있는 이야기를 전합니다.`}
         </p>
-        <CatTabs slug={slug} subTags={category?.subTags ?? []} />
+        {/* 큐레이션 서브탭은 기본 그리드 뷰에서만 의미 — layout 모드에선 블록이 자체 필터를 가짐. */}
+        {layout.length === 0 && (
+          <CatTabs slug={slug} subTags={category?.subTags ?? []} />
+        )}
       </div>
 
-      <main className="wrap layout">
-        <aside className="ad-rail">
-          <AdSkyscraper />
-        </aside>
+      {layout.length > 0 ? (
+        <CategoryLayout slug={slug} layout={layout} />
+      ) : (
+        <main className="wrap layout no-ad-rail">
+          <Suspense fallback={<GridSkeleton />}>
+            {/* tag/page 쿼리 의존 — searchParams 는 이 경계 안에서만 await(동적). */}
+            <CategoryFeed slug={slug} searchParams={searchParams} />
+          </Suspense>
 
-        <Suspense fallback={<GridSkeleton />}>
-          {/* tag/page 쿼리 의존 — searchParams 는 이 경계 안에서만 await(동적). */}
-          <CategoryFeed slug={slug} searchParams={searchParams} />
-        </Suspense>
-
-        <aside className="sidebar">
-          <AdBox />
-          <CategorySidebar slug={slug} />
-          <AdHalfpage />
-        </aside>
-      </main>
+          <aside className="sidebar">
+            <AdBox />
+            <CategorySidebar slug={slug} />
+            <AdHalfpage />
+          </aside>
+        </main>
+      )}
     </>
   );
+}
+
+/**
+ * 카테고리 layout 블록 렌더(M20.2) — 홈(/)과 동형(M20.1 광고 레일 제거 후 본문+사이드바 2컬럼).
+ * 노출 판정(isBlockVisible)을 통과한 블록을 순서대로 렌더하되, feed/grid/category 블록의
+ * opts.category 가 비어있으면 이 카테고리 slug 를 주입한다(블록을 카테고리 스코프로 자동 연결).
+ * 운영자가 블록에 다른 카테고리를 명시했으면 그 의도를 존중한다(덮어쓰지 않음).
+ */
+function CategoryLayout({
+  slug,
+  layout,
+}: {
+  slug: string;
+  layout: HomeLayoutBlock[];
+}) {
+  const scoped = layout.map((block) => withCategoryContext(block, slug));
+  const visible = scoped.filter(isBlockVisible);
+
+  return (
+    <main className="wrap layout no-ad-rail">
+      <div style={{ display: "flex", flexDirection: "column", gap: 40 }}>
+        {visible.length === 0 ? (
+          <EmptyState />
+        ) : (
+          visible.map((block, i) => (
+            <BlockRenderer key={`${block.type}-${i}`} block={block} />
+          ))
+        )}
+      </div>
+
+      <HomeSidebar />
+    </main>
+  );
+}
+
+/** category 컨텍스트 적용 블록 type(opts.category 를 가지는 블록). */
+const CATEGORY_SCOPED_TYPES = new Set(["feed", "grid", "category"]);
+
+/**
+ * 블록 opts.category 가 비어있으면 현재 카테고리 slug 를 주입한다(불변 — 새 객체 반환).
+ * 비대상 type(hero/ranking/ad/newsletter)·이미 category 가 지정된 블록은 그대로 둔다.
+ */
+function withCategoryContext(
+  block: HomeLayoutBlock,
+  slug: string,
+): HomeLayoutBlock {
+  if (!CATEGORY_SCOPED_TYPES.has(block.type)) return block;
+  const cur = block.opts?.category;
+  if (typeof cur === "string" && cur.trim() !== "") return block;
+  return { ...block, opts: { ...block.opts, category: slug } };
 }
 
 /** 본문 그리드 + 페이지네이션 — searchParams(tag·page) 의존(동적). */

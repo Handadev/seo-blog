@@ -49,6 +49,14 @@ public class Post {
     @Column("cover_image_alt")
     private String coverImageAlt;
 
+    /** 커버 포커스 지점 X(%) 0~100, NULL=중앙(50, M21.3). 공개 렌더 object-position 적용. */
+    @Column("cover_focus_x")
+    private Integer coverFocusX;
+
+    /** 커버 포커스 지점 Y(%) 0~100, NULL=중앙(50, M21.3). */
+    @Column("cover_focus_y")
+    private Integer coverFocusY;
+
     @Column("author_id")
     private Long authorId;
 

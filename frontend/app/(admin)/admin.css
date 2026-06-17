@@ -524,7 +524,8 @@
 
 /* 툴바(M19.3): 본문 스크롤 시 상단 고정. editor-head(top:var(--topbar-h)) 아래에 붙되
    editor-head 보다 z-index 가 낮아 겹쳐도 헤더가 위에 온다. top 은 topbar + editor-head
-   높이 합(가변이라 clamp 으로 근사) — 헤더 아래에서 멈춰 본문만 그 아래로 흐른다. */
+   높이 합. --editor-head-h 는 PostEditor 의 ResizeObserver 가 실측해 .page-body 에 주입
+   (제목 줄바꿈·발췌 dek 으로 헤더 높이 가변 → 아래 :root 의 116px 는 초기/폴백값). */
 .admin-root .tt-toolbar { position: sticky; top: calc(var(--topbar-h) + var(--editor-head-h)); z-index: 15; max-width: 760px; margin-inline: auto; display: flex; align-items: center; gap: 3px; flex-wrap: wrap; padding: 8px; border: 1px solid var(--border); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: var(--surface-2); }
 .admin-root .tt-btn { width: 32px; height: 32px; border-radius: 7px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; display: grid; place-items: center; font-weight: 700; font-size: 14px; }
 .admin-root .tt-btn:hover { background: var(--surface-3); color: var(--text); }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wowinfo.domain.jsonb.HomeLayout;
 import com.wowinfo.domain.jsonb.HomeLayoutBlock;
+import com.wowinfo.domain.jsonb.LayoutBlocks;
 import com.wowinfo.domain.jsonb.QuickSpec;
 import com.wowinfo.domain.jsonb.QuickSpecs;
 import com.wowinfo.domain.jsonb.ScoreBar;
@@ -51,6 +52,8 @@ public final class JsonbConverters {
                 new SpecTableWriter(mapper), new SpecTableReader(mapper),
                 // site_setting[home_layout]
                 new HomeLayoutWriter(mapper), new HomeLayoutReader(mapper),
+                // category.layout (M20.2 카테고리별 레이아웃)
+                new LayoutBlocksWriter(mapper), new LayoutBlocksReader(mapper),
                 // site_setting[theme_config]
                 new ThemeConfigWriter(mapper), new ThemeConfigReader(mapper),
                 // media.variants (사이즈명→URL 맵, M13)
@@ -108,6 +111,12 @@ public final class JsonbConverters {
     }
 
     @WritingConverter
+    static final class LayoutBlocksWriter implements Converter<LayoutBlocks, Json> {
+        private final ObjectMapper m; LayoutBlocksWriter(ObjectMapper m) { this.m = m; }
+        @Override public Json convert(LayoutBlocks s) { return toJson(m, s.value(), "category_layout"); }
+    }
+
+    @WritingConverter
     static final class ThemeConfigWriter implements Converter<ThemeConfig, Json> {
         private final ObjectMapper m; ThemeConfigWriter(ObjectMapper m) { this.m = m; }
         @Override public Json convert(ThemeConfig s) { return toJson(m, s, "theme_config"); }
@@ -158,6 +167,14 @@ public final class JsonbConverters {
         private final ObjectMapper m; HomeLayoutReader(ObjectMapper m) { this.m = m; }
         @Override public HomeLayout convert(Json s) {
             return new HomeLayout(readList(m, s, new TypeReference<List<HomeLayoutBlock>>() {}));
+        }
+    }
+
+    @ReadingConverter
+    static final class LayoutBlocksReader implements Converter<Json, LayoutBlocks> {
+        private final ObjectMapper m; LayoutBlocksReader(ObjectMapper m) { this.m = m; }
+        @Override public LayoutBlocks convert(Json s) {
+            return new LayoutBlocks(readList(m, s, new TypeReference<List<HomeLayoutBlock>>() {}));
         }
     }
 

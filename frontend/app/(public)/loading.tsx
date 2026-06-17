@@ -51,13 +51,8 @@ function CardSkeleton() {
 
 export default function Loading() {
   return (
-    <main className="wrap layout">
-      {/* 좌측 광고 레일 — 높이 예약(스카이스크래퍼 160×600). */}
-      <aside className="ad-rail">
-        <div className="sk-pulse" style={{ width: 160, height: 600, borderRadius: 9 }} />
-      </aside>
-
-      {/* 본문 칼럼 스켈레톤. */}
+    <main className="wrap layout no-ad-rail">
+      {/* 본문 칼럼 스켈레톤. M20.1: 좌측 광고 레일 제거(no-ad-rail). */}
       <div className="article-wrap">
         <Bar w={180} h={12} />
         <Bar w={90} h={22} mt={20} br={100} />

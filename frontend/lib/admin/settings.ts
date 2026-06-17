@@ -52,6 +52,10 @@ export interface BrandingConfig {
   logoUrl: string | null;
   /** 업로드된 파비콘 이미지 URL. 없으면 모노그램 폴백(서버 정적). */
   faviconUrl: string | null;
+  /** 공개 헤더 '리뷰' 항목 노출 여부(M22, 기본 true). */
+  reviewNavEnabled?: boolean;
+  /** 공개 헤더 '리뷰' 항목 라벨(M22, 기본 "리뷰", ≤20자). 빈 문자열은 서버가 기본값으로 정규화. */
+  reviewNavLabel?: string;
 }
 
 /**

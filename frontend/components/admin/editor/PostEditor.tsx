@@ -73,6 +73,22 @@ export function PostEditor({
   const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingRef = useRef(false);
 
+  // editor-head 실제 높이 측정 → --editor-head-h 동적 설정(M19.3 보정).
+  // 제목 줄바꿈·발췌(dek) 입력 등으로 헤더 높이가 가변이라 고정 116px 근사로는 sticky 툴바가
+  // 헤더 뒤로 가려진다. ResizeObserver 로 실측해 toolbar offset(top)을 정확히 맞춘다.
+  const headRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const head = headRef.current;
+    const scope = head?.parentElement; // .page-body — 툴바도 이 하위라 var 상속.
+    if (!head || !scope) return;
+    const apply = () =>
+      scope.style.setProperty("--editor-head-h", `${head.offsetHeight}px`);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(head);
+    return () => ro.disconnect();
+  }, []);
+
   const patch = useCallback((p: Partial<PostFormState>) => {
     setForm((prev) => ({ ...prev, ...p }));
     setDirty(true);
@@ -285,8 +301,8 @@ export function PostEditor({
       />
 
       <main className="page-body">
-        {/* sticky 에디터 헤더 */}
-        <div className="editor-head">
+        {/* sticky 에디터 헤더 — 높이를 ResizeObserver 로 실측해 툴바 offset 보정(headRef). */}
+        <div className="editor-head" ref={headRef}>
           <input
             className="input title-input"
             placeholder="제목을 입력하세요"

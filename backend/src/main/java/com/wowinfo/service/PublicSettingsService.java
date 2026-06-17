@@ -66,6 +66,10 @@ public class PublicSettingsService {
         String adsense = readValue(rows.get(KEY_ADSENSE), new TypeReference<String>() {});
         String adsTxt = readValue(rows.get(KEY_ADS_TXT), new TypeReference<String>() {});
         BrandingConfig branding = readValue(rows.get(KEY_BRANDING), new TypeReference<BrandingConfig>() {});
+        if (branding != null) {
+            // reviewNav 키 누락(legacy 저장본) 시 코드 기본값(노출 true·"리뷰")으로 정규화(M22).
+            branding = branding.withReviewNavDefaults();
+        }
         BusinessInfo businessInfo = readValue(rows.get(KEY_BUSINESS_INFO), new TypeReference<BusinessInfo>() {});
         return new PublicSettingsDto(
                 verification == null ? List.of() : verification,

@@ -187,6 +187,10 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .ad-rail { position: sticky; top: 90px; }
 .ad-skyscraper { width: 160px; min-height: 600px; }
 
+/* M20.1: 광고 레일 제거 시 본문+사이드바 2컬럼(좌측 160px 레일 칸 회수). 모바일은
+   아래 미디어쿼리의 .layout { grid-template-columns: 1fr } 가 그대로 1컬럼으로 접는다. */
+.layout.no-ad-rail { grid-template-columns: minmax(0,1fr) 320px; }
+
 /* ---------- Section headings ---------- */
 .section-head {
   display: flex; align-items: baseline; gap: 12px;

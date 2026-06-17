@@ -8,11 +8,21 @@
  */
 import DOMPurify from "isomorphic-dompurify";
 
-/** prose 본문 — 살균된 HTML 만 주입. 빈 본문이면 아무것도 렌더하지 않는다. */
-export function ProseBody({ html }: { html: string }) {
+/**
+ * prose 본문 — 살균된 HTML 만 주입. 빈 본문이면 아무것도 렌더하지 않는다.
+ * className 기본값은 글 본문용 "prose". 법적/시스템 페이지는 .legal-page 가 타이포를
+ * 전담하므로 중립 래퍼 클래스를 넘겨 .prose 규칙 충돌을 피한다(M21.2).
+ */
+export function ProseBody({
+  html,
+  className = "prose",
+}: {
+  html: string;
+  className?: string;
+}) {
   if (!html) return null;
   const clean = DOMPurify.sanitize(html);
   return (
-    <div className="prose" dangerouslySetInnerHTML={{ __html: clean }} />
+    <div className={className} dangerouslySetInnerHTML={{ __html: clean }} />
   );
 }

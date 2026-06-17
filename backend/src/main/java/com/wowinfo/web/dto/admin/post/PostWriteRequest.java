@@ -17,6 +17,8 @@ import java.util.List;
  * @param layout        {@code STANDARD|SINGLE} (기본 STANDARD)
  * @param title         필수
  * @param body          HTML — 저장 전 살균(§10.1)
+ * @param coverFocusX   커버 포커스 X(%) 0~100, nullable(NULL=중앙, M21.3) — 범위밖 422
+ * @param coverFocusY   커버 포커스 Y(%) 0~100, nullable(NULL=중앙, M21.3) — 범위밖 422
  * @param publishedAt   ISO — 미래값=예약(status=DRAFT 유지, D-6)
  * @param robotsIndex   기본 true — DRAFT 는 강제 noindex
  * @param authorName    글별 작성자명 override(M19.8) — nullable, trim 후 빈문자→null, ≤60(텍스트)
@@ -33,6 +35,8 @@ public record PostWriteRequest(
         String body,
         String coverImage,
         String coverImageAlt,
+        Integer coverFocusX,
+        Integer coverFocusY,
         List<Long> tagIds,
         List<String> tagNames,
         OffsetDateTime publishedAt,

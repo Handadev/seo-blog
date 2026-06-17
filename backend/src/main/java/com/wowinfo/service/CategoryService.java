@@ -29,4 +29,14 @@ public class CategoryService {
                 .map(CategoryMapper::toDto)
                 .collectList();
     }
+
+    /**
+     * 발행된 리뷰(type=REVIEW·PUBLISHED)를 가진 카테고리만(정렬 적용) DTO 목록 (M22).
+     * 리뷰 허브 탭을 데이터 기반으로 구성한다. 발행 리뷰가 없으면 빈 목록.
+     */
+    public Mono<List<CategoryDto>> listWithReviews() {
+        return categoryRepository.findCategoriesWithPublishedReviews()
+                .map(CategoryMapper::toDto)
+                .collectList();
+    }
 }

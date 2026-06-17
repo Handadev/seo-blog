@@ -104,6 +104,10 @@ public class SettingsAdminService {
         String adsense = readValue(rows.get(KEY_ADSENSE), new TypeReference<String>() {});
         String adsTxt = readValue(rows.get(KEY_ADS_TXT), new TypeReference<String>() {});
         BrandingConfig branding = readValue(rows.get(KEY_BRANDING), new TypeReference<BrandingConfig>() {});
+        if (branding != null) {
+            // reviewNav 키 누락(legacy 저장본) 시 코드 기본값으로 정규화(M22).
+            branding = branding.withReviewNavDefaults();
+        }
         BusinessInfo businessInfo = readValue(rows.get(KEY_BUSINESS_INFO), new TypeReference<BusinessInfo>() {});
         String mediaFormat = readValue(rows.get(KEY_MEDIA_FORMAT), new TypeReference<String>() {});
         return new SiteSettingsDto(
@@ -229,13 +233,18 @@ public class SettingsAdminService {
             throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
                     Map.of("branding.description", "사이트 설명은 200자 이하여야 합니다."));
         }
+        if (b.reviewNavLabel() != null && b.reviewNavLabel().trim().length() > 20) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of("branding.reviewNavLabel", "리뷰 메뉴 이름은 20자 이하여야 합니다."));
+        }
         requireUploadUrl(b.logoUrl(), "branding.logoUrl");
         requireUploadUrl(b.faviconUrl(), "branding.faviconUrl");
         if ("image".equals(b.logoMode()) && (b.logoUrl() == null || b.logoUrl().isBlank())) {
             throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
                     Map.of("branding.logoUrl", "logoMode 가 image 면 업로드된 로고 URL 이 필요합니다."));
         }
-        return b;
+        // reviewNav 기본값·trim·빈문자→기본 정규화 후 저장(M22). 누락(null) 시 enabled=true·label="리뷰".
+        return b.withReviewNavDefaults();
     }
 
     /** 업로드 이미지 URL 가드 — non-null 이면 {@code /uploads/} 로 시작해야 한다(base64·외부 URL 거부). null 은 허용. */

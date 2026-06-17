@@ -18,7 +18,6 @@ import {
   CardMeta,
   Box,
   TagCloud,
-  AdSkyscraper,
   AdInline,
   AdBox,
   AdHalfpage,
@@ -128,11 +127,7 @@ export default async function SearchPage({
         </form>
       </div>
 
-      <main className="wrap layout">
-        <aside className="ad-rail">
-          <AdSkyscraper />
-        </aside>
-
+      <main className="wrap layout no-ad-rail">
         <div>
           {!hasQuery ? (
             // 빈 쿼리: 폼만 + 인기 태그 안내(사이드바에도 노출).

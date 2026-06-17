@@ -106,8 +106,20 @@ export function SettingsPanel({
         <ImagePicker
           url={form.coverImage}
           alt={form.coverImageAlt}
-          onUploaded={(url) => patch({ coverImage: url })}
+          // 새 커버(업로드/라이브러리 선택) 시 포커스 지점은 중앙으로 초기화(이전 좌표 무의미).
+          onUploaded={(url) =>
+            patch({ coverImage: url, coverFocusX: null, coverFocusY: null })
+          }
+          focus={{
+            x: form.coverFocusX,
+            y: form.coverFocusY,
+            onChange: (x, y) => patch({ coverFocusX: x, coverFocusY: y }),
+          }}
         />
+        <p className="hint" style={{ marginTop: -2 }}>
+          권장 1600×900 (16:9). 더 커도 됩니다(장축 1600px로 축소). 작은 카드에서는 4:3으로
+          위·아래가 잘릴 수 있어요.
+        </p>
         <div className="field">
           <label className="label">대체 텍스트 (alt)</label>
           <input

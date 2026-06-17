@@ -164,6 +164,9 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
                 .jsonPath("$.branding.nameKo").isEqualTo("와우인포")
                 .jsonPath("$.branding.logoMode").isEqualTo("monogram")
                 .jsonPath("$.branding.monogram").isEqualTo("와")
+                // reviewNav 키 누락 전송이라 코드 기본값으로 정규화돼 내려온다(M22).
+                .jsonPath("$.branding.reviewNavEnabled").isEqualTo(true)
+                .jsonPath("$.branding.reviewNavLabel").isEqualTo("리뷰")
                 .jsonPath("$.businessInfo.companyName").isEqualTo("와우인포 주식회사")
                 .jsonPath("$.businessInfo.bizRegNo").isEqualTo("123-45-67890");
 
@@ -227,6 +230,59 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
                 .bodyValue(Map.of("branding", Map.of(
                         "nameKo", "이름", "logoMode", "monogram", "monogram", "W",
                         "description", "가".repeat(201))))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    /** AC(M22): branding.reviewNav(노출 토글·이름) PUT→GET 왕복 + 공개 GET 노출. */
+    @Test
+    void branding_reviewNav_putGet_andPublicExposure() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "와우인포", "logoMode", "monogram", "monogram", "W",
+                        "reviewNavEnabled", false, "reviewNavLabel", "체험기")))
+                .exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.branding.reviewNavEnabled").isEqualTo(false)
+                .jsonPath("$.branding.reviewNavLabel").isEqualTo("체험기");
+
+        // 관리자 GET 영속 확인.
+        superAdmin().get().uri("/api/admin/settings").exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.branding.reviewNavEnabled").isEqualTo(false)
+                .jsonPath("$.branding.reviewNavLabel").isEqualTo("체험기");
+
+        // 공개 GET /api/settings 노출 확인(branding 은 PUBLIC_KEY).
+        client.get().uri("/api/settings").exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.branding.reviewNavEnabled").isEqualTo(false)
+                .jsonPath("$.branding.reviewNavLabel").isEqualTo("체험기");
+    }
+
+    /** AC(M22): reviewNavLabel 빈 문자열은 기본값("리뷰")으로 정규화된다. */
+    @Test
+    void branding_reviewNavBlankLabel_fallsBackToDefault() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "와우인포", "logoMode", "monogram", "monogram", "W",
+                        "reviewNavEnabled", true, "reviewNavLabel", "   ")))
+                .exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.branding.reviewNavLabel").isEqualTo("리뷰");
+    }
+
+    /** AC(M22): reviewNavLabel 20자 초과는 422. */
+    @Test
+    void branding_reviewNavLabelTooLong_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "이름", "logoMode", "monogram", "monogram", "W",
+                        "reviewNavLabel", "가".repeat(21))))
                 .exchange()
                 .expectStatus().isEqualTo(422)
                 .expectBody()

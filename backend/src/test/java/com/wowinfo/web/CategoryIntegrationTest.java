@@ -45,6 +45,9 @@ class CategoryIntegrationTest extends AbstractIntegrationTest {
                 .jsonPath("$.content[2].slug").isEqualTo("news")
                 // subTags 기본 [] 포함, description 은 null 허용
                 .jsonPath("$.content[0].subTags").isArray()
-                .jsonPath("$.content[0].subTags.length()").isEqualTo(0);
+                .jsonPath("$.content[0].subTags.length()").isEqualTo(0)
+                // layout 기본 [] 포함(M20.2) — 비어있으면 프론트가 기본 페이지 렌더.
+                .jsonPath("$.content[0].layout").isArray()
+                .jsonPath("$.content[0].layout.length()").isEqualTo(0);
     }
 }

@@ -22,6 +22,8 @@ public record PostSummary(
         CategoryDto category,
         String coverImage,
         String coverImageAlt,
+        Integer coverFocusX,
+        Integer coverFocusY,
         Integer readMinutes,
         Long viewCount,
         OffsetDateTime publishedAt,

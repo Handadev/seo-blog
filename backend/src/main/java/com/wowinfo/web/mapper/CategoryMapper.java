@@ -1,6 +1,8 @@
 package com.wowinfo.web.mapper;
 
 import com.wowinfo.domain.Category;
+import com.wowinfo.domain.jsonb.HomeLayoutBlock;
+import com.wowinfo.domain.jsonb.LayoutBlocks;
 import com.wowinfo.domain.jsonb.StringList;
 import com.wowinfo.web.dto.CategoryDto;
 
@@ -21,6 +23,8 @@ public final class CategoryMapper {
         }
         StringList subTags = c.getSubTags();
         List<String> subTagList = subTags == null ? List.of() : subTags.value();
+        LayoutBlocks layout = c.getLayout();
+        List<HomeLayoutBlock> layoutList = layout == null ? List.of() : layout.value();
         return new CategoryDto(
                 c.getId(),
                 c.getSlug(),
@@ -28,6 +32,7 @@ public final class CategoryMapper {
                 c.getColor(),
                 c.getSortOrder(),
                 c.getDescription(),
-                subTagList);
+                subTagList,
+                layoutList);
     }
 }

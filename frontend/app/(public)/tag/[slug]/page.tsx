@@ -20,7 +20,6 @@ import {
   Box,
   RankList,
   TagCloud,
-  AdSkyscraper,
   AdInline,
   AdBox,
   AdHalfpage,
@@ -75,11 +74,7 @@ export default async function TagPage({
         <p>{`'${slug}' 태그가 달린 글 모음입니다.`}</p>
       </div>
 
-      <main className="wrap layout">
-        <aside className="ad-rail">
-          <AdSkyscraper />
-        </aside>
-
+      <main className="wrap layout no-ad-rail">
         <Suspense fallback={<GridSkeleton />}>
           {/* page 쿼리 의존 — searchParams 는 이 경계 안에서만 await(동적). */}
           <TagFeed slug={slug} searchParams={searchParams} />

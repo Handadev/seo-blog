@@ -26,6 +26,10 @@ interface CoverFallbackProps {
   categoryColor?: string;
   /** 추가 클래스(예: 사이드바 mini 폭 조정 외). */
   className?: string;
+  /** 커버 포커스 지점 X(0~100%, M21.3) — null/누락이면 중앙(50). object-position 가로. */
+  focusX?: number | null;
+  /** 커버 포커스 지점 Y(0~100%, M21.3) — null/누락이면 중앙(50). object-position 세로. */
+  focusY?: number | null;
 }
 
 /**
@@ -39,6 +43,8 @@ export function CoverFallback({
   type = "ARTICLE",
   categoryColor,
   className = "",
+  focusX,
+  focusY,
 }: CoverFallbackProps) {
   const isReview = type === "REVIEW";
   const ratioCls = `ratio-${ratio}`;
@@ -46,6 +52,8 @@ export function CoverFallback({
   if (src) {
     // 실제 이미지: .ph 미사용(PHOTO 배지·placeholder 그라데이션 회피). 비율은 ratio 클래스로 예약.
     const imgCls = [ratioCls, className].filter(Boolean).join(" ");
+    // 포커스 지점(M21.3) — null/누락이면 중앙(50%). 다비율(16:9·4:3)에서 잘림 위치 제어.
+    const objectPosition = `${focusX ?? 50}% ${focusY ?? 50}%`;
     return (
       <div
         className={imgCls}
@@ -57,7 +65,7 @@ export function CoverFallback({
           src={src}
           alt={alt}
           loading="lazy"
-          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition }}
         />
       </div>
     );

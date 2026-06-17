@@ -2,8 +2,8 @@
  * 공개 홈 (/) — 블록 렌더러 (T3.6, screen-spec §4.1).
  *
  * GET /api/home-layout 의 블록 배열을 순서대로 렌더한다. 레이아웃은 레퍼런스 index.html 대응:
- *   3컬럼 <main className="wrap layout"> = ad-rail(좌, AdSkyscraper) + 본문(블록 순차) + 사이드바.
- * (리더보드·Taboola·푸터·sticky 하단광고는 (public)/layout.tsx 가 전역 렌더 — 여기서 중복 금지.)
+ *   <main className="wrap layout no-ad-rail"> = 본문(블록 순차) + 사이드바 2컬럼.
+ *   (M20.1: 좌측 광고 레일 제거. 푸터는 (public)/layout.tsx 가 전역 렌더 — 여기서 중복 금지.)
  *
  * 노출 판정(enabled=false·ad 기간 밖)은 BlockRenderer 가 렌더 시점에 한다(Q-API-3).
  * 홈은 ISR — 데이터는 lib/api 함수가 fetch 에 캐시 태그·시간기반 revalidate 를 부여한다.
@@ -13,7 +13,6 @@ import type { Metadata } from "next";
 import { getHomeLayout } from "@/lib/api";
 import type { HomeLayoutBlock } from "@/lib/types";
 import { SITE_URL, getSiteDescription, getSiteName } from "@/lib/site";
-import { AdSkyscraper } from "@/components/public/ads/AdSlot";
 import {
   BlockRenderer,
   isBlockVisible,
@@ -57,11 +56,8 @@ export default async function HomePage() {
   const visible = blocks.filter(isBlockVisible);
 
   return (
-    <main className="wrap layout">
-      <aside className="ad-rail">
-        <AdSkyscraper />
-      </aside>
-
+    // M20.1: 좌측 광고 레일 제거 → no-ad-rail 로 본문+사이드바 2컬럼.
+    <main className="wrap layout no-ad-rail">
       {/* 본문 블록 세로 스택 — 블록 간 일정 간격(globals.css 는 hero/section-head 마진만 가짐). */}
       <div style={{ display: "flex", flexDirection: "column", gap: 40 }}>
         {visible.length === 0 ? (

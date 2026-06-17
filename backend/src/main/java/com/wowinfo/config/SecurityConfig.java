@@ -104,7 +104,11 @@ public class SecurityConfig {
                 .authorizeExchange(exchange -> exchange
                         // ── 공개 읽기 GET (M2) ──
                         .pathMatchers(HttpMethod.GET, "/api/posts/**", "/api/categories", "/api/tags",
-                                "/api/search", "/api/home-layout", "/api/theme", "/api/redirects/**").permitAll()
+                                "/api/search", "/api/home-layout", "/api/theme", "/api/redirects/**",
+                                // 리뷰 허브 데이터(M22) — 발행 리뷰 보유 카테고리 — 무인증 GET.
+                                "/api/reviews/**",
+                                // 공개 푸터·페이지(M20.3) — 무인증 GET.
+                                "/api/footer", "/api/pages/**").permitAll()
                         // 조회수 기록 POST (M5) — 무인증.
                         .pathMatchers(HttpMethod.POST, "/api/posts/*/view").permitAll()
                         // 업로드 정적 서빙(개발) — 무인증 GET.
@@ -125,9 +129,10 @@ public class SecurityConfig {
                         .pathMatchers("/api/admin/users/**", "/api/admin/categories/**", "/api/admin/tags/**",
                                 "/api/admin/settings/**", "/api/admin/home-layout/**", "/api/admin/theme/**")
                         .hasRole(SUPER_ADMIN)
-                        // ── EDITOR 이상: 글 CRUD·업로드·미디어 라이브러리(M13)·본인 계정 ──
+                        // ── EDITOR 이상: 글 CRUD·업로드·미디어 라이브러리(M13)·페이지/푸터(M20.3)·본인 계정 ──
                         .pathMatchers("/api/admin/posts/**", "/api/admin/upload/**",
-                                "/api/admin/media/**", "/api/admin/me/**")
+                                "/api/admin/media/**", "/api/admin/pages/**", "/api/admin/footer/**",
+                                "/api/admin/me/**")
                         .hasAnyRole(EDITOR, SUPER_ADMIN)
                         // 그 외 /api/admin/** 는 최소 인증.
                         .pathMatchers("/api/admin/**").authenticated()

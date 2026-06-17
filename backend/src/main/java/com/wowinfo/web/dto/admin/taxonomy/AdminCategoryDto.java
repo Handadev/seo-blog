@@ -1,5 +1,7 @@
 package com.wowinfo.web.dto.admin.taxonomy;
 
+import com.wowinfo.domain.jsonb.HomeLayoutBlock;
+
 import java.util.List;
 
 /**
@@ -16,6 +18,7 @@ import java.util.List;
  * @param sortOrder   정렬 순서
  * @param description 히어로 설명(nullable)
  * @param subTags     서브탭 큐레이션 태그 slug 배열(기본 [])
+ * @param layout      카테고리별 레이아웃 블록 배열(M20.2, 기본 [])
  * @param postCount   매달린 전체 글 수(상태 무관)
  */
 public record AdminCategoryDto(
@@ -26,5 +29,6 @@ public record AdminCategoryDto(
         Integer sortOrder,
         String description,
         List<String> subTags,
+        List<HomeLayoutBlock> layout,
         long postCount) {
 }

@@ -28,7 +28,6 @@ import {
   PostCard,
   Box,
   RankList,
-  AdSkyscraper,
   AdBox,
   AdHalfpage,
   ViewCount,
@@ -202,6 +201,8 @@ function ArticleColumn({
           ratio="16-9"
           type={post.type}
           categoryColor={post.category.color}
+          focusX={post.coverFocusX}
+          focusY={post.coverFocusY}
         />
         {post.coverImageAlt && <figcaption>{post.coverImageAlt}</figcaption>}
       </figure>
@@ -322,13 +323,10 @@ export default async function PostDetailPage({ params }: PageParams) {
     );
   }
 
-  // STANDARD: 3컬럼(ad-rail · article-wrap · sidebar).
+  // STANDARD: 2컬럼(article-wrap · sidebar). M20.1: 좌측 광고 레일 제거(no-ad-rail).
   return (
-    <main className="wrap layout">
+    <main className="wrap layout no-ad-rail">
       <PostJsonLd post={post} branding={branding} />
-      <aside className="ad-rail">
-        <AdSkyscraper />
-      </aside>
       <ArticleColumn post={post} related={related} />
       <Sidebar post={post} ranking={ranking} />
     </main>
