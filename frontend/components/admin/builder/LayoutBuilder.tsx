@@ -19,7 +19,7 @@ import {
   type HomeBlockType,
 } from "@/lib/admin/home-layout";
 import type { AdminCategory } from "@/lib/admin/categories";
-import { CATALOG } from "./catalog";
+import { CATALOG, CATEGORY_CATALOG_ORDER } from "./catalog";
 import { BlockCard } from "./BlockCard";
 import { AddBlockModal } from "./AddBlockModal";
 import { BuilderPreview } from "./BuilderPreview";
@@ -98,7 +98,8 @@ export function LayoutBuilder({ blocks, onChange, categories }: Props) {
     <div className={styles.catBuilder}>
       <div className={styles.catBuilderHead}>
         <span className={styles.catBuilderHint}>
-          블록을 추가·정렬해 이 카테고리 페이지를 구성합니다. 비워두면 기본 글 목록으로 표시됩니다.
+          블록을 추가·정렬해 이 카테고리 페이지를 구성합니다. 글 목록 블록을 모두 지우면 순수
+          랜딩 페이지가 되고, 비워두면 기본 글 목록으로 표시됩니다.
         </span>
         <button
           type="button"
@@ -111,7 +112,8 @@ export function LayoutBuilder({ blocks, onChange, categories }: Props) {
 
       {blocks.length === 0 ? (
         <div className={styles.blockEmpty}>
-          아직 블록이 없습니다. <b>블록 추가</b>로 시작하거나, 비워두면 기본 목록이 표시됩니다.
+          블록이 없습니다(순수 랜딩). <b>블록 추가</b>로 글 목록을 넣으세요. 비워두면 공개
+          페이지엔 기본 글 목록이 표시됩니다.
         </div>
       ) : (
         <div className={styles.blockList}>
@@ -149,7 +151,12 @@ export function LayoutBuilder({ blocks, onChange, categories }: Props) {
         </div>
       )}
 
-      <AddBlockModal open={addOpen} onClose={() => setAddOpen(false)} onAdd={add} />
+      <AddBlockModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onAdd={add}
+        order={CATEGORY_CATALOG_ORDER}
+      />
     </div>
   );
 }

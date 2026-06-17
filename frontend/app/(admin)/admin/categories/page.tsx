@@ -44,10 +44,20 @@ import { slugify } from "@/lib/admin/slug";
 import {
   toAdminBlocks,
   toWireBlocks,
+  nextUid,
   type AdminHomeBlock,
 } from "@/lib/admin/home-layout";
 import { LayoutBuilder } from "@/components/admin/builder/LayoutBuilder";
 import styles from "./categories.module.css";
+
+/**
+ * 빌더 초기 블록(M23) — 저장된 layout 이 비어있으면 기본 글목록 블록 1개를 시드한다(빈 화면 아님).
+ * 운영자는 이 블록을 지워 순수 랜딩으로 만들 수 있다(빈 layout 저장 = 공개에서 다시 기본 글목록).
+ */
+function builderBlocks(layout: AdminHomeBlock[]): AdminHomeBlock[] {
+  if (layout.length > 0) return layout;
+  return [{ uid: nextUid(), type: "postList", enabled: true, opts: { display: "list" } }];
+}
 
 /** 추가 모달 색상 프리셋(oklch). 레퍼런스 스와치와 동형. */
 const COLOR_PRESETS = [
@@ -140,7 +150,11 @@ export default function AdminCategoriesPage() {
   // ── 모달 열기 ──
   const openAdd = useCallback(() => {
     setEditing(null);
-    setForm({ ...EMPTY_FORM, sortOrder: String(rows?.length ?? 0) });
+    setForm({
+      ...EMPTY_FORM,
+      sortOrder: String(rows?.length ?? 0),
+      layout: builderBlocks([]),
+    });
     setFieldErr({});
     setModalOpen(true);
   }, [rows]);
@@ -155,8 +169,8 @@ export default function AdminCategoriesPage() {
       sortOrder: String(c.sortOrder),
       description: c.description ?? "",
       subTags: [...c.subTags],
-      // 응답 layout(HomeLayoutBlock[])을 빌더용(uid 부여)으로. 미지/[]는 빈 빌더.
-      layout: toAdminBlocks(c.layout ?? []),
+      // 응답 layout(HomeLayoutBlock[])을 빌더용(uid 부여)으로. 빈 layout 이면 기본 글목록 시드(M23).
+      layout: builderBlocks(toAdminBlocks(c.layout ?? [])),
     });
     setFieldErr({});
     setModalOpen(true);

@@ -19,25 +19,27 @@ import java.util.Set;
 @Component
 public class LayoutBlockValidator {
 
-    /** 블록 type 화이트리스트(§6.6). */
+    /** 블록 type 화이트리스트(§6.6 + M23 postList). */
     private static final Set<String> BLOCK_TYPES = Set.of(
-            "hero", "feed", "grid", "category", "ranking", "ad", "newsletter");
+            "hero", "feed", "grid", "category", "ranking", "ad", "newsletter", "postList");
 
-    /** type 별 opts 허용 키(§6.6 표). 미허용 키는 422. */
-    private static final Map<String, Set<String>> OPTS_KEYS = Map.of(
-            "hero", Set.of("title", "source", "postId"),
-            "feed", Set.of("title", "sort", "category", "postType", "count", "inAd"),
-            "grid", Set.of("title", "sort", "category", "postType", "count", "cols"),
-            "category", Set.of("title", "category", "count", "cols"),
-            "ranking", Set.of("title", "count"),
-            "ad", Set.of("format", "image", "href", "advertiser", "alt", "newtab", "nofollow", "start", "end"),
-            "newsletter", Set.of("title", "desc"));
+    /** type 별 opts 허용 키(§6.6 표 + M23). 미허용 키는 422. */
+    private static final Map<String, Set<String>> OPTS_KEYS = Map.ofEntries(
+            Map.entry("hero", Set.of("title", "source", "postId")),
+            Map.entry("feed", Set.of("title", "sort", "category", "postType", "count", "inAd")),
+            Map.entry("grid", Set.of("title", "sort", "category", "postType", "count", "cols")),
+            Map.entry("category", Set.of("title", "category", "count", "cols")),
+            Map.entry("ranking", Set.of("title", "count")),
+            Map.entry("ad", Set.of("format", "image", "href", "advertiser", "alt", "newtab", "nofollow", "start", "end")),
+            Map.entry("newsletter", Set.of("title", "desc")),
+            Map.entry("postList", Set.of("title", "display")));
 
     private static final Set<String> SORT_VALUES = Set.of("latest", "popular", "title");
     private static final Set<String> POST_TYPE_VALUES = Set.of("all", "article", "review");
     private static final Set<String> HERO_SOURCE_VALUES = Set.of("auto", "manual");
     private static final Set<Integer> COLS_VALUES = Set.of(2, 3, 4);
     private static final Set<String> AD_FORMAT_VALUES = Set.of("leaderboard", "inarticle", "infeed", "box");
+    private static final Set<String> POST_LIST_DISPLAY_VALUES = Set.of("grid", "list");
 
     /** feed/grid/category 블록의 count 상한 — 음수·과대값 방지(프론트 사용 범위 여유분). */
     private static final int MAX_FEED_COUNT = 24;
@@ -94,6 +96,7 @@ public class LayoutBlockValidator {
             }
             case "ranking" -> requireIntRange(opts, "count", 1, 12, path);
             case "ad" -> requireEnum(opts, "format", AD_FORMAT_VALUES, path);
+            case "postList" -> requireEnum(opts, "display", POST_LIST_DISPLAY_VALUES, path);
             default -> { /* newsletter: 자유 텍스트 opts — 추가 제약 없음 */ }
         }
     }

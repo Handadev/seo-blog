@@ -10,6 +10,7 @@ import {
   SORT_LABELS,
   POST_TYPE_LABELS,
   AD_FORMAT_LABELS,
+  POST_LIST_DISPLAY_LABELS,
 } from "./catalog";
 
 /** 블록 type 별 아이콘(레퍼런스 SVG 그대로). */
@@ -58,6 +59,11 @@ export const BLOCK_ICONS: Record<HomeBlockType, ReactNode> = {
       <path d="M3 7l9 6 9-6" />
     </svg>
   ),
+  postList: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+      <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+    </svg>
+  ),
 };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -88,7 +94,13 @@ export function adStatus(opts: Record<string, unknown>): AdStatus | null {
 /** 리스트 카드 제목 — feed/grid/category 는 opts.title 우선, 없으면 카탈로그 이름. */
 export function blockName(b: AdminHomeBlock): string {
   const t = str(b.opts.title);
-  if ((b.type === "category" || b.type === "feed" || b.type === "grid") && t) {
+  if (
+    (b.type === "category" ||
+      b.type === "feed" ||
+      b.type === "grid" ||
+      b.type === "postList") &&
+    t
+  ) {
     return t;
   }
   return CATALOG[b.type].name;
@@ -124,6 +136,8 @@ export function blockSummary(b: AdminHomeBlock): string {
     }
     case "newsletter":
       return "이메일 구독 폼";
+    case "postList":
+      return POST_LIST_DISPLAY_LABELS[str(o.display)] ?? POST_LIST_DISPLAY_LABELS.list;
     default:
       return "";
   }

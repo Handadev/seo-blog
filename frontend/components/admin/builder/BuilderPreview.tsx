@@ -166,6 +166,55 @@ function PvBlock({ block, device }: { block: AdminHomeBlock; device: Device }) {
         </div>
       );
     }
+    case "postList": {
+      const display = str(o.display) || "list";
+      if (display === "grid") {
+        const cols = device === "mobile" ? 2 : 3;
+        const cards = [];
+        for (let i = 0; i < cap(6); i++) {
+          cards.push(
+            <div key={i} className={styles.pvCard}>
+              <div className={styles.pvImg} />
+              <div className={styles.pvTx}>
+                <div className={styles.pvChip} />
+                <Line variant="t" />
+                <Line variant="sm" />
+              </div>
+            </div>,
+          );
+        }
+        return (
+          <div className={styles.pvb}>
+            <SectionHead title={str(o.title) || "글 목록"} />
+            <div
+              className={styles.pvGridwrap}
+              style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
+            >
+              {cards}
+            </div>
+          </div>
+        );
+      }
+      const rows = [];
+      for (let i = 0; i < cap(5); i++) {
+        rows.push(
+          <div key={i} className={styles.pvFeedrow}>
+            <div className={styles.pvImg} />
+            <div className={styles.pvTx}>
+              <div className={styles.pvChip} />
+              <Line variant="t" />
+              <Line variant="sm" />
+            </div>
+          </div>,
+        );
+      }
+      return (
+        <div className={styles.pvb}>
+          <SectionHead title={str(o.title) || "글 목록"} />
+          <div>{rows}</div>
+        </div>
+      );
+    }
     case "newsletter":
       return (
         <div className={styles.pvb}>

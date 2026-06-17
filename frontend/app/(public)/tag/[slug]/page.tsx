@@ -20,7 +20,6 @@ import {
   Box,
   RankList,
   TagCloud,
-  AdInline,
   AdBox,
   AdHalfpage,
 } from "@/components/public";
@@ -113,21 +112,10 @@ async function TagFeed({
       ) : (
         <>
           <div className="grid">
-            {posts.content.slice(0, 4).map((post) => (
+            {posts.content.map((post) => (
               <GCard key={post.id} post={post} />
             ))}
           </div>
-
-          {posts.content.length > 4 && (
-            <>
-              <AdInline />
-              <div className="grid">
-                {posts.content.slice(4).map((post) => (
-                  <GCard key={post.id} post={post} />
-                ))}
-              </div>
-            </>
-          )}
 
           <Pagination
             basePath={`/tag/${slug}`}
