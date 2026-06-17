@@ -1,24 +1,26 @@
 /*
- * 공개 영역 레이아웃 (T3.3 — 헤더·푸터·테마·전역 광고 슬롯 조립).
+ * 공개 영역 레이아웃 (T3.3 — 헤더·푸터·테마 조립).
  *
- * 순서: 테마 토큰 주입(ThemeScript FOUC + ThemeStyle 토큰) → 헤더 → 리더보드 광고
- *       → 페이지 본문(children) → Taboola 추천 → 푸터 → 모바일 sticky 하단 광고.
+ * 순서: 테마 토큰 주입(ThemeScript FOUC + ThemeStyle 토큰) → 헤더 → 페이지 본문(children) → 푸터.
  * 테마는 GET /api/theme → deriveTheme 로 라이트/다크 양쪽 토큰을 파생해 globals.css 를 덮어쓴다.
  * theme fetch 실패 시 globals.css 기본 토큰만으로 폴백(읽기 가용성).
+ *
+ * M20.1(#10): 전역 광고 슬롯(리더보드·Taboola·sticky 하단)은 더미 미노출 정책에 따라 제거.
+ * M20.3(#1): 푸터는 GET /api/footer DB 메뉴 그룹을 소비(getFooter, fetch 실패/빈 응답 시 기존 폴백).
  */
-import { getPublicSettings, getTheme } from "@/lib/api";
-import type { PublicBranding, PublicBusinessInfo, PublicSettingsDto } from "@/lib/types";
+import { getFooter, getPublicSettings, getTheme } from "@/lib/api";
+import type {
+  PublicBranding,
+  PublicBusinessInfo,
+  PublicFooterGroup,
+  PublicSettingsDto,
+} from "@/lib/types";
 import { DEFAULT_BRANDING } from "@/lib/site";
 import { deriveTheme, type DerivedTheme } from "@/lib/theme";
 import { ThemeScript } from "@/components/public/layout/ThemeScript";
 import { ThemeStyle } from "@/components/public/layout/ThemeStyle";
 import { SiteHeader } from "@/components/public/layout/SiteHeader";
 import { SiteFooter } from "@/components/public/layout/SiteFooter";
-import {
-  AdLeaderboard,
-  AdStickyFoot,
-  TaboolaWidget,
-} from "@/components/public/ads/AdSlot";
 import { SiteVerificationMeta } from "@/components/public/settings/HeadInjection";
 import { AnalyticsScripts } from "@/components/public/settings/AnalyticsScripts";
 import {
@@ -31,10 +33,11 @@ import { buildOrganizationLd, buildWebsiteLd } from "@/lib/seo/jsonld";
 export default async function PublicLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  // 테마·설정은 서로 독립적이라 병렬 fetch(allSettled)로 렌더 지연을 줄인다. 각자 실패해도 개별 폴백.
-  const [themeResult, settingsResult] = await Promise.allSettled([
+  // 테마·설정·푸터는 서로 독립적이라 병렬 fetch(allSettled)로 렌더 지연을 줄인다. 각자 실패해도 개별 폴백.
+  const [themeResult, settingsResult, footerResult] = await Promise.allSettled([
     getTheme(),
     getPublicSettings(),
+    getFooter(),
   ]);
 
   // theme API 실패 — globals.css 기본 토큰 사용.
@@ -48,6 +51,10 @@ export default async function PublicLayout({
   // 브랜드·사업자 정보(M9) — settings 누락·fetch 실패 시 정적 폴백/표기 생략.
   const branding: PublicBranding = settings?.branding ?? DEFAULT_BRANDING;
   const businessInfo: PublicBusinessInfo | null = settings?.businessInfo ?? null;
+
+  // 푸터 DB 메뉴(M20.3) — fetch 실패 시 null → SiteFooter 가 기존 하드코딩 컬럼으로 폴백.
+  const footerGroups: PublicFooterGroup[] | null =
+    footerResult.status === "fulfilled" ? footerResult.value : null;
 
   return (
     <>
@@ -71,19 +78,13 @@ export default async function PublicLayout({
 
       <SiteHeader branding={branding} />
 
-      <div className="wrap" style={{ paddingTop: 18 }}>
-        <AdLeaderboard />
-      </div>
-
       {children}
 
-      <div className="wrap">
-        <TaboolaWidget />
-      </div>
-
-      <SiteFooter branding={branding} businessInfo={businessInfo} />
-
-      <AdStickyFoot />
+      <SiteFooter
+        branding={branding}
+        businessInfo={businessInfo}
+        footerGroups={footerGroups}
+      />
 
       {settings && <BodyRawInjection bodyScripts={settings.bodyScripts} />}
     </>

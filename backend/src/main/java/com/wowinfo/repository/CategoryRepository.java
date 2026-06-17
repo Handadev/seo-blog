@@ -20,6 +20,21 @@ public interface CategoryRepository extends ReactiveCrudRepository<Category, Lon
      */
     Flux<Category> findAllByOrderBySortOrderAscIdAsc();
 
+    /**
+     * 발행된 리뷰(type=REVIEW AND status=PUBLISHED)가 1건 이상 있는 카테고리만 — sort_order, id 정렬 (M22).
+     * 리뷰 허브 탭을 데이터 기반으로 구성하기 위한 조회. 리뷰=글 유형(REVIEW)이지 카테고리가 아니므로(X-32)
+     * 스키마 변경 없이 post 의 DISTINCT category_id 로 좁힌다. 발행 리뷰가 없으면 빈 결과.
+     */
+    @Query("""
+            SELECT c.* FROM category c
+            WHERE c.id IN (
+                SELECT DISTINCT p.category_id FROM post p
+                WHERE p.type = 'REVIEW' AND p.status = 'PUBLISHED'
+            )
+            ORDER BY c.sort_order ASC, c.id ASC
+            """)
+    Flux<Category> findCategoriesWithPublishedReviews();
+
     // ── 관리 API(T7.1, worker-taxonomy 소유) 커스텀 메서드 ──
 
     /** slug 중복 검사(생성 시) — 409 판정용. */

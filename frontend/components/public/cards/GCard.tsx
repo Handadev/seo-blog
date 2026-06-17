@@ -20,6 +20,8 @@ export function GCard({ post }: { post: PostSummary }) {
           ratio="16-9"
           type={post.type}
           categoryColor={post.category.color}
+          focusX={post.coverFocusX}
+          focusY={post.coverFocusY}
         />
       </Link>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

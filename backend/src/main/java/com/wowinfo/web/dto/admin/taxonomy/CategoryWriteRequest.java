@@ -1,5 +1,7 @@
 package com.wowinfo.web.dto.admin.taxonomy;
 
+import com.wowinfo.domain.jsonb.HomeLayoutBlock;
+
 import java.util.List;
 
 /**
@@ -14,6 +16,7 @@ import java.util.List;
  * @param sortOrder   정렬 순서(미지정 시 0)
  * @param description 히어로 설명문(nullable, ≤300자)
  * @param subTags     서브탭 큐레이션 태그 slug 배열(nullable → 빈 배열, 미존재 slug 제거)
+ * @param layout      카테고리별 레이아웃 블록 배열(M20.2, nullable → 빈 배열). 홈빌더와 동일 블록 검증(type·opts 화이트리스트)
  */
 public record CategoryWriteRequest(
         String slug,
@@ -21,5 +24,6 @@ public record CategoryWriteRequest(
         String color,
         Integer sortOrder,
         String description,
-        List<String> subTags) {
+        List<String> subTags,
+        List<HomeLayoutBlock> layout) {
 }

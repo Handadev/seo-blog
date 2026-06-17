@@ -18,6 +18,8 @@ import type {
   PageResponse,
   PostDetail,
   PostSummary,
+  PublicFooterGroup,
+  PublicPage,
   PublicSettingsDto,
   RedirectResultDto,
   SearchParams,
@@ -183,6 +185,22 @@ export function getCategories(
   });
 }
 
+// ── 리뷰 카테고리 (M22) ────────────────────────────────────────
+
+/**
+ * 발행된 리뷰를 가진 카테고리만 — 리뷰 허브 탭 데이터(M22). 비페이징 래퍼.
+ * 리뷰 발행/회수 시 무효화되도록 'posts'(리뷰=글 유형 REVIEW)·'category:all'(카테고리 변경) 태그로 묶는다.
+ */
+export function getReviewCategories(
+  opts: ApiFetchOptions = {},
+): Promise<ContentResponse<CategoryDto>> {
+  return apiGet<ContentResponse<CategoryDto>>(`/api/reviews/categories`, {
+    tags: ["posts", "category:all"],
+    revalidate: REVALIDATE_DEFAULT,
+    ...opts,
+  });
+}
+
 // ── 인기 태그 (§4.9) ───────────────────────────────────────────
 
 export interface TagListParams {
@@ -246,6 +264,46 @@ export function getPublicSettings(
     revalidate: REVALIDATE_DEFAULT,
     ...opts,
   });
+}
+
+// ── 푸터 하이브리드 CMS (M20.3) ────────────────────────────────
+
+/**
+ * 공개 푸터 메뉴 — DB 그룹 구조([{title,links:[{label,href}]}]). 순서는 백엔드 정렬.
+ * 푸터/페이지 변경 시 백엔드가 'footer' 태그를 무효화하고, 시간기반 fallback(5분)도 둔다.
+ * fetch 실패·빈 응답은 호출측(layout)이 .catch 로 흡수해 기존 하드코딩 폴백으로 degrade.
+ */
+export function getFooter(
+  opts: ApiFetchOptions = {},
+): Promise<PublicFooterGroup[]> {
+  return apiGet<PublicFooterGroup[]>(`/api/footer`, {
+    tags: ["footer"],
+    revalidate: REVALIDATE_DEFAULT,
+    ...opts,
+  });
+}
+
+/**
+ * 동적 커스텀 페이지 — {slug,title,body}. body 는 백엔드 1차 살균 HTML(라우트가 ProseBody 2차 살균).
+ * 미존재·미발행은 404 → null 로 반환해 라우트가 notFound() 처리(상세 404 폴백과 동형).
+ * 태그 'page:{slug}'(해당 페이지 무효화에 묶임) + 시간기반 5분 fallback.
+ */
+export async function getPage(
+  slug: string,
+  opts: ApiFetchOptions = {},
+): Promise<PublicPage | null> {
+  try {
+    return await apiGet<PublicPage>(`/api/pages/${encodeURIComponent(slug)}`, {
+      tags: [`page:${slug}`, "footer"],
+      revalidate: REVALIDATE_DEFAULT,
+      ...opts,
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
 }
 
 // ── slug 리다이렉트 (§4.10) ────────────────────────────────────

@@ -31,6 +31,8 @@ export const DEFAULT_BRANDING: PublicBranding = {
   monogram: "W",
   logoUrl: null,
   faviconUrl: null,
+  reviewNavEnabled: true,
+  reviewNavLabel: "리뷰",
 };
 
 /** 기본 메타 설명(폴백). branding.description 미설정·fetch 실패 시 getSiteDescription 이 이 상수로 폴백. */

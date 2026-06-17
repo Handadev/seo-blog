@@ -28,6 +28,8 @@ public record PostDetail(
         String body,
         String coverImage,
         String coverImageAlt,
+        Integer coverFocusX,
+        Integer coverFocusY,
         CategoryDto category,
         List<TagDto> tags,
         AuthorPublicDto author,

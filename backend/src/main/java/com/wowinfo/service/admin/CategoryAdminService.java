@@ -2,6 +2,8 @@ package com.wowinfo.service.admin;
 
 import com.wowinfo.domain.Category;
 import com.wowinfo.domain.Tag;
+import com.wowinfo.domain.jsonb.HomeLayoutBlock;
+import com.wowinfo.domain.jsonb.LayoutBlocks;
 import com.wowinfo.domain.jsonb.StringList;
 import com.wowinfo.domain.projection.IdCount;
 import com.wowinfo.repository.CategoryRepository;
@@ -42,15 +44,18 @@ public class CategoryAdminService {
     private final TagRepository tagRepository;
     private final CacheInvalidationService cacheInvalidation;
     private final TransactionalOperator tx;
+    private final LayoutBlockValidator blockValidator;
 
     public CategoryAdminService(CategoryRepository categoryRepository,
                                 TagRepository tagRepository,
                                 CacheInvalidationService cacheInvalidation,
-                                TransactionalOperator tx) {
+                                TransactionalOperator tx,
+                                LayoutBlockValidator blockValidator) {
         this.categoryRepository = categoryRepository;
         this.tagRepository = tagRepository;
         this.cacheInvalidation = cacheInvalidation;
         this.tx = tx;
+        this.blockValidator = blockValidator;
     }
 
     /**
@@ -81,6 +86,7 @@ public class CategoryAdminService {
                                         .sortOrder(req.sortOrder() == null ? 0 : req.sortOrder())
                                         .description(emptyToNull(req.description()))
                                         .subTags(new StringList(subTags))
+                                        .layout(layoutOf(req))
                                         .build();
                                 return categoryRepository.save(category);
                             })
@@ -110,6 +116,7 @@ public class CategoryAdminService {
                                                 ? existing.getSortOrder() : req.sortOrder());
                                         existing.setDescription(emptyToNull(req.description()));
                                         existing.setSubTags(new StringList(subTags));
+                                        existing.setLayout(layoutOf(req));
                                         return categoryRepository.save(existing);
                                     })
                                     .as(tx::transactional);
@@ -188,12 +195,12 @@ public class CategoryAdminService {
         return withCount(c, counts.getOrDefault(c.getId(), 0L));
     }
 
-    /** Category + 글 수 → AdminCategoryDto. CategoryMapper 와 동일 필드 매핑 + postCount. */
+    /** Category + 글 수 → AdminCategoryDto. CategoryMapper 와 동일 필드 매핑(layout 포함) + postCount. */
     private static AdminCategoryDto withCount(Category c, long postCount) {
         CategoryDto base = CategoryMapper.toDto(c);
         return new AdminCategoryDto(
                 base.id(), base.slug(), base.name(), base.color(),
-                base.sortOrder(), base.description(), base.subTags(), postCount);
+                base.sortOrder(), base.description(), base.subTags(), base.layout(), postCount);
     }
 
     /**
@@ -238,6 +245,14 @@ public class CategoryAdminService {
         if (req.description() != null && req.description().length() > DESCRIPTION_MAX) {
             throw validation(Map.of("description", "300자를 초과할 수 없습니다."));
         }
+        // 카테고리 레이아웃 블록 — 홈빌더와 동일 검증(type allowlist·opts 화이트리스트). null/빈은 통과.
+        blockValidator.validate(req.layout(), "layout");
+    }
+
+    /** 요청 layout(nullable) → LayoutBlocks 카리어. null/빈이면 빈 carrier. 검증은 {@link #validate} 가 선행. */
+    private static LayoutBlocks layoutOf(CategoryWriteRequest req) {
+        List<HomeLayoutBlock> blocks = req.layout();
+        return (blocks == null || blocks.isEmpty()) ? LayoutBlocks.empty() : new LayoutBlocks(blocks);
     }
 
     private static String emptyToNull(String s) {

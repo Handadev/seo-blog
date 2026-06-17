@@ -169,6 +169,37 @@ export function BrandTab({ value, onChange }: BrandTabProps) {
 
       <div className="bd-hr" style={{ margin: "18px 0" }} />
 
+      {/* 리뷰 메뉴 (M22) — 헤더 '리뷰' 항목 노출 토글 + 이름. 미설정 시 기본 노출·"리뷰". */}
+      <div className="field">
+        <label className="label">리뷰 메뉴</label>
+        <label
+          className="flex items-center"
+          style={{ gap: 8, cursor: "pointer", marginBottom: 10 }}
+        >
+          <input
+            type="checkbox"
+            checked={value.reviewNavEnabled ?? true}
+            onChange={(e) => onChange({ reviewNavEnabled: e.target.checked })}
+            aria-label="헤더에 리뷰 메뉴 노출"
+          />
+          <span>헤더에 리뷰 메뉴를 노출합니다.</span>
+        </label>
+        <input
+          className="input"
+          maxLength={20}
+          placeholder="리뷰"
+          value={value.reviewNavLabel ?? ""}
+          onChange={(e) => onChange({ reviewNavLabel: e.target.value })}
+          aria-label="리뷰 메뉴 이름"
+          disabled={!(value.reviewNavEnabled ?? true)}
+        />
+        <p className="hint">
+          헤더 메뉴에 표시할 이름입니다(예: 체험기). 비우면 기본값 “리뷰”를 사용합니다. 최대 20자.
+        </p>
+      </div>
+
+      <div className="bd-hr" style={{ margin: "18px 0" }} />
+
       {/* 로고 형식 */}
       <div className="field">
         <label className="label">로고 형식</label>

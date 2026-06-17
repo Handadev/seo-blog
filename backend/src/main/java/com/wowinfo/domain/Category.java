@@ -1,5 +1,6 @@
 package com.wowinfo.domain;
 
+import com.wowinfo.domain.jsonb.LayoutBlocks;
 import com.wowinfo.domain.jsonb.StringList;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -44,4 +45,14 @@ public class Category {
     @Column("sub_tags")
     @Builder.Default
     private StringList subTags = StringList.empty();
+
+    /**
+     * 카테고리별 공개 레이아웃 블록 배열(M20.2) — 홈빌더({@code home_layout})와 동형의 {@code [{type,enabled,opts}]}.
+     * <p>
+     * non-null 기본값 보장 — {@code sub_tags} 와 동일 이유(null 이면 컨버터 미호출 → SQL NULL → NOT NULL 위반).
+     * 빈 carrier 면 공개 카테고리 페이지가 현행 기본(글 그리드)으로 폴백한다.
+     */
+    @Column("layout")
+    @Builder.Default
+    private LayoutBlocks layout = LayoutBlocks.empty();
 }

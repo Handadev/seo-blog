@@ -46,6 +46,10 @@ export interface PostFormState {
   authorName: string;
   coverImage: string;
   coverImageAlt: string;
+  /** 커버 포커스 지점 X(0~100 정수, M21.3) — null=중앙(50). object-position 가로. */
+  coverFocusX: number | null;
+  /** 커버 포커스 지점 Y(0~100 정수, M21.3) — null=중앙(50). object-position 세로. */
+  coverFocusY: number | null;
   // SEO
   metaTitle: string;
   metaDescription: string;
@@ -72,6 +76,8 @@ export function emptyForm(): PostFormState {
     authorName: "",
     coverImage: "",
     coverImageAlt: "",
+    coverFocusX: null,
+    coverFocusY: null,
     metaTitle: "",
     metaDescription: "",
     ogImage: "",

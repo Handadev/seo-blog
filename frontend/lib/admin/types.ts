@@ -160,6 +160,10 @@ export interface AdminPostDetail {
   authorName: string | null;
   coverImage: string;
   coverImageAlt: string;
+  /** 커버 포커스 지점 X(0~100 정수, M21.3) — null 이면 중앙(50). */
+  coverFocusX: number | null;
+  /** 커버 포커스 지점 Y(0~100 정수, M21.3) — null 이면 중앙(50). */
+  coverFocusY: number | null;
   /** ISO-8601 UTC, nullable. */
   publishedAt: string | null;
   /** ISO-8601 UTC. */
@@ -206,6 +210,10 @@ export interface PostWriteRequest {
   layout?: PostLayout;
   coverImage?: string;
   coverImageAlt?: string;
+  /** 커버 포커스 지점 X(0~100 정수, M21.3) — null=중앙(50). */
+  coverFocusX?: number | null;
+  /** 커버 포커스 지점 Y(0~100 정수, M21.3) — null=중앙(50). */
+  coverFocusY?: number | null;
   tagIds?: number[];
   tagNames?: string[];
   /** ISO-8601 UTC — 예약 발행 시각(미래값이면 백엔드가 SCHEDULED 로 파생). */

@@ -27,6 +27,12 @@ export interface CategoryDto {
   description: string | null;
   /** 서브탭 큐레이션 태그 slug 배열, 기본 []. (X-23) */
   subTags: string[];
+  /**
+   * 카테고리별 공개 레이아웃 블록(M20.2). 홈빌더와 동일한 HomeLayoutBlock 형태.
+   * 빈 배열([])이면 현행 기본 렌더(글 그리드·서브탭·사이드바). 비어있지 않으면
+   * 홈처럼 블록을 순서대로 렌더하되, 블록 opts.category 미지정 시 이 카테고리 slug 를 주입한다.
+   */
+  layout: HomeLayoutBlock[];
 }
 
 /** Tag 응답 (api-spec §2.5 / TagDto). */
@@ -107,6 +113,10 @@ export interface PostSummary {
   category: CategoryDto;
   coverImage: string;
   coverImageAlt: string;
+  /** 커버 포커스 지점 X(0~100%, M21.3) — null 이면 중앙(50). */
+  coverFocusX: number | null;
+  /** 커버 포커스 지점 Y(0~100%, M21.3) — null 이면 중앙(50). */
+  coverFocusY: number | null;
   readMinutes: number;
   /** 영속분 스냅샷(표시 버퍼 가산은 M5). */
   viewCount: number;
@@ -131,6 +141,10 @@ export interface PostDetail {
   body: string;
   coverImage: string;
   coverImageAlt: string;
+  /** 커버 포커스 지점 X(0~100%, M21.3) — null 이면 중앙(50). object-position 가로. */
+  coverFocusX: number | null;
+  /** 커버 포커스 지점 Y(0~100%, M21.3) — null 이면 중앙(50). object-position 세로. */
+  coverFocusY: number | null;
   category: CategoryDto;
   tags: TagDto[];
   author: AuthorPublicDto;
@@ -236,6 +250,10 @@ export interface PublicBranding {
   monogram: string | null;
   logoUrl: string | null;
   faviconUrl: string | null;
+  /** 공개 헤더 '리뷰' 항목 노출 여부(M22). 백엔드가 기본 true 로 정규화해 내려준다. */
+  reviewNavEnabled: boolean;
+  /** 공개 헤더 '리뷰' 항목 라벨(M22, ≤20자). 백엔드가 기본 "리뷰" 로 정규화해 내려준다. */
+  reviewNavLabel: string;
 }
 
 /**
@@ -267,6 +285,31 @@ export interface PublicSettingsDto {
   bodyScripts: string[];
   adsenseCode: string | null;
   adsTxt: string | null;
+}
+
+// ── 푸터 하이브리드 CMS (M20.3 / GET /api/footer·/api/pages/{slug}) ──
+
+/** 공개 푸터 링크 — DB 메뉴 그룹 내 한 줄. href 는 내부(/p/{slug}·/category/...)·외부 모두 가능. */
+export interface PublicFooterLink {
+  label: string;
+  href: string;
+}
+
+/** 공개 푸터 그룹 — 대분류 제목 + 링크 목록(순서는 백엔드 정렬). */
+export interface PublicFooterGroup {
+  title: string;
+  links: PublicFooterLink[];
+}
+
+/**
+ * 페이지 (GET /api/pages/{slug}) — 커스텀 페이지(/p/{slug}) + 시스템 페이지(about/terms/
+ * privacy/contact/affiliate, M21.2 CMS 전환) 공통. body 는 백엔드가 토큰 치환·1차 살균한
+ * 신뢰 HTML(공개 라우트가 ProseBody 로 2차 살균 후 렌더). 시스템 페이지는 기존 URL 유지.
+ */
+export interface PublicPage {
+  slug: string;
+  title: string;
+  body: string;
 }
 
 /** 검색 정렬(api-spec §4.6) — relevance(ILIKE 매칭도)·latest·popular. */

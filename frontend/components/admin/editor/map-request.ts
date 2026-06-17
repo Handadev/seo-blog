@@ -61,6 +61,9 @@ export function buildWriteRequest(
     layout: form.layout,
     coverImage: form.coverImage || undefined,
     coverImageAlt: form.coverImageAlt || undefined,
+    // 커버 포커스 지점(M21.3) — 좌표만 저장(복사본 미생성). 커버 없으면 null(중앙 폴백).
+    coverFocusX: form.coverImage ? form.coverFocusX : null,
+    coverFocusY: form.coverImage ? form.coverFocusY : null,
     // 글별 작성자명 override(M19.8) — 미입력("")은 null(계정 display_name 폴백).
     authorName: form.authorName.trim() || null,
     tagNames: form.tags,
@@ -112,6 +115,9 @@ export function detailToForm(d: AdminPostDetail): PostFormState {
     authorName: d.authorName ?? "",
     coverImage: d.coverImage ?? "",
     coverImageAlt: d.coverImageAlt ?? "",
+    // 커버 포커스 지점 프리필(M21.3) — null 이면 중앙(피커가 50/50 표시).
+    coverFocusX: d.coverFocusX ?? null,
+    coverFocusY: d.coverFocusY ?? null,
     metaTitle: d.metaTitle ?? "",
     metaDescription: d.metaDescription ?? "",
     ogImage: d.ogImage ?? "",

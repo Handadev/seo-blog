@@ -21,6 +21,8 @@ export function PostCard({ post }: { post: PostSummary }) {
           ratio="4-3"
           type={post.type}
           categoryColor={post.category.color}
+          focusX={post.coverFocusX}
+          focusY={post.coverFocusY}
         />
       </Link>
       <div className="post-body">

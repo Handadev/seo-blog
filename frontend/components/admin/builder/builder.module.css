@@ -530,3 +530,28 @@
   background: var(--surface);
   border: 1px solid var(--border);
 }
+
+/* ── 카테고리 레이아웃 빌더(M20.2 — 모달 내 컴팩트 변형) ───────────────
+ * 홈빌더는 좌(블록 스택)/우(미리보기) 2열이지만, 모달은 폭이 좁아 세로 스택으로 둔다.
+ * blockList·blockEmpty·previewPaneHead·paneTitle 은 홈빌더 클래스를 그대로 재사용한다. */
+.catBuilder {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.catBuilderHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.catBuilderHint {
+  font-size: 12.5px;
+  color: var(--text-faint);
+  line-height: 1.5;
+}
+.catPreview {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}

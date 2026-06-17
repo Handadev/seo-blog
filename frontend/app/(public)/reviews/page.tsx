@@ -10,7 +10,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getCategories, getPosts, getTags } from "@/lib/api";
+import { getReviewCategories, getPosts, getTags } from "@/lib/api";
 import type { CategoryDto, PageResponse, PostSummary } from "@/lib/types";
 import { SITE_URL, getSiteName } from "@/lib/site";
 import { buildListMetadata } from "@/lib/seo/metadata";
@@ -19,7 +19,6 @@ import {
   Box,
   RankList,
   TagCloud,
-  AdSkyscraper,
   AdInline,
   AdBox,
   AdHalfpage,
@@ -56,8 +55,8 @@ export default async function ReviewsPage({
 }: {
   searchParams: Promise<{ category?: string; sort?: string; page?: string }>;
 }) {
-  // 카테고리 필터 탭 — searchParams 비의존이라 정적 쉘에서 읽는다.
-  const { content: categories } = await getCategories().catch(() => ({
+  // 카테고리 필터 탭 — 발행된 리뷰가 있는 카테고리만(M22). searchParams 비의존이라 정적 쉘에서 읽는다.
+  const { content: categories } = await getReviewCategories().catch(() => ({
     content: [] as CategoryDto[],
   }));
   const tabs: ReviewTab[] = [{ slug: "", name: "전체" }, ...categories];
@@ -71,11 +70,7 @@ export default async function ReviewsPage({
         <ReviewTabs tabs={tabs} />
       </div>
 
-      <main className="wrap layout">
-        <aside className="ad-rail">
-          <AdSkyscraper />
-        </aside>
-
+      <main className="wrap layout no-ad-rail">
         <Suspense fallback={<GridSkeleton />}>
           {/* category/sort/page 쿼리 의존 — searchParams 는 이 경계 안에서만 await(동적). */}
           <ReviewFeed searchParams={searchParams} />

@@ -41,6 +41,12 @@ import {
 } from "@/lib/admin/categories";
 import { listTags, type AdminTag } from "@/lib/admin/tags";
 import { slugify } from "@/lib/admin/slug";
+import {
+  toAdminBlocks,
+  toWireBlocks,
+  type AdminHomeBlock,
+} from "@/lib/admin/home-layout";
+import { LayoutBuilder } from "@/components/admin/builder/LayoutBuilder";
 import styles from "./categories.module.css";
 
 /** 추가 모달 색상 프리셋(oklch). 레퍼런스 스와치와 동형. */
@@ -63,6 +69,8 @@ interface FormState {
   sortOrder: string;
   description: string;
   subTags: string[];
+  /** 카테고리 레이아웃 빌더 블록(M20.2 — uid 포함). 빈 배열이면 공개 기본 렌더. */
+  layout: AdminHomeBlock[];
 }
 
 const EMPTY_FORM: FormState = {
@@ -73,6 +81,7 @@ const EMPTY_FORM: FormState = {
   sortOrder: "",
   description: "",
   subTags: [],
+  layout: [],
 };
 
 export default function AdminCategoriesPage() {
@@ -146,6 +155,8 @@ export default function AdminCategoriesPage() {
       sortOrder: String(c.sortOrder),
       description: c.description ?? "",
       subTags: [...c.subTags],
+      // 응답 layout(HomeLayoutBlock[])을 빌더용(uid 부여)으로. 미지/[]는 빈 빌더.
+      layout: toAdminBlocks(c.layout ?? []),
     });
     setFieldErr({});
     setModalOpen(true);
@@ -194,6 +205,8 @@ export default function AdminCategoriesPage() {
       sortOrder: Number.isFinite(sortNum) ? sortNum : 0,
       description: form.description.trim() || null,
       subTags: form.subTags,
+      // 빌더 블록 → 와이어(uid 제거). 빈 배열이면 공개 기본 렌더.
+      layout: toWireBlocks(form.layout),
     };
 
     setSaving(true);
@@ -458,10 +471,11 @@ export default function AdminCategoriesPage() {
         </div>
       </main>
 
-      {/* 추가/편집 모달 */}
+      {/* 추가/편집 모달 — 레이아웃 빌더를 담아 wide */}
       <Modal
         open={modalOpen}
         onClose={closeModal}
+        wide
         title={editing ? "카테고리 편집" : "카테고리 추가"}
         footer={
           <>
@@ -615,6 +629,20 @@ export default function AdminCategoriesPage() {
               })}
             </div>
           )}
+        </div>
+
+        <div className="field">
+          <label className="label">
+            카테고리 레이아웃{" "}
+            <span className="faint" style={{ fontWeight: 500 }}>
+              (선택 — 비우면 기본 글 목록)
+            </span>
+          </label>
+          <LayoutBuilder
+            blocks={form.layout}
+            onChange={(layout) => setForm((f) => ({ ...f, layout }))}
+            categories={rows ?? []}
+          />
         </div>
       </Modal>
 

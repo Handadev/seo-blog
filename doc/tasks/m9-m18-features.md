@@ -326,7 +326,9 @@
 
 ---
 
-## M20 — 공개면/구조 묶음 (Phase 2)  ⬜ 계획
+## M20 — 공개면/구조 묶음 (Phase 2)  ✅ 코드 완료(검증됨·실배포 E2E 권장)
+
+> **완료 요약(2026-06-16, team 3워커·opus — be-m20/fe-public/fe-category + 리드 ad-rail 정리 + bounded fix)**: 광고 더미 제거·카테고리별 레이아웃(V6)·푸터 하이브리드 CMS(V7). **검증 중 code-reviewer가 푸터 관리자 FE↔BE 계약 5 BLOCKER 적발**(공개 계약만 고정·관리 API DTO 형태 미고정이 원인 — 링크 pageSlug/externalHref·reorder `{ids}`·/links/order·그룹/링크 분리조회·href필드). **BE를 권위(테스트로 잠김)로 FE 정합**(footer.ts·footer/page.tsx 재작성). 이중 XSS 방어: FE SiteFooter `classifyHref`(unsafe 비링크 강등)+BE externalHref 스킴 allowlist(+테스트). **검증**: 백엔드 350 tests green·프론트 tsc 0·next build green(32/32)·verifier PASS·security LOW(0 blocking)·code-review 5 blocker→수정 후 0. ⚠️ 교훈: 멀티레인은 **공개뿐 아니라 관리 API DTO 형태까지** 사전 고정해야(BE/FE 각자 green이 통합 보장 못함). **잔여**: 실배포 E2E(푸터/페이지 CRUD·드래그·/p/ 공개·카테고리 레이아웃 시각)는 운영자.
 
 > **출처**: 운영자 피드백(2026-06-16) 항목 #1·2·10. **PR 3건 분할**.
 > - **PR D — 홈/공개 광고 더미 제거(프론트 only)**: M20.1
@@ -340,19 +342,74 @@
 
 ### M20.1 (#10) 홈/공개 광고 더미 미노출 — S · PR D
 - **작업**: `AdSlot.tsx` 더미 placeholder(AdLeaderboard/Skyscraper/Inline/Box/Halfpage/StickyFoot/TaboolaWidget)를 전 공개 페이지에서 미노출(렌더 null 또는 호출부 제거). 직접판매 `AdBlock`은 유지. 레이아웃 공백 정리(빈 레일/사이드바 깨짐 0).
-- **AC**: [ ] 공개 전 화면 더미 광고 미노출 · [ ] AdBlock 정상 · [ ] 레이아웃 깨짐 0 · [ ] build green
+- **AC**: [x] 공개 전 화면 더미 광고 미노출(AdSlot 7종 null·전 페이지 no-ad-rail) · [x] AdBlock 정상 · [x] 레이아웃 깨짐 0(.no-ad-rail 2컬럼) · [x] build green
 
 ### M20.2 (#2) 카테고리별 레이아웃 빌더 — M~L · PR E · **Flyway V6**
 - **작업**: `V6__category_layout.sql` — `category.layout JSONB NOT NULL DEFAULT '[]'`. 백엔드 `CategoryAdminService`/Controller에 layout PUT·블록 검증(홈빌더 로직 재사용). 관리자 카테고리 편집에 레이아웃 빌더 UI(홈빌더 컴포넌트 재사용). 공개 카테고리 페이지: layout 있으면 블록 렌더, 없으면 현행 기본(글 그리드).
-- **AC**: [ ] 카테고리별 레이아웃 저장·공개 반영 · [ ] 빈 layout 폴백 정상 · [ ] 블록 검증(허용 opts) · [ ] 백엔드 tests green
+- **AC**: [x] 카테고리별 레이아웃 저장·공개 반영(layout 계약 정합) · [x] 빈 layout 폴백 정상(현행 기본) · [x] 블록 검증(LayoutBlockValidator 홈빌더 공유) · [x] 백엔드 tests green
 
 ### M20.3 (#1) 푸터 하이브리드 CMS — L · PR F · **Flyway V7**
 - **작업**: `V7__footer_pages.sql` — 푸터 메뉴 그룹/링크(대분류+순서) + 일반 페이지(`page`: slug·title·body html·순서) 모델. 백엔드 CRUD·순서변경·살균(본문). 관리자 UI(그룹/페이지 추가·드래그 순서·에디터). 공개 푸터가 DB 메뉴 렌더, 동적 페이지 라우트(`/[page-slug]`). **법적/이용약관/개인정보 페이지는 코드 유지**(현행 동적주입). `lib/site-constants.ts` 하드코딩 푸터 링크 → DB 소비로 전환.
-- **AC**: [ ] 관리자에서 대분류·하위페이지 추가/순서변경 · [ ] 공개 푸터·페이지 반영 · [ ] 법적 페이지 무영향 · [ ] 살균 통과 · [ ] 백엔드 tests green
+- **AC**: [x] 관리자에서 대분류·하위페이지 추가/순서변경(FE↔BE 계약 정합 — 5 blocker 수정) · [x] 공개 푸터·페이지 반영(/p/{slug}) · [x] 법적 페이지 무영향(코드 유지·/p/ 프리픽스) · [x] 살균 통과(page.body 이중·externalHref 스킴검증) · [x] 백엔드 tests green · [ ] 실배포 CRUD·드래그 E2E(운영자)
 
 ### M20.4 [검증] — S
 - **작업**: 독립 verifier + code-reviewer(+security: 푸터 페이지 본문 살균·카테고리 layout 주입). 마이그레이션 V6/V7 적용 확인. 전 테스트 green.
-- **AC**: [ ] verifier APPROVE · [ ] code-review 0 blocker · [ ] 마이그레이션 정상 · [ ] 전 테스트 green
+- **AC**: [x] verifier PASS · [x] code-review 0 blocker(5건 적발→수정) · [x] 마이그레이션 V6/V7 정상 적용 · [x] 전 테스트 green(BE 350·FE tsc/build)
 
 ---
 
+## M21 — M20 후속(푸터 시드·법적/소개 페이지 CMS화·커버 개선)  ✅ 코드 완료(검증됨·실배포 시각확인 권장)
+
+> **완료 요약(2026-06-16, team 3워커·opus 동기병렬 — be-m21/fe-pages/fe-cover + bounded fix)**: V8 푸터 시드·V9 시스템페이지+토큰·V10 커버포커스. **검증 중 code-reviewer가 2건 적발**: ① [BLOCKER] BE `PostSummary`에 coverFocusX/Y 누락 → 목록 카드(4:3·16:9)에서 포커스 무시(상세만 동작) — **M20 5-blocker와 동일 패턴**(각자 green이 통합 보장 못함, M21.4 경고대로). ② [HIGH] `CmsLegalPage` 자체 lp-head + 시드 body lp-head 중복 → 5페이지 제목 2번. **bounded fix**: PostSummary record+PostMapper.toSummary에 coverFocus 추가(목록 emit 라이브 확인)·CmsLegalPage가 body의 lp-head만 쓰고 .prose 대신 중립 래퍼(.legal-page가 타이포 전담)·stale 주석. **검증**: 백엔드 360+tests green·프론트 tsc 0·M21 변경파일 eslint 클린·security APPROVE(토큰 Entities.escape·시스템페이지 서버가드·object-position 숫자만, 0 blocking)·재검 후 0 blocker. 스모크: footer 3그룹·pages 토큰치환({{ 잔여 0)·5라우트 200·/about h1 1개·/api/posts coverFocus emit. **잔여**: 실배포 시각확인(5페이지 디자인·커버 포커스 4:3/16:9).
+
+> **출처**: 운영자 라이브 확인 피드백(2026-06-16). M20 푸터/페이지 CMS·커버 크롭 사용 중 발견한 3가지.
+>
+> **결정 로그(2026-06-16 의논 확정)**:
+> - **푸터 all-or-nothing 폴백 문제**: DB 그룹이 1개라도 생기면 기존 하드코딩 컬럼(콘텐츠·회사·이용안내)을 통째로 대체 → 그룹 추가 시 기존 메뉴 소멸. **해결: 기존 3컬럼을 DB 시드(V8)** → 처음부터 /admin/footer에서 전부 관리(추가=대체 아님). 콘텐츠 컬럼=**풀 수동 관리**(V2 기본 카테고리 car/it/news+리뷰 시드, 신규 카테고리 자동반영 아님 — 운영자 결정).
+> - **법적/소개 페이지 코드 유지의 재배포 비용**: about/terms/privacy/contact/affiliate가 코드라 문구 수정마다 재배포 필요. **결정: CMS 전환 + 사업자정보 토큰**. **URL 유지**(/about·/terms… 그대로 — AdSense 심사·법적 캐노니컬·외부참조 SEO 안정성. /p/ 이전 비채택). 코드 라우트는 얇은 렌더러로 전환해 고정 slug의 CMS 페이지를 불러와 렌더. 사업자정보(개인정보책임자·이메일 등)는 본문 **`{{토큰}}`**으로 렌더 시 settings에서 치환 → 무재배포 편집 + 동적 주입 둘 다.
+> - **커버 라이브러리 선택 크롭**: 라이브러리 이미지를 크롭해 새 파일로 구우면 복사본 누적. **결정 B: 포커스 지점(focal point) — 복사본 없이 글에 좌표만 저장**, 공개 `object-position` 적용(다비율 자동). "변경(업로드)"은 기존대로 실제 크롭(새 파일=그 글 커버). 커버는 16:9(상세·그리드)·4:3(작은 카드) 다비율 표시 — 안내 문구로 명시.
+
+### M21.1 (푸터 시드) 기본 푸터 메뉴 DB 시드 — XS · **Flyway V8**
+- **작업**: `V8__seed_footer.sql`(작성됨) — footer_group/footer_link에 콘텐츠(car/it/news+리뷰)·회사(소개/문의)·이용안내(약관/개인정보/제휴) 시드. 링크는 코드 라우트를 external_href(내부경로)로. SiteFooter 코드 변경 불필요(DB 채워지면 폴백 자동 해제·추가는 append).
+- **AC**: [x] 시드 적용 후 /admin/footer에 3컬럼 노출·편집/순서변경(스모크: GET /api/footer 3그룹) · [x] 그룹 추가가 기존 대체 안 함 · [x] 공개 푸터 정상
+
+### M21.2 (페이지 CMS) 법적/소개 5페이지 CMS 전환 + 사업자정보 토큰 — L · **Flyway V9**
+- **작업(BE)**: `page.system` 컬럼(예약 페이지·삭제/슬러그변경 금지) + **5페이지 현재 내용 HTML 시드**(about/terms/privacy/contact/affiliate, 법적 내용 정확 보존). 토큰 치환 서비스 — `{{siteName}}`·`{{companyName}}`·`{{ceo}}`·`{{bizRegNo}}`·`{{email}}`·`{{phone}}`·`{{address}}`·`{{privacyOfficer}}`·`{{mailOrderNo}}` 등을 settings(branding·businessInfo)에서 렌더 시 치환(텍스트 이스케이프). 시스템 페이지 삭제/슬러그변경 가드(409/422).
+- **작업(FE)**: /about·/terms·/privacy·/contact·/affiliate 라우트를 **CMS-백드 렌더러로 전환**(고정 slug fetch·현 디자인/CSS 유지·토큰 치환 적용·메타 유지). /admin/pages에 시스템 페이지 **배지·슬러그 잠금·삭제 비활성**(본문만 편집). 기존 사업자정보 동적주입(privacy/contact) → 토큰으로 대체.
+- **AC**: [x] 5페이지 CMS에서 본문 편집·무재배포 반영 · [x] 토큰이 settings 값으로 치환(스모크: {{ 잔여 0) · [x] URL 유지·법적내용 보존(중복헤더 수정·디자인 실배포 시각확인) · [x] 시스템 페이지 삭제409/슬러그변경 차단(서버가드) · [x] 살균 통과(저장 1차+ProseBody 2차·토큰 escape) · [x] BE tests green
+
+### M21.3 (커버 포커스) 라이브러리 선택 포커스 지점 + 안내 문구 — M · **Flyway V10**
+- **작업(BE)**: `post.cover_focus_x`·`cover_focus_y`(또는 단일 `cover_focal` 문자열, 0~100%) 컬럼 + write/응답 DTO. NULL=중앙(50/50) 폴백.
+- **작업(FE)**: 커버 ImagePicker "라이브러리에서 선택" 후 **포커스 지점 피커**(이미지 위 점 드래그, 복사본 미생성 — 좌표만 form에 저장). 공개 `CoverFallback`이 `object-position: x% y%` 적용. 커버 패널에 **안내 문구**: "권장 1600×900(16:9). 더 커도 됨(장축 1600px로 축소). 작은 카드에서는 4:3으로 위아래가 잘릴 수 있음." "변경(업로드)"은 기존 크롭 유지.
+- **AC**: [x] 라이브러리 선택 후 포커스 지점 지정(복사본 0·좌표만) · [x] 공개 커버 object-position 반영(16:9·4:3 모두 — PostSummary coverFocus 추가로 카드도 동작, 라이브 emit 확인) · [x] 안내 문구 노출(1600×900·16:9·4:3 트림) · [x] BE tests green
+
+### M21.4 [검증] — S
+- **작업**: 독립 verifier + code-reviewer(+security: 페이지 토큰 치환 XSS·살균·시스템 페이지 가드). **⚠️ 교훈 반영: 멀티레인 시 공개+관리 API DTO 형태까지 사전 고정**(M20 푸터 5 blocker 재발 방지). 마이그레이션 V8/V9/V10 적용. 전 테스트 green.
+- **AC**: [x] verifier 재검 후 통과 · [x] code-review 2건(BLOCKER PostSummary·HIGH 중복헤더)→수정 후 0 blocker · [x] 마이그레이션 V8/V9/V10 정상 적용(now at v10) · [x] 전 테스트 green(BE 360+·FE tsc/lint)
+
+---
+
+
+## M22 — 리뷰 시스템 데이터 기반 정합 + 헤더 리뷰 설정화  ✅ 코드 완료(검증됨·실배포 시각확인 권장)
+
+> **완료 요약(2026-06-17, 단일 실행자·opus + code-review)**: 리뷰 허브 탭=데이터기반(리뷰있는 카테고리만)·헤더 리뷰 설정화. 단일 에이전트 BE+FE라 계약 슬립 없음. **검증**: 백엔드 365 tests green(신규 5: 리뷰카테고리·branding reviewNav)·프론트 tsc 0·M22 파일 eslint 클린·code-review APPROVE(0 blocker/high; MEDIUM substring 중복가드=한글BMP 안전 수용). 스모크/라이브: GET /api/reviews/categories=[car,it](뉴스·이슈 제외)·/reviews 탭=전체+자동차+IT·테크·헤더 '리뷰' 노출(설정 라벨)·branding reviewNav 기본 true/"리뷰". 스키마 변경 0(데이터기반·branding JSONB 코드기본값). **잔여**: 실배포 시각확인(리뷰 발행→탭 등장·헤더 이름변경/숨김).
+
+> **출처**: 운영자 라이브 확인(2026-06-17). 리뷰 허브 탭에 리뷰 불가 카테고리(뉴스·이슈)까지 노출 + 헤더 `리뷰` 하드코딩.
+>
+> **결정 로그**:
+> - 리뷰=글 **유형(REVIEW)**, 카테고리 아님(X-32 유지). `/category/reviews` 비채택(리뷰는 카테고리 교차 — "자동차 리뷰" 가능해야).
+> - 리뷰 허브 탭 = **데이터 기반**(발행된 리뷰가 있는 카테고리만). 결정 ②(스키마 변경 없음·관리 0·"리뷰 발행하면 비로소 탭 등장"). ①(category.reviewable 플래그)은 빈 탭·관리부담으로 비채택.
+> - 헤더 `리뷰` 항목 = **설정화(나)**: branding 설정에 노출 on/off + 이름 변경(예 "체험기"). 데이터기반 자동노출(가)은 이름변경 불가라 비채택.
+> - 리뷰 그리드는 이미 `type=REVIEW`만 필터(reviews/page:101·156) — 무변경. 탭만 문제.
+
+### M22.1 백엔드 — 리뷰 카테고리 조회 + 헤더리뷰 설정 — S
+- **작업**: 공개 `GET /api/reviews/categories`(또는 /api/categories/with-reviews) → 발행된 리뷰(type=REVIEW·PUBLISHED) 보유 카테고리 `CategoryDto[]`(sortOrder). 스키마 변경 없음. + BrandingConfig에 `reviewNavEnabled`(기본 true)·`reviewNavLabel`(기본 "리뷰", ≤20) → PublicSettingsDto.branding·관리 branding write 정합. SecurityConfig permitAll 확인.
+- **AC**: [x] 리뷰 보유 카테고리만 반환(스모크 car·it) · [x] branding에 reviewNav 필드 노출/저장(기본 true/"리뷰"·≤20 422) · [x] BE tests green(365)
+
+### M22.2 프론트 — 탭 데이터기반 + 헤더 설정 소비 — S
+- **작업**: `reviews/page.tsx` 탭=`[전체]+getReviewCategories()`. `SiteHeader` REVIEW_ITEM 하드코딩 제거→`branding.reviewNavEnabled`?라벨:숨김. `BrandTab`에 "리뷰 메뉴"(토글+이름). PublicBranding 타입 reviewNav 추가.
+- **AC**: [x] 탭에 리뷰있는 카테고리만(라이브: 전체+자동차+IT·테크) · [x] 헤더 리뷰 노출/이름 설정 반영(null branding 안전 폴백) · [x] tsc/build green
+
+### M22.3 [검증] — XS
+- **작업**: code-review(+공개 DTO 계약 점검). 전 테스트 green.
+- **AC**: [x] code-review APPROVE · [x] 0 blocker · [x] green

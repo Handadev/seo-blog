@@ -10,6 +10,7 @@
  */
 
 import { adminFetch } from "./client";
+import type { HomeLayoutBlock } from "@/lib/types";
 
 /** 카테고리 응답(api-spec §2.4 / CategoryDto). 색은 oklch 문자열(D-4 — category 가 진실). */
 export interface AdminCategory {
@@ -23,11 +24,16 @@ export interface AdminCategory {
   description: string | null;
   /** 서브탭 큐레이션 태그 slug 배열(기본 []). */
   subTags: string[];
+  /**
+   * 카테고리별 공개 레이아웃 블록(M20.2). 홈빌더와 동일한 HomeLayoutBlock 형태.
+   * 빈 배열이면 공개 페이지는 현행 기본 렌더로 폴백. 백엔드 계약 필드명 = `layout`.
+   */
+  layout: HomeLayoutBlock[];
   /** 매달린 전체 글 수(상태 무관) — admin 응답 전용. */
   postCount: number;
 }
 
-/** 생성/수정 요청(CategoryWriteRequest). sortOrder·description·subTags 는 옵셔널. */
+/** 생성/수정 요청(CategoryWriteRequest). sortOrder·description·subTags·layout 은 옵셔널. */
 export interface CategoryWriteRequest {
   slug: string;
   name: string;
@@ -35,6 +41,8 @@ export interface CategoryWriteRequest {
   sortOrder?: number;
   description?: string | null;
   subTags?: string[];
+  /** 카테고리 레이아웃 블록(M20.2). 미지정/[] 이면 기본 렌더. */
+  layout?: HomeLayoutBlock[];
 }
 
 /** 카테고리 목록 — sort_order, id 정렬. no-store. */

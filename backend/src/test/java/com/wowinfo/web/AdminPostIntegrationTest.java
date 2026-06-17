@@ -234,6 +234,68 @@ class AdminPostIntegrationTest extends AbstractIntegrationTest {
                 .expectBody().jsonPath("$.authorName").isEqualTo("김기자");
     }
 
+    // ─────────────────────────── M21.3 커버 포커스 지점 ───────────────────────────
+
+    @Test
+    void coverFocus_savedAndReturnedOnAdminAndPublic() {
+        // 포커스 좌표를 담아 발행 — 관리 응답·공개 상세 모두 동일 키(coverFocusX/coverFocusY)로 노출.
+        editor().post().uri("/api/admin/posts")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "type", "ARTICLE", "categoryId", carId, "status", "PUBLISHED",
+                        "slug", "포커스-글", "title", "포커스 글",
+                        "body", "<p>본문</p>", "coverImage", "/uploads/a.webp",
+                        "coverFocusX", 30, "coverFocusY", 70))
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$.coverFocusX").isEqualTo(30)
+                .jsonPath("$.coverFocusY").isEqualTo(70);
+
+        client.get().uri("/api/posts/포커스-글")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.coverFocusX").isEqualTo(30)
+                .jsonPath("$.coverFocusY").isEqualTo(70);
+    }
+
+    @Test
+    void coverFocus_nullDefaultsAbsent() {
+        // 좌표 미지정 — NULL 저장(프론트가 50/50 적용). 응답에 값 없음.
+        editor().post().uri("/api/admin/posts")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "type", "ARTICLE", "categoryId", carId, "title", "포커스 없음",
+                        "slug", "포커스-없음", "body", "<p>x</p>"))
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$.coverFocusX").doesNotExist()
+                .jsonPath("$.coverFocusY").doesNotExist();
+    }
+
+    @Test
+    void coverFocus_outOfRangeRejected() {
+        // 0~100 밖은 422.
+        editor().post().uri("/api/admin/posts")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "type", "ARTICLE", "categoryId", carId, "title", "범위밖",
+                        "slug", "범위밖", "body", "<p>x</p>", "coverFocusX", 150))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody().jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+
+        editor().post().uri("/api/admin/posts")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "type", "ARTICLE", "categoryId", carId, "title", "음수",
+                        "slug", "음수", "body", "<p>x</p>", "coverFocusY", -1))
+                .exchange()
+                .expectStatus().isEqualTo(422);
+    }
+
     // ─────────────────────────── T6.9 slug 변경 301 데이터 ───────────────────────────
 
     @Test

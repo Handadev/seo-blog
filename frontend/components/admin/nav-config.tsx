@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import {
   IconHome,
   IconFileText,
+  IconFile,
   IconLayout,
   IconFolder,
   IconTag,
@@ -61,6 +62,18 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       { href: "/admin/tags", label: "태그", icon: <IconTag />, matchPrefix: true },
       { href: "/admin/users", label: "계정", icon: <IconUsers />, matchPrefix: true },
+      {
+        href: "/admin/pages",
+        label: "페이지",
+        icon: <IconFile />,
+        matchPrefix: true,
+      },
+      {
+        href: "/admin/footer",
+        label: "푸터 메뉴",
+        icon: <IconLayout />,
+        matchPrefix: true,
+      },
       { href: "/admin/theme", label: "테마", icon: <IconPalette /> },
       { href: "/admin/settings", label: "설정", icon: <IconSettings /> },
     ],

@@ -44,6 +44,11 @@ public abstract class AbstractIntegrationTest {
         exec("DELETE FROM review_detail");
         exec("DELETE FROM post");
         exec("DELETE FROM tag");
+        // 푸터/페이지(M20.3) — 시드에 없어 전부 삭제. footer_link 는 footer_group CASCADE 로 함께 정리되나
+        // 명시 삭제로 의존 역순 보장. layout 은 category 컬럼이라 별도 정리 불필요(category 행 삭제로 흡수).
+        exec("DELETE FROM footer_link");
+        exec("DELETE FROM footer_group");
+        exec("DELETE FROM page");
         exec("DELETE FROM category WHERE slug NOT IN (" + SEED_CATEGORY_SLUGS + ")");
     }
 

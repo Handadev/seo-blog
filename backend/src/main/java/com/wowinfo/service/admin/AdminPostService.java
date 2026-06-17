@@ -320,6 +320,8 @@ public class AdminPostService {
         base.setBody(sanitizedBody);
         base.setCoverImage(req.coverImage());
         base.setCoverImageAlt(req.coverImageAlt());
+        base.setCoverFocusX(validateFocus(req.coverFocusX(), "coverFocusX"));
+        base.setCoverFocusY(validateFocus(req.coverFocusY(), "coverFocusY"));
         base.setAuthorId(authorId);
         base.setAuthorName(normalizeAuthorName(req.authorName()));
         base.setReadMinutes(readMinutes);
@@ -353,6 +355,20 @@ public class AdminPostService {
             throw validation(Map.of("authorName", "60자 이하여야 합니다."));
         }
         return cleaned;
+    }
+
+    /**
+     * 커버 포커스 좌표 검증(M21.3) — 0~100(%) 정수만. NULL 은 그대로(중앙=50/50 폴백은 프론트 책임).
+     * 범위밖은 422.
+     */
+    private Integer validateFocus(Integer value, String field) {
+        if (value == null) {
+            return null;
+        }
+        if (value < 0 || value > 100) {
+            throw validation(Map.of(field, "0 이상 100 이하여야 합니다."));
+        }
+        return value;
     }
 
     private void validateReviewPresence(PostType type, ReviewInput review) {
