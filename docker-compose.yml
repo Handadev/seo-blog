@@ -29,7 +29,10 @@ x-logging: &default-logging          # 로그 로테이션 (infra §8.1)
 
 services:
   backend:
-    build: ./backend
+    # 공유 이미지: 메인에서 한 번 빌드한 이미지를 전 인스턴스가 재사용(코드 동일 화이트라벨).
+    # 이미지명은 INSTANCE 와 무관하게 고정 — 추가 브랜드는 clone·재빌드 없이 이 이미지로 up.
+    image: wowinfo-backend:${IMAGE_TAG:-latest}
+    build: ./backend                              # 메인에서 build 시 위 태그로 생성
     container_name: ${INSTANCE:-wowinfo}-be
     restart: unless-stopped
     logging: *default-logging
@@ -72,7 +75,8 @@ services:
       start_period: 40s                          # Flyway·부팅 여유
 
   frontend:
-    build: ./frontend
+    image: wowinfo-frontend:${IMAGE_TAG:-latest}  # 공유 이미지(backend 와 동일 정책)
+    build: ./frontend                             # 메인에서 build 시 위 태그로 생성
     container_name: ${INSTANCE:-wowinfo}-fe
     restart: unless-stopped
     logging: *default-logging
