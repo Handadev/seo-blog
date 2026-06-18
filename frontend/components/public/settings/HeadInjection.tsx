@@ -14,7 +14,7 @@ import type { SiteVerificationEntry } from "@/lib/types";
 /** <meta ...> 문자열에서 속성을 추출한다(신뢰 입력 전제, 단일 태그). 실패 시 빈 객체. */
 function parseMetaAttrs(metaTag: string): Record<string, string> {
   const attrs: Record<string, string> = {};
-  // name="..."  content="..."  property="..."  http-equiv="..." 등 key="value"/key='value' 매칭.
+  // name="..."  content="..."  property="..." 등 key="value"/key='value' 매칭.
   const re = /([a-zA-Z][\w:-]*)\s*=\s*("([^"]*)"|'([^']*)')/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(metaTag)) !== null) {
@@ -33,16 +33,16 @@ export function SiteVerificationMeta({
     <>
       {entries.map((entry, i) => {
         const attrs = parseMetaAttrs(entry.metaTag);
-        // 최소 name(또는 property/http-equiv) + content 가 있어야 의미 있는 메타.
-        const hasKey = "name" in attrs || "property" in attrs || "http-equiv" in attrs;
+        // 최소 name(또는 property) + content 가 있어야 의미 있는 메타. (M5: http-equiv 는
+        // 백엔드 HtmlSanitizer 가 허용하지 않으므로 2차 게이트도 동일하게 거부 — 심층방어 정합.)
+        const hasKey = "name" in attrs || "property" in attrs;
         if (!hasKey || !("content" in attrs)) return null;
         return (
           <meta
             key={`verify-${entry.provider}-${i}`}
             name={attrs.name}
-            // property/http-equiv 는 표준 속성명으로 전달(name 과 공존 불가하면 한쪽만 채워짐).
+            // property 는 표준 속성명으로 전달(name 과 공존 불가하면 한쪽만 채워짐).
             {...(attrs.property ? { property: attrs.property } : {})}
-            {...(attrs["http-equiv"] ? { httpEquiv: attrs["http-equiv"] } : {})}
             content={attrs.content}
           />
         );

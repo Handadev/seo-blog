@@ -2,6 +2,7 @@ package com.wowinfo.security;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import java.security.KeyFactory;
@@ -28,13 +29,20 @@ public class JwtKeyProvider {
     private final RSAPrivateKey privateKey;
     private final RSAPublicKey publicKey;
 
-    public JwtKeyProvider(AuthProperties props) {
+    public JwtKeyProvider(AuthProperties props, Environment environment) {
         AuthProperties.Jwt jwt = props.jwt();
         String priv = jwt.privateKey();
         String pub = jwt.publicKey();
 
         if (isBlank(priv) || isBlank(pub)) {
-            log.warn("JWT 키 미설정(app.jwt.private-key/public-key) — dev 임시 RSA-2048 키쌍을 생성한다. "
+            // fail-fast (H3, PreviewTokenService 패턴 정합) — 운영(prod)에서 키 미설정은 조용한 임시 키
+            // 기동을 금지한다. 임시 키는 재시작마다 전 세션 토큰을 무효화하고, 사고를 경고 로그만으로 가린다.
+            if (!isNonProd(environment)) {
+                throw new IllegalStateException(
+                        "app.jwt.private-key/public-key 미설정 — JWT 는 인증 신뢰 기반이라 prod 에서 임시 키로 "
+                                + "기동할 수 없다. env(JWT_PRIVATE_KEY/JWT_PUBLIC_KEY)로 PEM 키쌍을 주입하라.");
+            }
+            log.warn("JWT 키 미설정(app.jwt.private-key/public-key) — local/test 임시 RSA-2048 키쌍을 생성한다. "
                     + "운영에서는 반드시 env 로 키를 주입하라(재시작 시 기존 토큰 전부 무효).");
             KeyPair pair = generateEphemeral();
             this.privateKey = (RSAPrivateKey) pair.getPrivate();
@@ -43,6 +51,16 @@ public class JwtKeyProvider {
             this.privateKey = parsePrivate(priv);
             this.publicKey = parsePublic(pub);
         }
+    }
+
+    /** 비운영(local·test) 프로파일 여부 — PreviewTokenService 와 동일 판정. */
+    private static boolean isNonProd(Environment environment) {
+        for (String p : environment.getActiveProfiles()) {
+            if (p.equals("local") || p.equals("test")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public RSAPrivateKey privateKey() {

@@ -6,6 +6,7 @@ import dev.samstevens.totp.code.DefaultCodeGenerator;
 import dev.samstevens.totp.code.HashingAlgorithm;
 import dev.samstevens.totp.time.SystemTimeProvider;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.time.Duration;
 
@@ -25,6 +26,13 @@ class OtpServiceTest {
                 new AuthProperties.Otp("WowInfo", ""),
                 new AuthProperties.Auth(5, Duration.ofMinutes(15),
                         new AuthProperties.Auth.RateLimit(10, 10)));
+    }
+
+    /** 키 미설정 임시키 기동을 허용하는 비운영 프로파일 환경(H3 fail-fast 우회). */
+    private static MockEnvironment testEnv() {
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles("test");
+        return env;
     }
 
     private String currentCode(String secret) throws Exception {
@@ -69,7 +77,7 @@ class OtpServiceTest {
 
     @Test
     void crypto_roundTrip() {
-        OtpCrypto crypto = new OtpCrypto(props());
+        OtpCrypto crypto = new OtpCrypto(props(), testEnv());
         String secret = "JBSWY3DPEHPK3PXP";
         String enc = crypto.encrypt(secret);
         assertThat(enc).isNotEqualTo(secret);
@@ -78,9 +86,20 @@ class OtpServiceTest {
 
     @Test
     void crypto_differentCiphertextEachTime_dueToRandomIv() {
-        OtpCrypto crypto = new OtpCrypto(props());
+        OtpCrypto crypto = new OtpCrypto(props(), testEnv());
         String secret = "JBSWY3DPEHPK3PXP";
         assertThat(crypto.encrypt(secret)).isNotEqualTo(crypto.encrypt(secret));
+    }
+
+    // ── H3: 키 미설정 fail-fast ──
+
+    @Test
+    void crypto_blankKey_prodProfile_failsFast() {
+        // prod 등 비-local/test 프로파일 + enc-key 미설정 → 임시 키 기동 금지(2FA 락아웃 사고 차단).
+        MockEnvironment prod = new MockEnvironment();
+        prod.setActiveProfiles("prod");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new OtpCrypto(props(), prod))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     // ── team-fix #2: 리플레이 가드 원자성(check-then-put 레이스 제거) ──

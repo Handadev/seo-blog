@@ -131,9 +131,15 @@ export function deriveTheme(cfg: ThemeConfigDto): DerivedTheme {
   };
 }
 
-/** 토큰 맵 → "key:value;..." CSS 선언 문자열(style 블록 본문용). */
+/**
+ * 토큰 맵 → "key:value;..." CSS 선언 문자열(style 블록 본문용).
+ *
+ * 값은 raw <style> 로 주입되므로(ThemeStyle dangerouslySetInnerHTML), CSS 컨텍스트를 탈출하는 문자
+ * (`<` `>` `{` `}` `\` `;`)를 제거해 심층방어한다(H1). 정상 토큰값(oklch/hex/color-mix/px/폰트 스택)은
+ * 이 문자를 포함하지 않아 무영향이다. 1차 방어는 백엔드 ThemeAdminService 의 색상 형식 검증이다.
+ */
 export function tokensToCss(tokens: ThemeTokens): string {
   return Object.entries(tokens)
-    .map(([k, v]) => `${k}:${v}`)
+    .map(([k, v]) => `${k}:${String(v).replace(/[<>{}\\;]/g, "")}`)
     .join(";");
 }

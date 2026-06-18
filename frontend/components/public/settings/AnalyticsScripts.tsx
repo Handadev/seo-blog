@@ -60,6 +60,11 @@ export function AnalyticsScripts({
   const clarity = analytics.clarity?.trim();
   if (!ga4 && !clarity) return null;
 
+  // inline <script> 본문에 값을 박을 때 `<` 를 < 로 이스케이프해 </script> 조기 종료
+  // (스크립트 컨텍스트 탈출)를 차단한다. 백엔드 검증(GA4/Clarity 정규식)이 1차 방어이고, 이는
+  // 심층방어 2차 — JSON.stringify 만으로는 `</script>` 를 막지 못한다(M2).
+  const enc = (s: string) => JSON.stringify(s).replace(/</g, "\\u003c");
+
   return (
     <>
       {ga4 ? (
@@ -70,7 +75,7 @@ export function AnalyticsScripts({
             src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga4)}`}
           />
           <Script id="ga4-init" strategy="afterInteractive">
-            {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config',${JSON.stringify(
+            {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config',${enc(
               ga4,
             )});`}
           </Script>
@@ -78,7 +83,7 @@ export function AnalyticsScripts({
       ) : null}
       {clarity ? (
         <Script id="ms-clarity" strategy="lazyOnload">
-          {`(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document,"clarity","script",${JSON.stringify(
+          {`(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document,"clarity","script",${enc(
             clarity,
           )});`}
         </Script>
