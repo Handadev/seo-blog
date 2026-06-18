@@ -7,7 +7,7 @@
 
 산출물(이 리포):
 - `backend/Dockerfile`·`frontend/Dockerfile` — 멀티스테이지 빌드
-- `docker-compose.yml` — postgres·backend·frontend (healthcheck·127.0.0.1 바인딩·로그 로테이션)
+- `docker-compose.yml` — backend·frontend (healthcheck·127.0.0.1 바인딩·백엔드 로그 파일 영속·컨테이너 로그 로테이션)
 - `deploy/nginx/wow-infos.conf` — 경로 라우팅·보안 헤더·CSP(report-only)·uploads 정적
 - `deploy/cloudflared/config.yml` — 터널 ingress 템플릿
 - `deploy/backup/pg_backup.sh`·`wowinfo-backup.cron` — DB 백업
@@ -69,9 +69,11 @@ sudo timedatectl set-timezone Asia/Seoul
 sudo apt-get update && sudo apt-get install -y chrony
 timedatectl status                  # → "System clock synchronized: yes" 확인
 
-# 디렉토리 생성 (업로드·백업·앱)
-sudo mkdir -p /opt/wowinfo /opt/wowinfo/backup /data/uploads /data/backups/postgres
-sudo chown -R $USER:$USER /opt/wowinfo
+# 디렉토리 생성 (업로드·로그·백업·앱)
+sudo mkdir -p /opt/wowinfo /opt/wowinfo/backup /data/uploads /data/logs/backend /data/backups/postgres
+sudo chown -R $USER:$USER /opt/wowinfo /data/logs
+#   /data/logs/backend = 백엔드 logback 롤링 파일(일 gz·30일) 영속 경로(.env 의 LOG_DIR_HOST).
+#   미설정 시 compose 기본값 ./logs/backend(리포 하위)로 떨어지므로 이 생성은 운영 권장 사항.
 ```
 
 ---
@@ -103,6 +105,11 @@ chmod 600 .env
 ```
 
 > `.env`·`*.pem`은 **절대 커밋 금지**(`.gitignore` 확인).
+
+> ⚠️ **prod 키 fail-fast(보안 감사 H3):** prod 프로필에서 `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEY`/
+> `OTP_ENC_KEY` 가 비어 있으면 백엔드가 임시 키로 조용히 뜨지 않고 `IllegalStateException` 으로
+> **기동을 거부**한다. 컨테이너가 healthy 가 안 되고 재시작을 반복하면 가장 먼저 이 세 값을 확인할 것.
+> (`OTP_ENC_KEY` 가 재시작마다 바뀌면 기존 OTP 복호화가 깨지므로 한 번 정하면 고정 보관.)
 
 ---
 
@@ -226,9 +233,9 @@ sudo mkdir -p /opt/brand2
 cd /opt/brand2
 git clone <repo-url> .          # 또는 git pull origin main
 
-# 2) 업로드 디렉토리 생성 (인스턴스별 독립 경로 — DB 는 공유 pg 라 별도 볼륨 불필요)
-sudo mkdir -p /data/brand2/uploads
-sudo chown -R $USER:$USER /opt/brand2
+# 2) 업로드·로그 디렉토리 생성 (인스턴스별 독립 경로 — DB 는 공유 pg 라 별도 볼륨 불필요)
+sudo mkdir -p /data/brand2/uploads /data/brand2/logs
+sudo chown -R $USER:$USER /opt/brand2 /data/brand2/logs
 
 # 3) .env 작성
 cp .env.example .env.brand2
@@ -266,9 +273,10 @@ SHARED_DB_NETWORK=wowinfo-shared
 BE_PORT=8081
 FE_PORT=3001
 
-# ── 업로드 경로 (인스턴스별 분리) ──
+# ── 업로드·로그 경로 (인스턴스별 분리) ──
 UPLOAD_DIR=/data/uploads
 UPLOAD_DIR_HOST=/data/brand2/uploads
+LOG_DIR_HOST=/data/brand2/logs     # 백엔드 롤링 로그(브랜드별 분리; 미설정 시 ./logs/backend)
 
 # ── DB (공유 pg 안의 brand2 database) ──
 DB_HOST=shared-pg                  # 공유 pg 네트워크 alias — 전 사이트 공통(그대로 둠)
@@ -425,9 +433,14 @@ cd /opt/brand2 && git pull origin main
 docker compose --env-file .env.brand2 build backend frontend
 docker compose --env-file .env.brand2 up -d backend frontend
 
-# 로그
+# 로그 — 실시간(docker)
 docker compose -f docker-compose.yml -f docker-compose.db.yml logs -f backend   # 메인
 docker compose --env-file .env.brand2 logs -f backend                            # 브랜드
+
+# 로그 — 백엔드 롤링 파일(과거 이력·일 gz·30일 보존). LOG_DIR_HOST 경로.
+ls -la /data/logs/backend/                          # wowinfo.log + wowinfo.YYYY-MM-DD.log.gz
+zcat /data/logs/backend/wowinfo.2026-06-17.log.gz | grep '\[reqId\]'   # reqId 로 한 요청 추적
+#   응답 헤더 X-Request-Id(= 로그의 reqId) 로 특정 요청의 전 로그를 묶어 조회 가능.
 
 # 백업 — 공유 pg 의 전 사이트 database 를 한 번에(DB_NAMES 공백 구분)
 DB_NAMES="wowinfo brand2" /opt/wowinfo/backup/pg_backup.sh
