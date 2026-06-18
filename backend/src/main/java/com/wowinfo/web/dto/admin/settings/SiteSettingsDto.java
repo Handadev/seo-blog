@@ -20,6 +20,7 @@ import java.util.List;
  * @param mediaDefaultFormat 업로드 이미지 기본 저장 포맷(M11.2) — {@code webp|avif}(기본 {@code webp}).
  *                           업로드 시 {@code format=auto} 가 이 값으로 해석된다. 관리자 전용 키
  *                           ({@code media.default_format}, 공개 노출 안 함)이며 {@code auto/original} 은 불가.
+ * @param cacheConfig      캐시 TTL(콘텐츠 장기·인기순위 단기) — 엣지 Cache-Control·랭킹 섬 주기 제어
  */
 public record SiteSettingsDto(
         List<SiteVerificationEntry> siteVerification,
@@ -30,5 +31,6 @@ public record SiteSettingsDto(
         String adsTxt,
         BrandingConfig branding,
         BusinessInfo businessInfo,
-        String mediaDefaultFormat) {
+        String mediaDefaultFormat,
+        CacheConfig cacheConfig) {
 }

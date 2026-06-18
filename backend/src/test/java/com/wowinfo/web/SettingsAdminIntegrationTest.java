@@ -70,7 +70,7 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
         // 메타·스크립트·광고 키는 시드에 없으므로 테스트가 만든 행을 제거.
         db.sql("DELETE FROM site_setting WHERE key IN "
                 + "('site_verification','analytics','head_scripts','body_scripts','adsense_code','ads_txt',"
-                + "'branding','business_info','media.default_format')")
+                + "'branding','business_info','media.default_format','cache_config')")
                 .fetch().rowsUpdated().block();
         // 카테고리 color 시드 복원(theme write-through 테스트 격리).
         db.sql("UPDATE category SET color = 'oklch(0.62 0.15 250)' WHERE slug = 'car'")
@@ -163,6 +163,31 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
                         "clarity", "abc\");</script>")))
                 .exchange()
                 .expectStatus().isEqualTo(422);
+    }
+
+    /** 캐시 설정 — 유효 범위면 200 으로 저장·round-trip. */
+    @Test
+    void settings_cacheConfig_putGet_roundTrip() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("cacheConfig", Map.of("postMaxAge", 7200, "rankingMaxAge", 120)))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.cacheConfig.postMaxAge").isEqualTo(7200)
+                .jsonPath("$.cacheConfig.rankingMaxAge").isEqualTo(120);
+    }
+
+    /** 캐시 설정 — 범위 밖(rankingMaxAge 과대)은 422. */
+    @Test
+    void settings_cacheConfig_outOfRange_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("cacheConfig", Map.of("postMaxAge", 3600, "rankingMaxAge", 999999)))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
     }
 
     // ─────────────────────────────── M9.1·9.2 브랜딩·사업자정보 ───────────────────────────────
@@ -400,17 +425,17 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
                 .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
     }
 
-    /** team-fix(MED): business_info 핵심 필드 누락 시 422(법적 페이지 required 계약). */
+    /** 사업자 정보 전 필드 선택 — 부분 입력(email 만)도 200 으로 저장·round-trip(비사업자 허용). */
     @Test
-    void businessInfo_missingRequiredFields_returns422() {
+    void businessInfo_partialFields_ok() {
         superAdmin().put().uri("/api/admin/settings")
                 .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
-                // email 만 — companyName·ceo·bizRegNo·address 누락.
+                // email 만 — companyName·ceo·bizRegNo·address 미입력이어도 422 아님(선택).
                 .bodyValue(Map.of("businessInfo", Map.of("email", "only@x.com")))
                 .exchange()
-                .expectStatus().isEqualTo(422)
+                .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+                .jsonPath("$.businessInfo.email").isEqualTo("only@x.com");
     }
 
     /** team-fix(MED): 핵심 5필드 모두 채우면 통과(선택 필드 생략 허용). */

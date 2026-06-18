@@ -82,6 +82,17 @@ export interface BusinessInfoConfig {
 }
 
 /**
+ * 캐시 TTL 설정 (cache_config) — 콘텐츠(장기)·인기순위(단기) max-age(초).
+ * 엣지/브라우저 Cache-Control + 프론트 랭킹 섬 갱신 주기를 제어한다.
+ */
+export interface CacheConfig {
+  /** 글/목록/카테고리/태그/테마 콘텐츠 캐시(초) — 장기(60~604800). */
+  postMaxAge: number;
+  /** 인기순위(조회수 기반) 캐시(초) — 단기(10~3600). */
+  rankingMaxAge: number;
+}
+
+/**
  * 사이트 설정 GET/PUT 본문 (SiteSettingsDto).
  * PUT 부분 갱신: 보낼 탭의 키만 채우고 나머지는 undefined 로 두면 백엔드가 보존한다.
  */
@@ -98,6 +109,8 @@ export interface SiteSettingsDto {
   adsTxt?: string;
   /** 미디어 기본 저장 포맷 — "webp" | "avif". 미설정 시 서버 기본값(webp). */
   mediaDefaultFormat?: "webp" | "avif";
+  /** 캐시 TTL(콘텐츠·인기순위) — 미설정 시 서버 기본값(60/300, 옛 동작 보존). 장기 캐시는 운영자가 설정. */
+  cacheConfig?: CacheConfig;
 }
 
 /** 설정 조회 — 허용 키 전체. 없는 키는 빈 배열/null. */

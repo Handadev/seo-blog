@@ -57,7 +57,7 @@ public class PostController {
             @RequestParam(required = false) Integer size) {
         return postService.list(category, type, tag, sort, page, size)
                 .map(body -> ResponseEntity.ok()
-                        .cacheControl(CacheControlHeaders.PUBLIC_DEFAULT)
+                        .cacheControl(CacheControlHeaders.postDefault())
                         .body(body));
     }
 
@@ -71,7 +71,7 @@ public class PostController {
             @RequestParam(required = false) String category) {
         return postService.ranking(limit, category)
                 .map(list -> ResponseEntity.ok()
-                        .cacheControl(CacheControlHeaders.PUBLIC_RANKING)
+                        .cacheControl(CacheControlHeaders.ranking())
                         .body(ContentResponse.of(list)));
     }
 
@@ -83,7 +83,7 @@ public class PostController {
     public Mono<ResponseEntity<PostDetail>> detail(@PathVariable String slug) {
         return postService.detail(slug)
                 .map(body -> ResponseEntity.ok()
-                        .cacheControl(CacheControlHeaders.PUBLIC_DEFAULT)
+                        .cacheControl(CacheControlHeaders.postDefault())
                         .body(body));
     }
 

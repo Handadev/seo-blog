@@ -1,6 +1,6 @@
 /*
  * 사업자 정보 설정 탭 (M9.2) — 푸터·법적페이지 표기의 단일 소스.
- * 필드: companyName·ceo·bizRegNo·mailOrderNo(선택)·address·email·phone(선택)·privacyOfficer(선택).
+ * 전 필드 선택(비사업자 운영자 배려) — 비워두면 법적 페이지 {{토큰}}이 빈 문자열로 렌더된다.
  *
  * 레퍼런스에 전용 마크업이 없어 사이트 설정 폼 컨벤션(field·label·input·hint)으로 신규 구성.
  * 저장: 부모(settings/page.tsx)가 PUT /api/admin/settings 로 보낸다(부분 갱신). 선택 필드는
@@ -32,7 +32,12 @@ export function BusinessTab({ value, onChange }: BusinessTabProps) {
       </div>
 
       <div className="field">
-        <label className="label">상호 / 회사명</label>
+        <label className="label">
+          상호 / 회사명{" "}
+          <span className="faint" style={{ fontWeight: 500 }}>
+            선택
+          </span>
+        </label>
         <input
           className="input"
           placeholder="와우인포"
@@ -43,7 +48,12 @@ export function BusinessTab({ value, onChange }: BusinessTabProps) {
       </div>
 
       <div className="field">
-        <label className="label">대표자명</label>
+        <label className="label">
+          대표자명{" "}
+          <span className="faint" style={{ fontWeight: 500 }}>
+            선택
+          </span>
+        </label>
         <input
           className="input"
           placeholder="홍길동"
@@ -54,7 +64,12 @@ export function BusinessTab({ value, onChange }: BusinessTabProps) {
       </div>
 
       <div className="field">
-        <label className="label">사업자등록번호</label>
+        <label className="label">
+          사업자등록번호{" "}
+          <span className="faint" style={{ fontWeight: 500 }}>
+            선택
+          </span>
+        </label>
         <input
           className="input mono"
           placeholder="000-00-00000"
@@ -81,7 +96,12 @@ export function BusinessTab({ value, onChange }: BusinessTabProps) {
       </div>
 
       <div className="field">
-        <label className="label">사업장 주소</label>
+        <label className="label">
+          사업장 주소{" "}
+          <span className="faint" style={{ fontWeight: 500 }}>
+            선택
+          </span>
+        </label>
         <input
           className="input"
           placeholder="서울특별시 강남구 테헤란로 000, 0층"
@@ -92,7 +112,12 @@ export function BusinessTab({ value, onChange }: BusinessTabProps) {
       </div>
 
       <div className="field">
-        <label className="label">대표 문의 이메일</label>
+        <label className="label">
+          대표 문의 이메일{" "}
+          <span className="faint" style={{ fontWeight: 500 }}>
+            선택
+          </span>
+        </label>
         <input
           className="input mono"
           type="email"

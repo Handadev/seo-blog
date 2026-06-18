@@ -17,24 +17,23 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import {
   getCategories,
-  getRanking,
   getTags,
 } from "@/lib/api";
+import { rankingRefreshSeconds } from "@/lib/cache-config";
 import type {
   CategoryDto,
   HomeLayoutBlock,
-  PostSummary,
 } from "@/lib/types";
 import { SITE_URL, getSiteName } from "@/lib/site";
 import { buildListMetadata } from "@/lib/seo/metadata";
 import { decodeSlugParam } from "@/lib/seo/slug";
 import {
   Box,
-  RankList,
   TagCloud,
   AdBox,
   AdHalfpage,
 } from "@/components/public";
+import { RankingIsland } from "@/components/public/sidebar/RankingIsland";
 import {
   BlockRenderer,
   isBlockVisible,
@@ -209,17 +208,16 @@ function withCategoryContext(
 
 /** 사이드바 위젯(이 카테고리 인기글·인기 태그) — searchParams 비의존. fetch 실패 시 빈 배열. */
 async function CategorySidebar({ slug }: { slug: string }) {
-  const [ranking, tags] = await Promise.all([
-    getRanking({ category: slug, limit: 4 }).catch(() => ({
-      content: [] as PostSummary[],
-    })),
+  // 카테고리 인기글(조회수)은 클라이언트 섬으로 분리, 인기 태그(글 수)는 서버 렌더 유지.
+  const [refresh, tags] = await Promise.all([
+    rankingRefreshSeconds(),
     getTags({ sort: "popular", limit: 6 }).catch(() => ({ content: [] })),
   ]);
 
   return (
     <>
       <Box title="이 카테고리 인기글">
-        <RankList posts={ranking.content} />
+        <RankingIsland limit={4} category={slug} refreshSeconds={refresh} />
       </Box>
       <Box title="인기 태그">
         <TagCloud tags={tags.content} />

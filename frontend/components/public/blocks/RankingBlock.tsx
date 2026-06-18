@@ -5,20 +5,19 @@
  * 사이드바의 랭킹 위젯과 같은 컴포넌트를 재사용하되, 본문 블록이라 SectionHead 를 얹는다.
  * 랭킹만 실패해도 홈 전체가 죽지 않도록 호출측(page)에서 폴백을 잡는다.
  */
-import { getRanking } from "@/lib/api";
-import { RankList } from "@/components/public/sidebar/RankList";
+import { rankingRefreshSeconds } from "@/lib/cache-config";
+import { RankingIsland } from "@/components/public/sidebar/RankingIsland";
 import { SectionHead } from "@/components/public/cards/SectionHead";
-import { EmptyState } from "./EmptyState";
 import type { RankingOpts } from "./opts";
 
 export async function RankingBlock({ opts }: { opts: RankingOpts }) {
-  const res = await getRanking({ limit: opts.count });
-  const posts = res.content;
+  // 조회수 기반 랭킹 — 클라이언트 섬으로 분리(라우트 캐시와 무관하게 주기 갱신). 빈 결과는 RankList 가 null.
+  const refresh = await rankingRefreshSeconds();
 
   return (
     <section>
       {opts.title && <SectionHead title={opts.title} />}
-      {posts.length === 0 ? <EmptyState /> : <RankList posts={posts} />}
+      <RankingIsland limit={opts.count} refreshSeconds={refresh} />
     </section>
   );
 }
