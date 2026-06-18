@@ -52,6 +52,16 @@ services:
 volumes:
   pgdata:
     name: ${INSTANCE:-wowinfo}-pgdata          # 프로젝트명과 무관한 고정 볼륨명(데이터 보존)
+    # 저장 위치를 호스트 경로로 고정(bind). 기본은 부팅 디스크(/var/lib/wowinfo/pgdata).
+    # 외장 스토리지로 옮기려면 .env 의 PGDATA_HOST 를 마운트 경로로(예: /mnt/ssd/wowinfo/pgdata).
+    #   - device 경로는 컨테이너 기동 전 반드시 존재해야 한다(mkdir 선행). README §2-1 참고.
+    #   - ⚠️ 외장 사용 시 /etc/fstab UUID 자동마운트 필수: 마운트 전 도커가 뜨면 빈 경로에
+    #     DB 가 생성되거나 이후 마운트에 가려져 데이터 사고가 난다.
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${PGDATA_HOST:-/var/lib/wowinfo/pgdata}
 
 networks:
   shared-db:
