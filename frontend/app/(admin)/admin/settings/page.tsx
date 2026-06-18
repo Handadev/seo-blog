@@ -42,8 +42,17 @@ import {
 import { BrandTab } from "./BrandTab";
 import { BusinessTab } from "./BusinessTab";
 import { MediaTab, type MediaConfig } from "./MediaTab";
+import { CacheTab, type CacheConfigForm } from "./CacheTab";
 
-type Tab = "brand" | "business" | "verify" | "analytics" | "scripts" | "ads" | "media";
+type Tab =
+  | "brand"
+  | "business"
+  | "verify"
+  | "analytics"
+  | "scripts"
+  | "ads"
+  | "media"
+  | "cache";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "brand", label: "브랜드" },
@@ -53,6 +62,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "scripts", label: "커스텀 스크립트" },
   { id: "ads", label: "광고" },
   { id: "media", label: "미디어" },
+  { id: "cache", label: "캐시" },
 ];
 
 /** 브랜드 폼 기본값 — DTO 미설정 시. */
@@ -100,6 +110,8 @@ interface FormState {
   adsenseCode: string;
   adsTxt: string;
   mediaDefaultFormat: "webp" | "avif";
+  postMaxAge: number;
+  rankingMaxAge: number;
 }
 
 function toForm(dto: SiteSettingsDto): FormState {
@@ -117,6 +129,8 @@ function toForm(dto: SiteSettingsDto): FormState {
     adsenseCode: dto.adsenseCode ?? "",
     adsTxt: dto.adsTxt ?? "",
     mediaDefaultFormat: dto.mediaDefaultFormat ?? "webp",
+    postMaxAge: dto.cacheConfig?.postMaxAge ?? 60,
+    rankingMaxAge: dto.cacheConfig?.rankingMaxAge ?? 300,
   };
 }
 
@@ -178,6 +192,13 @@ function toTabDto(form: FormState, tab: Tab): SiteSettingsDto {
       return { adsenseCode: form.adsenseCode, adsTxt: form.adsTxt };
     case "media":
       return { mediaDefaultFormat: form.mediaDefaultFormat };
+    case "cache":
+      return {
+        cacheConfig: {
+          postMaxAge: form.postMaxAge,
+          rankingMaxAge: form.rankingMaxAge,
+        },
+      };
   }
 }
 
@@ -532,6 +553,16 @@ export default function AdminSettingsPage() {
             {tab === "media" && (
               <MediaTab
                 value={{ mediaDefaultFormat: form.mediaDefaultFormat }}
+                onChange={(p) => patch(p)}
+              />
+            )}
+
+            {tab === "cache" && (
+              <CacheTab
+                value={{
+                  postMaxAge: form.postMaxAge,
+                  rankingMaxAge: form.rankingMaxAge,
+                }}
                 onChange={(p) => patch(p)}
               />
             )}

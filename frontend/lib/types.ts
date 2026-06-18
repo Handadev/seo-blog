@@ -285,6 +285,14 @@ export interface PublicSettingsDto {
   bodyScripts: string[];
   adsenseCode: string | null;
   adsTxt: string | null;
+  /** 캐시 TTL(초) — 랭킹 섬 갱신 주기로 사용(백엔드가 기본값 보장). */
+  cacheConfig: CacheConfig | null;
+}
+
+/** 캐시 TTL 설정 — 콘텐츠·인기순위(초). 백엔드 cache_config(미설정 기본 60/300, 옛 동작 보존). */
+export interface CacheConfig {
+  postMaxAge: number;
+  rankingMaxAge: number;
 }
 
 // ── 푸터 하이브리드 CMS (M20.3 / GET /api/footer·/api/pages/{slug}) ──

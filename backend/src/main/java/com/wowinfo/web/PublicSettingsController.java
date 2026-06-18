@@ -32,7 +32,7 @@ public class PublicSettingsController {
     public Mono<ResponseEntity<PublicSettingsDto>> get() {
         return publicSettingsService.getPublicSettings()
                 .map(body -> ResponseEntity.ok()
-                        .cacheControl(CacheControlHeaders.PUBLIC_DEFAULT)
+                        .cacheControl(CacheControlHeaders.postDefault())
                         .body(body));
     }
 }

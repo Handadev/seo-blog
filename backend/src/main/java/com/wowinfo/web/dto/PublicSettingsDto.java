@@ -3,6 +3,7 @@ package com.wowinfo.web.dto;
 import com.wowinfo.web.dto.admin.settings.AnalyticsConfig;
 import com.wowinfo.web.dto.admin.settings.BrandingConfig;
 import com.wowinfo.web.dto.admin.settings.BusinessInfo;
+import com.wowinfo.web.dto.admin.settings.CacheConfig;
 import com.wowinfo.web.dto.admin.settings.SiteVerificationEntry;
 
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.List;
  * @param adsTxt           {@code /ads.txt} 본문
  * @param branding         브랜딩(사이트명·로고·파비콘 — M9.1, 공개 헤더·{@code <head>} 주입)
  * @param businessInfo     사업자 정보(푸터·법적 페이지 — M9.2)
+ * @param cacheConfig      캐시 TTL(콘텐츠·인기순위) — 프론트 랭킹 섬이 갱신 주기로 사용
  */
 public record PublicSettingsDto(
         List<SiteVerificationEntry> siteVerification,
@@ -31,5 +33,6 @@ public record PublicSettingsDto(
         String adsenseCode,
         String adsTxt,
         BrandingConfig branding,
-        BusinessInfo businessInfo) {
+        BusinessInfo businessInfo,
+        CacheConfig cacheConfig) {
 }

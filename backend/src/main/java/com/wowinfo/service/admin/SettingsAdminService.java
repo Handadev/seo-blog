@@ -10,6 +10,7 @@ import com.wowinfo.service.sanitize.HtmlSanitizer;
 import com.wowinfo.web.dto.admin.settings.AnalyticsConfig;
 import com.wowinfo.web.dto.admin.settings.BrandingConfig;
 import com.wowinfo.web.dto.admin.settings.BusinessInfo;
+import com.wowinfo.web.dto.admin.settings.CacheConfig;
 import com.wowinfo.web.dto.admin.settings.SiteSettingsDto;
 import com.wowinfo.web.dto.admin.settings.SiteVerificationEntry;
 import com.wowinfo.web.error.ApiException;
@@ -24,7 +25,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,6 +53,11 @@ public class SettingsAdminService {
     static final String KEY_BRANDING = "branding";
     static final String KEY_BUSINESS_INFO = "business_info";
     static final String KEY_MEDIA_FORMAT = "media.default_format";
+    static final String KEY_CACHE_CONFIG = "cache_config";
+
+    /** 캐시 TTL 허용 범위(초) — 콘텐츠 1분~7일, 인기순위 10초~1시간. 범위 밖 422. */
+    static final int CACHE_POST_MIN = 60, CACHE_POST_MAX = 604800;
+    static final int CACHE_RANKING_MIN = 10, CACHE_RANKING_MAX = 3600;
 
     static final Set<String> LOGO_MODES = Set.of("monogram", "image");
     /** 업로드 기본 저장 포맷 허용값(M11.2) — auto/original 은 사이트 기본값으로 부적절. */
@@ -74,7 +79,7 @@ public class SettingsAdminService {
     /** 이 서비스가 관할하는 고정 키 집합(home_layout·theme_config 제외). */
     private static final Set<String> MANAGED_KEYS = Set.of(
             KEY_SITE_VERIFICATION, KEY_ANALYTICS, KEY_HEAD_SCRIPTS, KEY_BODY_SCRIPTS, KEY_ADSENSE, KEY_ADS_TXT,
-            KEY_BRANDING, KEY_BUSINESS_INFO, KEY_MEDIA_FORMAT);
+            KEY_BRANDING, KEY_BUSINESS_INFO, KEY_MEDIA_FORMAT, KEY_CACHE_CONFIG);
 
     private final SiteSettingRepository siteSettingRepository;
     private final HtmlSanitizer htmlSanitizer;
@@ -121,6 +126,7 @@ public class SettingsAdminService {
         }
         BusinessInfo businessInfo = readValue(rows.get(KEY_BUSINESS_INFO), new TypeReference<BusinessInfo>() {});
         String mediaFormat = readValue(rows.get(KEY_MEDIA_FORMAT), new TypeReference<String>() {});
+        CacheConfig cacheConfig = readValue(rows.get(KEY_CACHE_CONFIG), new TypeReference<CacheConfig>() {});
         return new SiteSettingsDto(
                 verification == null ? List.of() : verification,
                 analytics,
@@ -130,7 +136,8 @@ public class SettingsAdminService {
                 adsTxt,
                 branding,
                 businessInfo,
-                mediaFormat == null ? DEFAULT_MEDIA_FORMAT : mediaFormat);
+                mediaFormat == null ? DEFAULT_MEDIA_FORMAT : mediaFormat,
+                cacheConfig == null ? CacheConfig.DEFAULT : cacheConfig.withDefaults());
     }
 
     // ─────────────────────────────── 갱신 (§5.6 PUT) ───────────────────────────────
@@ -170,6 +177,9 @@ public class SettingsAdminService {
         }
         if (req.mediaDefaultFormat() != null) {
             toSave.add(row(KEY_MEDIA_FORMAT, validateMediaFormat(req.mediaDefaultFormat())));
+        }
+        if (req.cacheConfig() != null) {
+            toSave.add(row(KEY_CACHE_CONFIG, validateCacheConfig(req.cacheConfig())));
         }
 
         if (toSave.isEmpty()) {
@@ -215,6 +225,25 @@ public class SettingsAdminService {
 
     private static String trimOrNull(String v) {
         return v == null ? null : v.trim();
+    }
+
+    /**
+     * 캐시 TTL 검증 (cache_config) — 두 값은 정수·허용 범위 내여야 한다. null 필드는 기본값으로 채워 저장한다
+     * (부분 입력 허용). 범위 밖이면 422.
+     */
+    private CacheConfig validateCacheConfig(CacheConfig c) {
+        CacheConfig filled = c.withDefaults();
+        requireRange(filled.postMaxAge(), CACHE_POST_MIN, CACHE_POST_MAX,
+                "cacheConfig.postMaxAge", "콘텐츠 캐시(초)는 " + CACHE_POST_MIN + "~" + CACHE_POST_MAX + " 범위여야 합니다.");
+        requireRange(filled.rankingMaxAge(), CACHE_RANKING_MIN, CACHE_RANKING_MAX,
+                "cacheConfig.rankingMaxAge", "인기순위 캐시(초)는 " + CACHE_RANKING_MIN + "~" + CACHE_RANKING_MAX + " 범위여야 합니다.");
+        return filled;
+    }
+
+    private void requireRange(int value, int min, int max, String field, String message) {
+        if (value < min || value > max) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(), Map.of(field, message));
+        }
     }
 
     /** 값이 있으면(공백 trim 후 비어있지 않으면) 패턴에 맞아야 한다 — 빈 값은 미설정으로 통과. */
@@ -294,30 +323,11 @@ public class SettingsAdminService {
     }
 
     /**
-     * 사업자 정보 검증 (M9.2) — 법적 페이지·푸터 표기 계약 강제. business_info 는 키 단위 통째 저장이라(부분
-     * 필드 merge 아님) 전송 시 핵심 필드가 모두 채워져 있어야 한다: {@code companyName·ceo·bizRegNo·address·email}
-     * 필수(공백 불가), {@code mailOrderNo·phone·privacyOfficer} 는 선택(null 허용). 위반 시 422.
+     * 사업자 정보 검증 — 전 필드 선택(optional). 비사업자 운영자가 법적 페이지 {{토큰}} 채우려고 가짜
+     * 사업자 정보를 넣을 필요가 없도록 필수 강제를 제거한다(미설정 토큰은 공개 렌더에서 빈 문자열로 치환).
+     * 일반 텍스트라 구조 검증도 없으므로 그대로 통과시킨다.
      */
     private BusinessInfo validateBusinessInfo(BusinessInfo b) {
-        Map<String, String> required = new LinkedHashMap<>();
-        if (b.companyName() == null || b.companyName().isBlank()) {
-            required.put("businessInfo.companyName", "상호는 필수입니다.");
-        }
-        if (b.ceo() == null || b.ceo().isBlank()) {
-            required.put("businessInfo.ceo", "대표자명은 필수입니다.");
-        }
-        if (b.bizRegNo() == null || b.bizRegNo().isBlank()) {
-            required.put("businessInfo.bizRegNo", "사업자등록번호는 필수입니다.");
-        }
-        if (b.address() == null || b.address().isBlank()) {
-            required.put("businessInfo.address", "주소는 필수입니다.");
-        }
-        if (b.email() == null || b.email().isBlank()) {
-            required.put("businessInfo.email", "이메일은 필수입니다.");
-        }
-        if (!required.isEmpty()) {
-            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(), required);
-        }
         return b;
     }
 

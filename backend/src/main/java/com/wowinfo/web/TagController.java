@@ -35,7 +35,7 @@ public class TagController {
         return tagService.listPopular(sort, limit)
                 .map(ContentResponse::of)
                 .map(body -> ResponseEntity.ok()
-                        .cacheControl(CacheControlHeaders.PUBLIC_DEFAULT)
+                        .cacheControl(CacheControlHeaders.postDefault())
                         .body(body));
     }
 }

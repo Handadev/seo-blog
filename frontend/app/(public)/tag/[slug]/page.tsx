@@ -10,7 +10,8 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getPosts, getRanking, getTags } from "@/lib/api";
+import { getPosts, getTags } from "@/lib/api";
+import { rankingRefreshSeconds } from "@/lib/cache-config";
 import type { PageResponse, PostSummary } from "@/lib/types";
 import { SITE_URL, getSiteName } from "@/lib/site";
 import { buildListMetadata } from "@/lib/seo/metadata";
@@ -18,11 +19,11 @@ import { decodeSlugParam } from "@/lib/seo/slug";
 import {
   GCard,
   Box,
-  RankList,
   TagCloud,
   AdBox,
   AdHalfpage,
 } from "@/components/public";
+import { RankingIsland } from "@/components/public/sidebar/RankingIsland";
 import { GridSkeleton } from "@/components/public/GridSkeleton";
 
 const emptyPage: PageResponse<PostSummary> = {
@@ -130,15 +131,16 @@ async function TagFeed({
 
 /** 사이드바 위젯(인기글·인기 태그) — searchParams 비의존. fetch 실패 시 빈 배열. */
 async function TagSidebar() {
-  const [ranking, tags] = await Promise.all([
-    getRanking({ limit: 4 }).catch(() => ({ content: [] as PostSummary[] })),
+  // 인기글(조회수)은 클라이언트 섬으로 분리, 인기 태그(글 수)는 서버 렌더 유지.
+  const [refresh, tags] = await Promise.all([
+    rankingRefreshSeconds(),
     getTags({ sort: "popular", limit: 6 }).catch(() => ({ content: [] })),
   ]);
 
   return (
     <>
       <Box title="지금 인기글">
-        <RankList posts={ranking.content} />
+        <RankingIsland limit={4} refreshSeconds={refresh} />
       </Box>
       <Box title="인기 태그">
         <TagCloud tags={tags.content} />

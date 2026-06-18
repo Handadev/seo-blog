@@ -31,7 +31,7 @@ public class FooterController {
     public Mono<ResponseEntity<List<PublicFooterColumnDto>>> footer() {
         return footerService.getFooter()
                 .map(body -> ResponseEntity.ok()
-                        .cacheControl(CacheControlHeaders.PUBLIC_DEFAULT)
+                        .cacheControl(CacheControlHeaders.postDefault())
                         .body(body));
     }
 
@@ -39,7 +39,7 @@ public class FooterController {
     public Mono<ResponseEntity<PublicPageDto>> page(@PathVariable String slug) {
         return footerService.getPage(slug)
                 .map(body -> ResponseEntity.ok()
-                        .cacheControl(CacheControlHeaders.PUBLIC_DEFAULT)
+                        .cacheControl(CacheControlHeaders.postDefault())
                         .body(body));
     }
 }

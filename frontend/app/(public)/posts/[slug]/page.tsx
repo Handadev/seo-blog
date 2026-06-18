@@ -10,7 +10,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { getPost, getPosts, getRedirect, getRanking } from "@/lib/api";
+import { getPost, getPosts, getRedirect } from "@/lib/api";
+import { rankingRefreshSeconds } from "@/lib/cache-config";
 import type { PostDetail, PostSummary, PublicBranding } from "@/lib/types";
 import { SITE_URL, absoluteUrl, getSiteBranding } from "@/lib/site";
 import { buildPostMetadata } from "@/lib/seo/metadata";
@@ -32,6 +33,7 @@ import {
   AdHalfpage,
   ViewCount,
 } from "@/components/public";
+import { RankingIsland } from "@/components/public/sidebar/RankingIsland";
 import { formatDate, readingTime } from "@/components/public/cards/format";
 import { ReviewBlock, SpecTable } from "@/components/public/review";
 import { ProseBody } from "./ProseBody";
@@ -245,23 +247,34 @@ function ArticleColumn({
   );
 }
 
-/** 우측 사이드바 — 광고 박스 + 랭킹(리뷰면 평점높은리뷰) + 하프페이지. */
+/**
+ * 우측 사이드바 — 광고 박스 + (리뷰=평점높은리뷰[쓰기구동, 서버렌더] / 기사=인기랭킹[조회수, 클라 섬]) + 하프페이지.
+ * 인기랭킹은 트래픽으로 변하므로 RankingIsland 로 분리(라우트 캐시와 무관하게 주기 갱신).
+ */
 function Sidebar({
   post,
-  ranking,
+  ratingPosts,
+  rankingRefresh,
 }: {
   post: PostDetail;
-  ranking: PostSummary[];
+  ratingPosts: PostSummary[];
+  rankingRefresh: number;
 }) {
   const isReview = post.type === "REVIEW";
   return (
     <aside className="sidebar">
       <AdBox />
-      {ranking.length > 0 && (
-        <Box title={isReview ? "평점 높은 리뷰" : "지금 가장 많이 본"}>
-          <RankList posts={ranking} />
-        </Box>
-      )}
+      {isReview
+        ? ratingPosts.length > 0 && (
+            <Box title="평점 높은 리뷰">
+              <RankList posts={ratingPosts} />
+            </Box>
+          )
+        : (
+            <Box title="지금 가장 많이 본">
+              <RankingIsland limit={4} refreshSeconds={rankingRefresh} />
+            </Box>
+          )}
       <AdHalfpage />
     </aside>
   );
@@ -288,29 +301,33 @@ export default async function PostDetailPage({ params }: PageParams) {
   // JSON-LD publisher 브랜드(M9) — settings 태그 캐시 공유. fetch 실패 시 기본 브랜드 폴백.
   const branding = await getSiteBranding();
 
-  // STANDARD 만 관련 기사·사이드바 랭킹을 서버 렌더(ISR). SINGLE 은 양 레일 제거(§4.3).
+  // STANDARD 만 관련 기사·사이드바를 서버 렌더(ISR). SINGLE 은 양 레일 제거(§4.3).
+  // 사이드바: 리뷰면 평점 높은 리뷰(X-18, 쓰기구동 → 서버), 기사면 인기 랭킹(조회수 → 클라 섬).
+  const relatedQuery = {
+    category: post.category.slug,
+    ...(isReview ? { type: "REVIEW" as const } : {}),
+    sort: "latest" as const,
+    size: 5,
+  };
   let related: PostSummary[] = [];
-  let ranking: PostSummary[] = [];
+  let ratingPosts: PostSummary[] = [];
+  let rankingRefresh = 300;
   if (!isSingle) {
-    const [relatedRes, rankingRes] = await Promise.all([
-      // 관련 기사: 같은 카테고리 최신글(리뷰면 같은 타입). 본인 제외 후 4건.
-      getPosts({
-        category: post.category.slug,
-        ...(isReview ? { type: "REVIEW" as const } : {}),
-        sort: "latest",
-        size: 5,
-      }).catch(() => ({ content: [] as PostSummary[] })),
-      // 사이드바: 리뷰면 평점 높은 리뷰(X-18), 그 외 인기 랭킹.
-      isReview
-        ? getPosts({ type: "REVIEW", sort: "rating", size: 4 })
-            .then((r) => ({ content: r.content }))
-            .catch(() => ({ content: [] as PostSummary[] }))
-        : getRanking({ limit: 4 }).catch(() => ({
-            content: [] as PostSummary[],
-          })),
-    ]);
-    related = relatedRes.content.filter((p) => p.slug !== post.slug).slice(0, 4);
-    ranking = rankingRes.content.filter((p) => p.slug !== post.slug).slice(0, 4);
+    const relatedP = getPosts(relatedQuery).catch(() => ({ content: [] as PostSummary[] }));
+    if (isReview) {
+      const [relatedRes, ratingRes] = await Promise.all([
+        relatedP,
+        getPosts({ type: "REVIEW", sort: "rating", size: 4 }).catch(() => ({
+          content: [] as PostSummary[],
+        })),
+      ]);
+      related = relatedRes.content.filter((p) => p.slug !== post.slug).slice(0, 4);
+      ratingPosts = ratingRes.content.filter((p) => p.slug !== post.slug).slice(0, 4);
+    } else {
+      const [relatedRes, refresh] = await Promise.all([relatedP, rankingRefreshSeconds()]);
+      related = relatedRes.content.filter((p) => p.slug !== post.slug).slice(0, 4);
+      rankingRefresh = refresh;
+    }
   }
 
   // SINGLE: 풀폭 — layout 그리드 미적용, article-wrap 만(관련기사 미노출).
@@ -328,7 +345,7 @@ export default async function PostDetailPage({ params }: PageParams) {
     <main className="wrap layout no-ad-rail">
       <PostJsonLd post={post} branding={branding} />
       <ArticleColumn post={post} related={related} />
-      <Sidebar post={post} ranking={ranking} />
+      <Sidebar post={post} ratingPosts={ratingPosts} rankingRefresh={rankingRefresh} />
     </main>
   );
 }

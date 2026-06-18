@@ -33,7 +33,7 @@ public class ReviewController {
         return categoryService.listWithReviews()
                 .map(ContentResponse::of)
                 .map(body -> ResponseEntity.ok()
-                        .cacheControl(CacheControlHeaders.PUBLIC_DEFAULT)
+                        .cacheControl(CacheControlHeaders.postDefault())
                         .body(body));
     }
 }

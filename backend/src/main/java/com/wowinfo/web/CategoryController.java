@@ -29,7 +29,7 @@ public class CategoryController {
         return categoryService.listAll()
                 .map(ContentResponse::of)
                 .map(body -> ResponseEntity.ok()
-                        .cacheControl(CacheControlHeaders.PUBLIC_DEFAULT)
+                        .cacheControl(CacheControlHeaders.postDefault())
                         .body(body));
     }
 }

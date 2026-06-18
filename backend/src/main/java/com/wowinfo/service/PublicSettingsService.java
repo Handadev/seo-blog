@@ -8,6 +8,7 @@ import com.wowinfo.web.dto.PublicSettingsDto;
 import com.wowinfo.web.dto.admin.settings.AnalyticsConfig;
 import com.wowinfo.web.dto.admin.settings.BrandingConfig;
 import com.wowinfo.web.dto.admin.settings.BusinessInfo;
+import com.wowinfo.web.dto.admin.settings.CacheConfig;
 import com.wowinfo.web.dto.admin.settings.SiteVerificationEntry;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -36,11 +37,12 @@ public class PublicSettingsService {
     static final String KEY_ADS_TXT = "ads_txt";
     static final String KEY_BRANDING = "branding";
     static final String KEY_BUSINESS_INFO = "business_info";
+    static final String KEY_CACHE_CONFIG = "cache_config";
 
     /** 공개 노출 키 집합 — admin 전용 home_layout·theme_config 는 전용 공개 엔드포인트가 담당. */
     private static final Set<String> PUBLIC_KEYS = Set.of(
             KEY_SITE_VERIFICATION, KEY_ANALYTICS, KEY_HEAD_SCRIPTS, KEY_BODY_SCRIPTS, KEY_ADSENSE, KEY_ADS_TXT,
-            KEY_BRANDING, KEY_BUSINESS_INFO);
+            KEY_BRANDING, KEY_BUSINESS_INFO, KEY_CACHE_CONFIG);
 
     private final SiteSettingRepository siteSettingRepository;
     private final ObjectMapper objectMapper;
@@ -71,6 +73,7 @@ public class PublicSettingsService {
             branding = branding.withReviewNavDefaults();
         }
         BusinessInfo businessInfo = readValue(rows.get(KEY_BUSINESS_INFO), new TypeReference<BusinessInfo>() {});
+        CacheConfig cacheConfig = readValue(rows.get(KEY_CACHE_CONFIG), new TypeReference<CacheConfig>() {});
         return new PublicSettingsDto(
                 verification == null ? List.of() : verification,
                 analytics,
@@ -79,7 +82,8 @@ public class PublicSettingsService {
                 adsense,
                 adsTxt,
                 branding,
-                businessInfo);
+                businessInfo,
+                cacheConfig == null ? CacheConfig.DEFAULT : cacheConfig.withDefaults());
     }
 
     private <T> T readValue(SiteSetting setting, TypeReference<T> ref) {

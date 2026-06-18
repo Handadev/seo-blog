@@ -29,7 +29,7 @@ public class ThemeController {
     public Mono<ResponseEntity<HomeLayoutDto>> homeLayout() {
         return themeService.getHomeLayout()
                 .map(body -> ResponseEntity.ok()
-                        .cacheControl(CacheControlHeaders.PUBLIC_DEFAULT)
+                        .cacheControl(CacheControlHeaders.postDefault())
                         .body(body));
     }
 
@@ -38,7 +38,7 @@ public class ThemeController {
     public Mono<ResponseEntity<ThemeConfigDto>> theme() {
         return themeService.getTheme()
                 .map(body -> ResponseEntity.ok()
-                        .cacheControl(CacheControlHeaders.PUBLIC_DEFAULT)
+                        .cacheControl(CacheControlHeaders.postDefault())
                         .body(body));
     }
 }
