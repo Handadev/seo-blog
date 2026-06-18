@@ -141,6 +141,30 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
                 .expectStatus().isEqualTo(422);
     }
 
+    /** AC(M2): inline <script> 탈출 페이로드 ga4 는 422(GA4 형식 위반). */
+    @Test
+    void settings_analyticsGa4ScriptEscape_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("analytics", Map.of(
+                        "ga4", "G-X\");</script><script>alert(1)</script>")))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    /** AC(M2): 영숫자 외 문자가 섞인 clarity 는 422. */
+    @Test
+    void settings_analyticsClarityInvalid_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("analytics", Map.of(
+                        "clarity", "abc\");</script>")))
+                .exchange()
+                .expectStatus().isEqualTo(422);
+    }
+
     // ─────────────────────────────── M9.1·9.2 브랜딩·사업자정보 ───────────────────────────────
 
     /** AC(M9.1·9.2): branding·business_info PUT→GET 왕복 + 공개 GET /api/settings 노출. */

@@ -4,6 +4,7 @@ import com.wowinfo.domain.AdminUser;
 import com.wowinfo.domain.enums.AdminRole;
 import com.wowinfo.service.auth.TokenService;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.time.Duration;
 import java.util.Optional;
@@ -24,7 +25,14 @@ class TokenServiceTest {
                 new AuthProperties.Otp("WowInfo", ""),
                 new AuthProperties.Auth(5, Duration.ofMinutes(15),
                         new AuthProperties.Auth.RateLimit(10, 10)));
-        return new TokenService(new JwtKeyProvider(props), props);
+        return new TokenService(new JwtKeyProvider(props, testEnv()), props);
+    }
+
+    /** 키 미설정 임시키 기동을 허용하는 비운영 프로파일 환경(H3 fail-fast 우회). */
+    private static MockEnvironment testEnv() {
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles("test");
+        return env;
     }
 
     private AdminUser user() {
@@ -103,13 +111,29 @@ class TokenServiceTest {
         assertThat(svc.parseAccess(null)).isEmpty();
     }
 
+    // ── H3: 키 미설정 fail-fast ──
+
+    @Test
+    void jwtKeyProvider_blankKeys_prodProfile_failsFast() {
+        // prod 등 비-local/test 프로파일 + 키 미설정 → 임시 키 기동 금지(토큰 위조 신뢰기반 보호).
+        AuthProperties blank = new AuthProperties(
+                new AuthProperties.Jwt("wowinfo", "", "", Duration.ofMinutes(30), Duration.ofDays(14), Duration.ofMinutes(5)),
+                new AuthProperties.Otp("WowInfo", ""),
+                new AuthProperties.Auth(5, Duration.ofMinutes(15),
+                        new AuthProperties.Auth.RateLimit(10, 10)));
+        MockEnvironment prod = new MockEnvironment();
+        prod.setActiveProfiles("prod");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new JwtKeyProvider(blank, prod))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
     // ── team-fix #4: issuer 검증 ────────────────────────────────────────
 
     @Test
     void issuerMismatch_returnsEmpty() {
         // 같은 키쌍을 공유하되 issuer 가 다른 두 서비스 — 서명은 통과해도 iss 불일치로 거부.
         AuthProperties propsA = propsWithIssuer("issuer-a");
-        JwtKeyProvider sharedKeys = new JwtKeyProvider(propsA);
+        JwtKeyProvider sharedKeys = new JwtKeyProvider(propsA, testEnv());
         TokenService signerA = new TokenService(sharedKeys, propsA);
         TokenService verifierB = new TokenService(sharedKeys, propsWithIssuer("issuer-b"));
 

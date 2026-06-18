@@ -60,6 +60,17 @@ public class SettingsAdminService {
     /** {@code media.default_format} 부재 시 코드 기본값(V2 시드 checksum 불변이라 행 추가 대신 코드 fallback). */
     static final String DEFAULT_MEDIA_FORMAT = "webp";
 
+    /**
+     * 애널리틱스 ID 형식 화이트리스트 (M2) — 이 값들은 inline {@code <script>} 본문에 박히므로
+     * 자유 문자열을 허용하면 {@code </script>} 조기 종료로 스크립트 컨텍스트를 탈출할 수 있다.
+     * GA4 측정 ID 는 {@code G-XXXXXXXXXX}, Clarity 프로젝트 ID 는 소문자 영숫자다.
+     */
+    private static final java.util.regex.Pattern GA4 = java.util.regex.Pattern.compile("^G-[A-Z0-9]{4,20}$");
+    // Clarity 프로젝트 ID 는 영숫자(보통 소문자 ~10자). 보안 경계는 "영숫자만"(< / 따옴표 등 inline
+    // <script> 탈출 문자 차단)이고 길이는 보안 경계가 아니므로, 다양한 ID 길이를 수용하도록 3~32 로 둔다
+    // (제품 결정 — 형식 오탈자보다 정당한 ID 거부를 피하는 것을 우선).
+    private static final java.util.regex.Pattern CLARITY = java.util.regex.Pattern.compile("^[a-zA-Z0-9]{3,32}$");
+
     /** 이 서비스가 관할하는 고정 키 집합(home_layout·theme_config 제외). */
     private static final Set<String> MANAGED_KEYS = Set.of(
             KEY_SITE_VERIFICATION, KEY_ANALYTICS, KEY_HEAD_SCRIPTS, KEY_BODY_SCRIPTS, KEY_ADSENSE, KEY_ADS_TXT,
@@ -137,7 +148,7 @@ public class SettingsAdminService {
             toSave.add(row(KEY_SITE_VERIFICATION, validated));
         }
         if (req.analytics() != null) {
-            toSave.add(row(KEY_ANALYTICS, req.analytics()));
+            toSave.add(row(KEY_ANALYTICS, validateAnalytics(req.analytics())));
         }
         if (req.headScripts() != null) {
             toSave.add(row(KEY_HEAD_SCRIPTS, req.headScripts()));
@@ -189,6 +200,33 @@ public class SettingsAdminService {
     }
 
     // ─────────────────────────────── 검증 ───────────────────────────────
+
+    /**
+     * 애널리틱스 검증 (M2, security §6.1) — {@code ga4}/{@code clarity} 는 공개 페이지 inline
+     * {@code <script>} 본문에 주입되므로 형식을 강제한다(비어있거나 null 은 미주입이라 허용). 미통과 시 422.
+     */
+    private AnalyticsConfig validateAnalytics(AnalyticsConfig a) {
+        requireFormat(a.ga4(), GA4, "analytics.ga4", "GA4 측정 ID 형식이 올바르지 않습니다(예: G-XXXXXXXX).");
+        requireFormat(a.clarity(), CLARITY, "analytics.clarity", "Clarity 프로젝트 ID 형식이 올바르지 않습니다.");
+        // 검증은 trim 후 수행하므로, 저장본도 정규화(trim)해 검증 계약과 영속 상태를 일치시킨다
+        // (validateMetaTag 의 normalize-then-store 패턴과 정합).
+        return new AnalyticsConfig(trimOrNull(a.ga4()), trimOrNull(a.clarity()), a.excludeAdmin());
+    }
+
+    private static String trimOrNull(String v) {
+        return v == null ? null : v.trim();
+    }
+
+    /** 값이 있으면(공백 trim 후 비어있지 않으면) 패턴에 맞아야 한다 — 빈 값은 미설정으로 통과. */
+    private void requireFormat(String value, java.util.regex.Pattern pattern, String field, String message) {
+        if (value == null) {
+            return;
+        }
+        String v = value.trim();
+        if (!v.isEmpty() && !pattern.matcher(v).matches()) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(), Map.of(field, message));
+        }
+    }
 
     /**
      * {@code site_verification[].metaTag} 단일 {@code <meta>} 검증 (X-24, security §6.1).

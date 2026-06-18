@@ -3,6 +3,7 @@ package com.wowinfo.service.auth;
 import com.wowinfo.security.AuthProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Cipher;
@@ -30,10 +31,17 @@ public class OtpCrypto {
     private final SecretKeySpec key;
     private final SecureRandom random = new SecureRandom();
 
-    public OtpCrypto(AuthProperties props) {
+    public OtpCrypto(AuthProperties props, Environment environment) {
         String encKey = props.otp().encKey();
         if (encKey == null || encKey.isBlank()) {
-            log.warn("OTP 암호화 키 미설정(app.otp.enc-key) — dev 임시 AES-256 키를 생성한다. "
+            // fail-fast (H3, PreviewTokenService 패턴 정합) — prod 에서 키 미설정 시 임시 키로 기동하면
+            // 재시작마다 기존 otp_secret 복호화가 AEADBadTagException 으로 실패해 관리자 전원 2FA 락아웃된다.
+            if (!isNonProd(environment)) {
+                throw new IllegalStateException(
+                        "app.otp.enc-key 미설정 — 임시 키로 기동하면 기존 otp_secret 복호화가 실패해 2FA 락아웃된다. "
+                                + "prod 에서는 base64 32바이트(AES-256) 키를 env(OTP_ENC_KEY)로 주입하라.");
+            }
+            log.warn("OTP 암호화 키 미설정(app.otp.enc-key) — local/test 임시 AES-256 키를 생성한다. "
                     + "운영에서는 반드시 base64 32바이트 키를 env 로 주입하라(재시작 시 기존 otp_secret 복호화 불가).");
             this.key = generateEphemeral();
         } else {
@@ -76,6 +84,16 @@ public class OtpCrypto {
         } catch (Exception e) {
             throw new IllegalStateException("OTP secret 복호화 실패", e);
         }
+    }
+
+    /** 비운영(local·test) 프로파일 여부 — PreviewTokenService/JwtKeyProvider 와 동일 판정. */
+    private static boolean isNonProd(Environment environment) {
+        for (String p : environment.getActiveProfiles()) {
+            if (p.equals("local") || p.equals("test")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static SecretKeySpec generateEphemeral() {

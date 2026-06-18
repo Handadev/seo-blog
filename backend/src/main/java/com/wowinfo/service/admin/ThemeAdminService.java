@@ -47,6 +47,16 @@ public class ThemeAdminService {
     private static final Set<String> FONTS = Set.of("pretendard", "system", "serif");
     private static final Set<String> MODES = Set.of("light", "dark");
 
+    /**
+     * 색상 값 화이트리스트 (H1) — {@code accent}·{@code catColors} 값은 검증 없이 공개 {@code <style>} 블록
+     * (tokensToCss → dangerouslySetInnerHTML)으로 주입되므로, CSS 컨텍스트를 탈출하는 자유 문자열
+     * (예: {@code red}</style><script>…})을 거부한다. UI 가 생성하는 형식만 허용한다: {@code oklch(...)}
+     * (프리셋·스와치·시드), {@code #rrggbb}(네이티브 컬러피커), 보수적으로 {@code rgb()}/색 키워드.
+     * {@code <}, {@code >}, {@code {}}, {@code ;}, 따옴표 등 탈출 문자는 어느 분기에도 포함되지 않는다.
+     */
+    private static final java.util.regex.Pattern COLOR = java.util.regex.Pattern.compile(
+            "^(#[0-9a-fA-F]{3,8}|oklch\\([0-9.%\\s/]+\\)|rgba?\\([0-9.,%\\s/]+\\)|[a-zA-Z]{1,20})$");
+
     private final SiteSettingRepository siteSettingRepository;
     private final CategoryRepository categoryRepository;
     private final ThemeService themeService;
@@ -157,7 +167,8 @@ public class ThemeAdminService {
 
     // ─────────────────────────────── 검증 (§6.7) ───────────────────────────────
 
-    private void validate(ThemeWriteRequest req) {
+    // 패키지-프라이빗 — 색상/enum 검증 단위테스트(ThemeAdminServiceValidationTest)에서 직접 호출.
+    void validate(ThemeWriteRequest req) {
         if (req == null) {
             throw fail("theme", "본문이 필요합니다.");
         }
@@ -166,6 +177,18 @@ public class ThemeAdminService {
         requireEnum(req.tone(), TONES, "tone");
         requireEnum(req.font(), FONTS, "font");
         requireEnum(req.mode(), MODES, "mode");
+        // H1 — accent 와 catColors 값은 공개 <style> 로 주입되므로 색상 형식만 허용한다.
+        requireColor(req.accent(), "accent");
+        if (req.catColors() != null) {
+            req.catColors().forEach((slug, color) -> requireColor(color, "catColors." + slug));
+        }
+    }
+
+    /** 색상 값 검증 (H1) — 비어있지 않으면 {@link #COLOR} 형식에 맞아야 한다. */
+    private void requireColor(String value, String field) {
+        if (value != null && !value.isBlank() && !COLOR.matcher(value.trim()).matches()) {
+            throw fail(field, "허용되지 않은 색상 값입니다.");
+        }
     }
 
     private void requireEnum(String value, Set<String> allowed, String field) {
