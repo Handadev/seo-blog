@@ -56,9 +56,11 @@ services:
       CF_API_TOKEN:      ${CF_API_TOKEN}
       CF_ZONE_ID:        ${CF_ZONE_ID}
       CF_PURGE_ENABLED:  ${CF_PURGE_ENABLED}
+      LOG_DIR:           /app/logs               # logback 롤링 파일 위치(일 gz·30일 보존) — 아래 볼륨에 영속
       TZ: Asia/Seoul
     volumes:
       - ${UPLOAD_DIR_HOST}:/data/uploads         # 업로드 디렉터리 bind mount (호스트 ↔ 컨테이너)
+      - ${LOG_DIR_HOST:-./logs/backend}:/app/logs  # logback 로그 파일 영속(호스트 ↔ 컨테이너)
     ports:
       - "127.0.0.1:${BE_PORT:-8080}:8080"
     networks: [app-net, shared-db]               # app-net=프론트와 통신, shared-db=공유 pg 접속

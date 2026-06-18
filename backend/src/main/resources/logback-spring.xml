@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WowInfo 로깅 설정.
+  - 형식: 텍스트(사람이 읽기·grep 용이). [인스턴스] [요청ID] 클래스.메서드:줄번호 까지 표기.
+    reqId 는 RequestIdWebFilter 가 Reactor Context 에 넣고 MDC 로 전파한 값(미설정 시 빈칸).
+    ⚠️ %M:%L(메서드·줄번호)은 호출 시 스택 조회라 약간의 비용 — 저트래픽 전제로 채택.
+  - 출력: local/test = 콘솔만. prod = 콘솔(docker logs) + 롤링 파일(일 단위 gz, 30일 보존).
+  - 파일 롤링: TimeBasedRollingPolicy, 파일명 .gz → 롤링 시 자동 gzip, maxHistory 30 → 30일 지난 압축본 자동 삭제.
+-->
+<configuration>
+    <!-- Spring Boot 기본(컬러 변환자 %clr, 확장 스택 %wEx 등) -->
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <!-- 로그 디렉터리(기본 logs/ — 운영은 LOG_DIR=/app/logs 로 볼륨 마운트) -->
+    <property name="LOG_DIR" value="${LOG_DIR:-logs}"/>
+
+    <!-- 공통 패턴: 시각(KST offset) · 레벨 · [인스턴스] · [요청ID] · 클래스.메서드:줄 · 메시지 · 확장스택 -->
+    <property name="LOG_PATTERN"
+              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [${INSTANCE:-wowinfo}] [%X{reqId:-}] %logger{39}.%M:%L : %msg%n%wEx"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- local/test: 콘솔만 -->
+    <springProfile name="local,test,default">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
+
+    <!-- prod: 콘솔 + 롤링 파일(일 gz·30일). FILE 어펜더는 prod 에서만 인스턴스화(local 에서 빈 logs/ 생성 방지). -->
+    <springProfile name="prod">
+        <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/wowinfo.log</file>
+            <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+                <!-- .gz 접미사 → 롤링 시 자동 gzip 압축 -->
+                <fileNamePattern>${LOG_DIR}/wowinfo.%d{yyyy-MM-dd}.log.gz</fileNamePattern>
+                <!-- 30일 지난 압축본 자동 삭제 -->
+                <maxHistory>30</maxHistory>
+                <!-- 보존본 총량 상한(폭주 방지) -->
+                <totalSizeCap>3GB</totalSizeCap>
+                <!-- 기동 시 보존기간 초과분 즉시 정리 -->
+                <cleanHistoryOnStart>true</cleanHistoryOnStart>
+            </rollingPolicy>
+            <encoder>
+                <pattern>${LOG_PATTERN}</pattern>
+                <charset>UTF-8</charset>
+            </encoder>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="FILE"/>
+        </root>
+    </springProfile>
+</configuration>
