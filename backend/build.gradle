@@ -49,6 +49,10 @@ dependencies {
     // ── 운영 (헬스체크 /actuator/health) ──
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
+    // ── 로깅: 요청 상관 ID(reqId) 의 Reactor Context ↔ MDC 전파(WebFlux는 스레드 홉으로 MDC 직접 불가) ──
+    // Hooks.enableAutomaticContextPropagation() + MDC ThreadLocalAccessor 로 한 요청의 로그를 묶는다.
+    implementation 'io.micrometer:context-propagation'
+
     // ── API 문서 (springdoc-openapi 3.x = Spring Boot 4 지원) ──
     implementation 'org.springdoc:springdoc-openapi-starter-webflux-ui:3.0.3'
 
