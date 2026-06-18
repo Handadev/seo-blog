@@ -29,6 +29,21 @@ import java.util.Map;
 @Repository
 public class PostRepositoryImpl implements PostRepositoryCustom {
 
+    /**
+     * 목록 프로젝션 컬럼 (성능 — 목록은 body 미사용) — 대형 TOAST 컬럼 {@code body} 를 {@code '' AS body} 로
+     * 치환해 Postgres 가 본문을 디토스트·전송하지 않게 한다(목록/검색/관리자목록은 {@link com.wowinfo.web.mapper.PostMapper#toSummary}
+     * 가 body 를 읽지 않음). 나머지 컬럼은 그대로 매핑해 R2DBC 컨버터(Post 전 속성)가 깨지지 않도록 한다.
+     * 상세 경로(findBySlug/findById)는 body 가 필요해 {@code SELECT *} 를 유지한다.
+     * <p>
+     * ⚠️ post 테이블에 컬럼이 추가되면 여기에도 반영해야 한다(누락 시 목록 매핑이 컬럼부재로 실패). Post 엔티티와 1:1.
+     */
+    private static final String SUMMARY_COLS =
+            "p.id, p.slug, p.type, p.category_id, p.status, p.layout, p.title, p.dek, "
+            + "'' AS body, p.cover_image, p.cover_image_alt, p.cover_focus_x, p.cover_focus_y, "
+            + "p.author_id, p.author_name, p.read_minutes, p.view_count, p.published_at, "
+            + "p.created_at, p.updated_at, p.meta_title, p.meta_description, p.og_image, "
+            + "p.canonical_url, p.robots_index";
+
     private final R2dbcEntityTemplate template;
     private final DatabaseClient client;
     private final TransactionalOperator txOperator;
@@ -49,7 +64,7 @@ public class PostRepositoryImpl implements PostRepositoryCustom {
 
     @Override
     public Flux<Post> findPublishedList(PostListQuery q) {
-        StringBuilder sql = new StringBuilder("SELECT p.* FROM post p");
+        StringBuilder sql = new StringBuilder("SELECT ").append(SUMMARY_COLS).append(" FROM post p");
         appendJoins(sql, q, true);
         appendWhere(sql, q);
         sql.append(" ORDER BY ").append(q.sort().orderByClause());
@@ -63,7 +78,9 @@ public class PostRepositoryImpl implements PostRepositoryCustom {
 
     @Override
     public Mono<Long> countPublishedList(PostListQuery q) {
-        StringBuilder sql = new StringBuilder("SELECT count(DISTINCT p.id) FROM post p");
+        // tag join 만 행을 곱으로 늘리므로 그 경우에만 DISTINCT — category join 은 1:1 이라 count(*) 로 충분.
+        String countExpr = q.tagSlug() != null ? "count(DISTINCT p.id)" : "count(*)";
+        StringBuilder sql = new StringBuilder("SELECT ").append(countExpr).append(" FROM post p");
         // count 에는 정렬용 review join 이 불필요하다(rating 정렬이어도 필터에만 join 적용).
         appendJoins(sql, q, false);
         appendWhere(sql, q);
@@ -90,7 +107,7 @@ public class PostRepositoryImpl implements PostRepositoryCustom {
 
     @Override
     public Flux<Post> search(SearchQuery q) {
-        StringBuilder sql = new StringBuilder("SELECT p.* FROM post p");
+        StringBuilder sql = new StringBuilder("SELECT ").append(SUMMARY_COLS).append(" FROM post p");
         appendSearchJoinsAndWhere(sql, q);
         sql.append(" ORDER BY ").append(searchOrderBy(q));
         sql.append(" LIMIT :size OFFSET :offset");
@@ -103,7 +120,9 @@ public class PostRepositoryImpl implements PostRepositoryCustom {
 
     @Override
     public Mono<Long> countSearch(SearchQuery q) {
-        StringBuilder sql = new StringBuilder("SELECT count(DISTINCT p.id) FROM post p");
+        // tag join 만 행을 곱으로 늘리므로 그 경우에만 DISTINCT(없으면 count(*)).
+        String countExpr = q.tagSlug() != null ? "count(DISTINCT p.id)" : "count(*)";
+        StringBuilder sql = new StringBuilder("SELECT ").append(countExpr).append(" FROM post p");
         appendSearchJoinsAndWhere(sql, q);
         return bindSearch(client.sql(sql.toString()), q)
                 .map((row, meta) -> row.get(0, Long.class))
@@ -113,7 +132,7 @@ public class PostRepositoryImpl implements PostRepositoryCustom {
 
     @Override
     public Flux<Post> findAdminList(AdminPostQuery q) {
-        StringBuilder sql = new StringBuilder("SELECT p.* FROM post p");
+        StringBuilder sql = new StringBuilder("SELECT ").append(SUMMARY_COLS).append(" FROM post p");
         appendAdminJoins(sql, q);
         appendAdminWhere(sql, q);
         sql.append(" ORDER BY ").append(q.sort().orderByClause());
@@ -127,7 +146,8 @@ public class PostRepositoryImpl implements PostRepositoryCustom {
 
     @Override
     public Mono<Long> countAdminList(AdminPostQuery q) {
-        StringBuilder sql = new StringBuilder("SELECT count(DISTINCT p.id) FROM post p");
+        // admin 은 category join(1:1)만 — 행이 곱으로 늘지 않아 DISTINCT 불필요(count(*)).
+        StringBuilder sql = new StringBuilder("SELECT count(*) FROM post p");
         appendAdminJoins(sql, q);
         appendAdminWhere(sql, q);
         return bindAdminFilters(client.sql(sql.toString()), q)

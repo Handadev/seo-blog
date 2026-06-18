@@ -176,6 +176,13 @@ class PostReviewIntegrationTest extends AbstractIntegrationTest {
                         .then(postTagRepository.replaceTags(pid, List.of(b, c)))
                         .then(postTagRepository.findTagIdsByPostId(pid).collectList())
                         .doOnNext(ids -> assertThat(Set.copyOf(ids)).containsExactlyInAnyOrder(b, c))
+                        // 중복 tagId 입력 — 단일 unnest INSERT 의 ON CONFLICT DO NOTHING 으로 글당 1행만(중복 무시).
+                        .then(postTagRepository.replaceTags(pid, List.of(a, a, b)))
+                        .then(postTagRepository.findTagIdsByPostId(pid).collectList())
+                        .doOnNext(ids -> {
+                            assertThat(ids).hasSize(2);
+                            assertThat(Set.copyOf(ids)).containsExactlyInAnyOrder(a, b);
+                        })
                         // 전체 삭제
                         .then(postTagRepository.replaceTags(pid, List.of()))
                         .then(postTagRepository.findTagIdsByPostId(pid).collectList())

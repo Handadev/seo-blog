@@ -73,51 +73,69 @@ public class MediaGcService {
             return Mono.error(new ApiException(ErrorCode.CONFLICT, "미디어 정리가 이미 실행 중입니다."));
         }
 
-        // 참조집합 텍스트 전부를 하나의 버퍼로 합쳐 부분문자열 매칭(D1). 글·설정·아바타 url 누락 방지를 위해 최대 포괄.
-        Mono<String> referenceBlob = mediaRepository.findReferenceTexts()
-                .reduce(new StringBuilder(), (sb, t) -> {
-                    if (t != null) {
-                        sb.append(t).append('\n');
-                    }
-                    return sb;
-                })
-                .map(StringBuilder::toString);
+        // 참조 매칭(D1) — 전 콘텐츠를 하나의 거대 String 으로 합치지 않고 스트리밍한다(성능: peak 메모리 =
+        // 참조 텍스트 1건 + 후보 url 집합). 후보 url(전 media url ∪ 전 디스크 파일 url)을 먼저 모은 뒤,
+        // findReferenceTexts() 를 한 건씩 흘려보며 그 안에 부분문자열로 등장하는 후보 url 을 referenced 에
+        // 축적한다. 두 소비자(레코드/디스크 orphan)는 referenced.contains 로 동일 의미를 유지한다
+        // (url 에 개행이 없으므로 "어떤 텍스트가 url 을 포함" ≡ 기존 blob.contains(url), 누락=오삭제 불변식 보존).
+        Mono<List<Media>> allMediaMono = mediaRepository.findAll().collectList();
+        Mono<List<StorageService.StoredFile>> allFilesMono = storageService.listAll().collectList();
 
-        Mono<MediaGcReport> pipeline = Mono.zip(referenceBlob, mediaRepository.findAll().collectList())
-                .flatMap(tuple -> {
-                    String refText = tuple.getT1();
-                    List<Media> all = tuple.getT2();
+        Mono<MediaGcReport> pipeline = Mono.zip(allMediaMono, allFilesMono).flatMap(tuple -> {
+            List<Media> all = tuple.getT1();
+            List<StorageService.StoredFile> files = tuple.getT2();
 
-                    // Fix4: 스캔 시작 debug 로그 — 참조 blob 길이·media 레코드 수 가시성.
-                    log.debug("미디어 GC 스캔 시작: 참조 blob {}자·media 레코드 {}건 (dryRun={}, retention={}일)",
-                            refText.length(), all.size(), dryRun, safeDays);
+            Set<String> candidateUrls = new LinkedHashSet<>();
+            for (Media m : all) {
+                candidateUrls.addAll(urlsOf(m));
+            }
+            for (StorageService.StoredFile f : files) {
+                candidateUrls.add(f.url());
+            }
 
-                    // 참조된 media url 집합(보존). base 또는 variant 중 하나라도 refText 에 있으면 전부 보존.
-                    Set<String> referencedMediaUrls = new LinkedHashSet<>();
-                    List<Media> unreferenced = new ArrayList<>();
-                    long skippedRecent = 0;
-                    for (Media m : all) {
-                        Set<String> urls = urlsOf(m);
-                        boolean referenced = urls.stream().anyMatch(u -> refText.contains(u));
-                        if (referenced) {
-                            referencedMediaUrls.addAll(urls);
-                        } else if (m.isBookmarked()) {
-                            // 북마크된 레코드는 미참조여도 삭제 후보에서 제외(사이트 공용 즐겨찾기, M17-D2).
-                            // url 도 보존집합에 넣어 디스크 orphan 스캔이 같은 파일을 지우지 않게 한다.
-                            referencedMediaUrls.addAll(urls);
-                        } else if (isRecent(m.getCreatedAt(), cutoff)) {
-                            skippedRecent++; // 미참조지만 보존기간 미만 → 제외(작성 중 보호, D4).
-                        } else {
-                            unreferenced.add(m);
+            return mediaRepository.findReferenceTexts()
+                    .reduce(new LinkedHashSet<String>(), (referenced, text) -> {
+                        if (text != null && !text.isEmpty()) {
+                            for (String u : candidateUrls) {
+                                if (!referenced.contains(u) && text.contains(u)) {
+                                    referenced.add(u);
+                                }
+                            }
                         }
-                    }
-                    final long recordSkipped = skippedRecent;
-                    return classifyOrphanFiles(refText, referencedMediaUrls, all, cutoff)
-                            .doOnNext(orphan -> log.debug("미디어 GC 디스크 스캔: orphan 파일 {}건·보존기간 제외 {}건",
-                                    orphan.files.size(), orphan.skippedRecent))
-                            .flatMap(orphan -> finish(dryRun, safeDays, referencedMediaUrls.size(),
-                                    unreferenced, orphan.files, recordSkipped + orphan.skippedRecent));
-                });
+                        return referenced;
+                    })
+                    .map(referenced -> {
+                        log.debug("미디어 GC 스캔: media {}건·디스크 {}건·참조 url {}/{}개 (dryRun={}, retention={}일)",
+                                all.size(), files.size(), referenced.size(), candidateUrls.size(), dryRun, safeDays);
+
+                        // 참조된 media url 집합(보존). base 또는 variant 중 하나라도 참조되면 전부 보존.
+                        Set<String> referencedMediaUrls = new LinkedHashSet<>();
+                        List<Media> unreferenced = new ArrayList<>();
+                        long skippedRecent = 0;
+                        for (Media m : all) {
+                            Set<String> urls = urlsOf(m);
+                            boolean refd = urls.stream().anyMatch(referenced::contains);
+                            if (refd) {
+                                referencedMediaUrls.addAll(urls);
+                            } else if (m.isBookmarked()) {
+                                // 북마크된 레코드는 미참조여도 삭제 후보에서 제외(사이트 공용 즐겨찾기, M17-D2).
+                                // url 도 보존집합에 넣어 디스크 orphan 스캔이 같은 파일을 지우지 않게 한다.
+                                referencedMediaUrls.addAll(urls);
+                            } else if (isRecent(m.getCreatedAt(), cutoff)) {
+                                skippedRecent++; // 미참조지만 보존기간 미만 → 제외(작성 중 보호, D4).
+                            } else {
+                                unreferenced.add(m);
+                            }
+                        }
+                        OrphanResult orphan = classifyOrphanFiles(files, referenced, referencedMediaUrls, all, cutoff);
+                        log.debug("미디어 GC 디스크 스캔: orphan 파일 {}건·보존기간 제외 {}건",
+                                orphan.files.size(), orphan.skippedRecent);
+                        return new ScanResult(referencedMediaUrls.size(), unreferenced, orphan.files,
+                                skippedRecent + orphan.skippedRecent);
+                    })
+                    .flatMap(scan -> finish(dryRun, safeDays, scan.referencedUrlCount(),
+                            scan.unreferenced(), scan.orphanFiles(), scan.skippedRecent()));
+        });
 
         // 실삭제 경로: 완료(성공/실패) 시 반드시 가드 해제(finally).
         if (!dryRun) {
@@ -131,27 +149,32 @@ public class MediaGcService {
      * (c) mtime 이 보존기간을 통과한 파일. media 가 관리하는 url(보존·미참조 레코드 variants 포함)은 모두 제외해
      * 레코드 삭제 경로와 중복 삭제하지 않는다.
      */
-    private Mono<OrphanResult> classifyOrphanFiles(String refText, Set<String> referencedMediaUrls,
-                                                   List<Media> all, Instant cutoff) {
+    private OrphanResult classifyOrphanFiles(List<StorageService.StoredFile> files, Set<String> referenced,
+                                             Set<String> referencedMediaUrls, List<Media> all, Instant cutoff) {
         Set<String> allMediaUrls = new LinkedHashSet<>();
         for (Media m : all) {
             allMediaUrls.addAll(urlsOf(m));
         }
-        return storageService.listAll()
-                .reduce(new OrphanResult(), (acc, f) -> {
-                    if (allMediaUrls.contains(f.url()) || referencedMediaUrls.contains(f.url())) {
-                        return acc; // media 가 관리하는 파일 — 레코드 경로가 담당.
-                    }
-                    if (refText.contains(f.url())) {
-                        return acc; // 레코드 없지만 참조 중(스트레이 본문 참조) — 보존.
-                    }
-                    if (isRecent(f.modifiedAt(), cutoff)) {
-                        acc.skippedRecent++; // 보존기간 미만 orphan 파일 제외(D4).
-                        return acc;
-                    }
-                    acc.files.add(f);
-                    return acc;
-                });
+        OrphanResult acc = new OrphanResult();
+        for (StorageService.StoredFile f : files) {
+            if (allMediaUrls.contains(f.url()) || referencedMediaUrls.contains(f.url())) {
+                continue; // media 가 관리하는 파일 — 레코드 경로가 담당.
+            }
+            if (referenced.contains(f.url())) {
+                continue; // 레코드 없지만 참조 중(스트레이 본문 참조) — 보존. referenced ≡ 기존 refText.contains.
+            }
+            if (isRecent(f.modifiedAt(), cutoff)) {
+                acc.skippedRecent++; // 보존기간 미만 orphan 파일 제외(D4).
+                continue;
+            }
+            acc.files.add(f);
+        }
+        return acc;
+    }
+
+    /** 스캔 결과 묶음 — 레코드/파일 분류 산출물(finish 로 전달). */
+    private record ScanResult(long referencedUrlCount, List<Media> unreferenced,
+                              List<StorageService.StoredFile> orphanFiles, long skippedRecent) {
     }
 
     /** dryRun 이면 리포트만, 아니면 삭제 수행 후 deleted*·freedBytes 를 채운 리포트. */
@@ -253,10 +276,6 @@ public class MediaGcService {
             urls.addAll(m.getVariants().value().values());
         }
         return urls;
-    }
-
-    private static long sizeOf(Media m) {
-        return m.getSizeBytes() == null ? 0L : m.getSizeBytes();
     }
 
     /** createdAt/mtime 이 cutoff 이후(=보존기간 미만)면 true. null 시각은 보호(=recent 취급). */
