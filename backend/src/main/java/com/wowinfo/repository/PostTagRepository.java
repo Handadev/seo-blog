@@ -69,12 +69,22 @@ public class PostTagRepository {
      * tagIds 가 비면 전부 삭제만 한다.
      */
     public Mono<Void> replaceTags(Long postId, Collection<Long> tagIds) {
-        Mono<Void> deleted = deleteByPostId(postId).then();
+        Mono<Long> deleted = deleteByPostId(postId);
         if (tagIds == null || tagIds.isEmpty()) {
-            return deleted;
+            return deleted.then();
         }
-        return deleted.thenMany(Flux.fromIterable(tagIds).flatMap(tagId -> add(postId, tagId)))
-                .then();
+        // 태그당 INSERT(N 왕복) 대신 단일 INSERT-SELECT(unnest) 로 일괄 삽입한다. :tagIds 컬렉션은
+        // ARRAY[$1,$2,...] 로 확장된다(reassignTags 의 IN (:sources) 와 동일한 리스트 확장 메커니즘).
+        // 복합 PK 중복은 ON CONFLICT DO NOTHING — 컬렉션에 중복이 있어도 안전.
+        Mono<Long> inserted = client.sql("""
+                        INSERT INTO post_tag (post_id, tag_id)
+                        SELECT :postId, t FROM unnest(ARRAY[:tagIds]) AS t
+                        ON CONFLICT (post_id, tag_id) DO NOTHING
+                        """)
+                .bind("postId", postId)
+                .bind("tagIds", List.copyOf(tagIds))
+                .fetch().rowsUpdated();
+        return deleted.then(inserted).then();
     }
 
     /** 연결 존재 여부. */
