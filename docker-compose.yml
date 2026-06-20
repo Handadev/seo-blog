@@ -97,7 +97,9 @@ services:
       - "127.0.0.1:${FE_PORT:-3000}:3000"
     networks: [app-net]                          # 백엔드와만 통신(공유 pg 접근 불필요)
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      # 127.0.0.1 명시: 컨테이너 /etc/hosts 의 localhost 는 ::1(IPv6)도 가리키는데
+      # Next 서버는 0.0.0.0(IPv4)만 리슨 → localhost 면 wget 이 ::1 로 붙어 Connection refused.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5

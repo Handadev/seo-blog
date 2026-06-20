@@ -25,9 +25,13 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN addgroup -S nodejs && adduser -S nextjs -G nodejs
 # standalone 산출물(서버 + 최소 node_modules) + static·public 복사
-COPY --from=build /app/.next/standalone ./
-COPY --from=build /app/.next/static ./.next/static
-COPY --from=build /app/public ./public
+# --chown 으로 nextjs 소유 복사: 비루트 런타임이 ISR 프리렌더 산출물(.next/server/app/*.html)을
+# 갱신하고 .next/cache 를 생성할 수 있어야 한다(없으면 EACCES: mkdir '/app/.next/cache').
+COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=build --chown=nextjs:nodejs /app/public ./public
+# ISR 캐시 디렉터리는 standalone 산출물에 포함되지 않으므로 미리 생성(소유 nextjs)
+RUN mkdir -p .next/cache && chown -R nextjs:nodejs /app/.next
 USER nextjs
 EXPOSE 3000
 ENV PORT=3000 HOSTNAME=0.0.0.0
