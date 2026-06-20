@@ -57,15 +57,11 @@ function categoryDescription(cat: CategoryDto): string {
   );
 }
 
-/** 카테고리 slug 사전 생성(ISR). 백엔드 미응답 시 [] 폴백(빌드 실패 방지). */
-export async function generateStaticParams() {
-  try {
-    const { content } = await getCategories();
-    return content.map((cat) => ({ slug: cat.slug }));
-  } catch {
-    return [];
-  }
-}
+// 주의: generateStaticParams 를 두지 않는다(tag/[slug] 와 동일 모델).
+// 본문 글목록 블록이 <Suspense> 경계 안에서 searchParams(?page·?tag)를 await 하는데,
+// generateStaticParams 가 있으면 이 라우트가 빌드 정적 프리렌더 대상이 되어 그 컨텍스트에서
+// searchParams 접근이 DYNAMIC_SERVER_USAGE 로 터진다(→ 500). 정적 파라미터를 두지 않으면
+// 카테고리 페이지는 tag 와 똑같이 on-demand 로 렌더·캐시되어 정상 동작한다.
 
 /**
  * 카테고리 메타(§3.1) — title="카테고리명 — 와우인포", description=설명||폴백,
