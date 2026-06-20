@@ -51,6 +51,7 @@ type Tab =
   | "analytics"
   | "scripts"
   | "ads"
+  | "robots"
   | "media"
   | "cache";
 
@@ -61,6 +62,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "analytics", label: "애널리틱스" },
   { id: "scripts", label: "커스텀 스크립트" },
   { id: "ads", label: "광고" },
+  { id: "robots", label: "robots.txt" },
   { id: "media", label: "미디어" },
   { id: "cache", label: "캐시" },
 ];
@@ -109,6 +111,7 @@ interface FormState {
   bodyScripts: string;
   adsenseCode: string;
   adsTxt: string;
+  robotsTxt: string;
   mediaDefaultFormat: "webp" | "avif";
   postMaxAge: number;
   rankingMaxAge: number;
@@ -128,6 +131,7 @@ function toForm(dto: SiteSettingsDto): FormState {
     bodyScripts: (dto.bodyScripts ?? []).join("\n\n"),
     adsenseCode: dto.adsenseCode ?? "",
     adsTxt: dto.adsTxt ?? "",
+    robotsTxt: dto.robotsTxt ?? "",
     mediaDefaultFormat: dto.mediaDefaultFormat ?? "webp",
     postMaxAge: dto.cacheConfig?.postMaxAge ?? 60,
     rankingMaxAge: dto.cacheConfig?.rankingMaxAge ?? 300,
@@ -190,6 +194,8 @@ function toTabDto(form: FormState, tab: Tab): SiteSettingsDto {
       };
     case "ads":
       return { adsenseCode: form.adsenseCode, adsTxt: form.adsTxt };
+    case "robots":
+      return { robotsTxt: form.robotsTxt };
     case "media":
       return { mediaDefaultFormat: form.mediaDefaultFormat };
     case "cache":
@@ -594,6 +600,48 @@ export default function AdminSettingsPage() {
                 <p className="hint">
                   <span className="mono">ads.txt</span>는{" "}
                   <span className="mono">/ads.txt</span>로 자동 서빙됩니다.
+                </p>
+              </div>
+            )}
+
+            {/* robots.txt */}
+            {tab === "robots" && (
+              <div className="card card-pad" style={{ maxWidth: 720 }}>
+                <div className="alert warn">
+                  <IconAlert />
+                  robots.txt 는 검색엔진 크롤링 정책을 직접 제어합니다. 잘못 작성하면
+                  검색 노출에 영향을 줄 수 있으니 주의하세요.
+                </div>
+                <div className="field">
+                  <label className="label">robots.txt 내용</label>
+                  <textarea
+                    className="textarea code-area"
+                    style={{ minHeight: 180 }}
+                    placeholder={
+                      "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /search"
+                    }
+                    value={form.robotsTxt}
+                    onChange={(e) => patch({ robotsTxt: e.target.value })}
+                    aria-label="robots.txt 내용"
+                  />
+                </div>
+                {/^\s*disallow:\s*\/\s*$/im.test(form.robotsTxt) && (
+                  <div className="alert err">
+                    <IconAlert />
+                    <span>
+                      <b>Disallow: /</b> 는 사이트 <b>전체</b>를 검색에서 제외합니다.
+                      의도한 것이 아니라면 차단할 경로를 구체적으로 지정하세요.
+                    </span>
+                  </div>
+                )}
+                <p className="hint">
+                  <span className="mono">robots.txt</span>는{" "}
+                  <span className="mono">/robots.txt</span>로 자동 서빙됩니다. 비워두면
+                  기본 규칙(<span className="mono">/admin</span>·
+                  <span className="mono">/api/</span>·
+                  <span className="mono">/search</span> 차단)이 적용됩니다.{" "}
+                  <span className="mono">Sitemap</span> 줄을 생략하면 자동으로
+                  추가됩니다.
                 </p>
               </div>
             )}

@@ -15,6 +15,7 @@ import java.util.List;
  * @param bodyScripts      body 주입 스니펫 목록
  * @param adsenseCode      AdSense 코드(head 주입, X-11 CSP 연계)
  * @param adsTxt           {@code /ads.txt} 본문
+ * @param robotsTxt        {@code /robots.txt} 본문(raw) — 비우면 프론트가 기본 규칙으로 폴백
  * @param branding         브랜딩(사이트명·로고·파비콘 — M9.1, 화이트라벨)
  * @param businessInfo     사업자 정보(푸터·법적 페이지 — M9.2)
  * @param mediaDefaultFormat 업로드 이미지 기본 저장 포맷(M11.2) — {@code webp|avif}(기본 {@code webp}).
@@ -29,6 +30,7 @@ public record SiteSettingsDto(
         List<String> bodyScripts,
         String adsenseCode,
         String adsTxt,
+        String robotsTxt,
         BrandingConfig branding,
         BusinessInfo businessInfo,
         String mediaDefaultFormat,

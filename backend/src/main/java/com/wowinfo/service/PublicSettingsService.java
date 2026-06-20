@@ -35,6 +35,7 @@ public class PublicSettingsService {
     static final String KEY_BODY_SCRIPTS = "body_scripts";
     static final String KEY_ADSENSE = "adsense_code";
     static final String KEY_ADS_TXT = "ads_txt";
+    static final String KEY_ROBOTS_TXT = "robots_txt";
     static final String KEY_BRANDING = "branding";
     static final String KEY_BUSINESS_INFO = "business_info";
     static final String KEY_CACHE_CONFIG = "cache_config";
@@ -42,7 +43,7 @@ public class PublicSettingsService {
     /** 공개 노출 키 집합 — admin 전용 home_layout·theme_config 는 전용 공개 엔드포인트가 담당. */
     private static final Set<String> PUBLIC_KEYS = Set.of(
             KEY_SITE_VERIFICATION, KEY_ANALYTICS, KEY_HEAD_SCRIPTS, KEY_BODY_SCRIPTS, KEY_ADSENSE, KEY_ADS_TXT,
-            KEY_BRANDING, KEY_BUSINESS_INFO, KEY_CACHE_CONFIG);
+            KEY_ROBOTS_TXT, KEY_BRANDING, KEY_BUSINESS_INFO, KEY_CACHE_CONFIG);
 
     private final SiteSettingRepository siteSettingRepository;
     private final ObjectMapper objectMapper;
@@ -67,6 +68,7 @@ public class PublicSettingsService {
         List<String> bodyScripts = readValue(rows.get(KEY_BODY_SCRIPTS), new TypeReference<List<String>>() {});
         String adsense = readValue(rows.get(KEY_ADSENSE), new TypeReference<String>() {});
         String adsTxt = readValue(rows.get(KEY_ADS_TXT), new TypeReference<String>() {});
+        String robotsTxt = readValue(rows.get(KEY_ROBOTS_TXT), new TypeReference<String>() {});
         BrandingConfig branding = readValue(rows.get(KEY_BRANDING), new TypeReference<BrandingConfig>() {});
         if (branding != null) {
             // reviewNav 키 누락(legacy 저장본) 시 코드 기본값(노출 true·"리뷰")으로 정규화(M22).
@@ -81,6 +83,7 @@ public class PublicSettingsService {
                 bodyScripts == null ? List.of() : bodyScripts,
                 adsense,
                 adsTxt,
+                robotsTxt,
                 branding,
                 businessInfo,
                 cacheConfig == null ? CacheConfig.DEFAULT : cacheConfig.withDefaults());
