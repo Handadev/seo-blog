@@ -70,7 +70,7 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
         // 메타·스크립트·광고 키는 시드에 없으므로 테스트가 만든 행을 제거.
         db.sql("DELETE FROM site_setting WHERE key IN "
                 + "('site_verification','analytics','head_scripts','body_scripts','adsense_code','ads_txt',"
-                + "'branding','business_info','media.default_format','cache_config')")
+                + "'robots_txt','branding','business_info','media.default_format','cache_config')")
                 .fetch().rowsUpdated().block();
         // 카테고리 color 시드 복원(theme write-through 테스트 격리).
         db.sql("UPDATE category SET color = 'oklch(0.62 0.15 250)' WHERE slug = 'car'")
@@ -163,6 +163,38 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
                         "clarity", "abc\");</script>")))
                 .exchange()
                 .expectStatus().isEqualTo(422);
+    }
+
+    /** robots.txt — raw 본문을 그대로 저장·round-trip. */
+    @Test
+    void settings_robotsTxt_putGet_roundTrip() {
+        String body = "User-agent: *\nDisallow: /admin\nSitemap: https://example.com/sitemap.xml";
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("robotsTxt", body))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.robotsTxt").isEqualTo(body);
+
+        // GET 으로 영속 확인.
+        superAdmin().get().uri("/api/admin/settings")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.robotsTxt").isEqualTo(body);
+    }
+
+    /** robots.txt — 길이 상한 초과는 422. */
+    @Test
+    void settings_robotsTxt_tooLong_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("robotsTxt", "x".repeat(10001)))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
     }
 
     /** 캐시 설정 — 유효 범위면 200 으로 저장·round-trip. */

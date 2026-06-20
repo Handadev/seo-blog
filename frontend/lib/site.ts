@@ -45,6 +45,33 @@ export const OG_DEFAULT = `${SITE_URL}/og-default.png`;
 /** 정적 폴백 로고 URL(512×512) — branding.logoUrl 미설정 시. App Router 자동 link 의 icon.png. */
 export const DEFAULT_LOGO_URL = `${SITE_URL}/icon.png`;
 
+/**
+ * 기본 robots.txt 규칙 — 관리자 미설정·fetch 실패 시 폴백. 현행 정적 robots 규칙 보존:
+ * /admin(관리자·noindex 이중 방어)·/api/(프록시)·/search(thin content) 차단. Sitemap·Host 는 buildRobotsTxt 가 부여.
+ */
+export const DEFAULT_ROBOTS_TXT = `User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /search`;
+
+/**
+ * 공개 /robots.txt 본문 조립 — 관리자 설정(custom)이 있으면 그대로 쓰되, 없거나 공백이면 기본 규칙으로 폴백.
+ * 어느 경우든 Sitemap·Host 라인을 보장한다(운영자가 raw 편집 시 sitemap 을 빠뜨려 색인 누락되는 실수 방지).
+ * 이미 Sitemap:/Host: 라인이 있으면 중복 추가하지 않는다(대소문자 무시).
+ */
+export function buildRobotsTxt(custom: string | null | undefined): string {
+  const base = (custom ?? "").trim() || DEFAULT_ROBOTS_TXT;
+  const lines = [base];
+  if (!/^\s*sitemap:/im.test(base)) {
+    lines.push(`Sitemap: ${SITE_URL}/sitemap.xml`);
+  }
+  if (!/^\s*host:/im.test(base)) {
+    lines.push(`Host: ${SITE_URL}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
 // ── 동적 브랜드 조회(설정 태그 캐시 공유) ─────────────────────────
 
 /**

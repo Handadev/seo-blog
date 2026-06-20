@@ -21,6 +21,7 @@ import java.util.List;
  * @param bodyScripts      {@code <body>} 주입 스니펫 목록
  * @param adsenseCode      AdSense 코드(head 주입)
  * @param adsTxt           {@code /ads.txt} 본문
+ * @param robotsTxt        {@code /robots.txt} 본문(raw) — 공개 robots.txt route 가 소비, 비면 기본 규칙 폴백
  * @param branding         브랜딩(사이트명·로고·파비콘 — M9.1, 공개 헤더·{@code <head>} 주입)
  * @param businessInfo     사업자 정보(푸터·법적 페이지 — M9.2)
  * @param cacheConfig      캐시 TTL(콘텐츠·인기순위) — 프론트 랭킹 섬이 갱신 주기로 사용
@@ -32,6 +33,7 @@ public record PublicSettingsDto(
         List<String> bodyScripts,
         String adsenseCode,
         String adsTxt,
+        String robotsTxt,
         BrandingConfig branding,
         BusinessInfo businessInfo,
         CacheConfig cacheConfig) {

@@ -50,6 +50,7 @@ public class SettingsAdminService {
     static final String KEY_BODY_SCRIPTS = "body_scripts";
     static final String KEY_ADSENSE = "adsense_code";
     static final String KEY_ADS_TXT = "ads_txt";
+    static final String KEY_ROBOTS_TXT = "robots_txt";
     static final String KEY_BRANDING = "branding";
     static final String KEY_BUSINESS_INFO = "business_info";
     static final String KEY_MEDIA_FORMAT = "media.default_format";
@@ -58,6 +59,9 @@ public class SettingsAdminService {
     /** 캐시 TTL 허용 범위(초) — 콘텐츠 1분~7일, 인기순위 10초~1시간. 범위 밖 422. */
     static final int CACHE_POST_MIN = 60, CACHE_POST_MAX = 604800;
     static final int CACHE_RANKING_MIN = 10, CACHE_RANKING_MAX = 3600;
+
+    /** robots.txt 본문 최대 길이(자) — 정상 robots.txt 는 수백 바이트. 비정상 거대 입력 차단(422). */
+    static final int ROBOTS_TXT_MAX = 10000;
 
     static final Set<String> LOGO_MODES = Set.of("monogram", "image");
     /** 업로드 기본 저장 포맷 허용값(M11.2) — auto/original 은 사이트 기본값으로 부적절. */
@@ -79,7 +83,7 @@ public class SettingsAdminService {
     /** 이 서비스가 관할하는 고정 키 집합(home_layout·theme_config 제외). */
     private static final Set<String> MANAGED_KEYS = Set.of(
             KEY_SITE_VERIFICATION, KEY_ANALYTICS, KEY_HEAD_SCRIPTS, KEY_BODY_SCRIPTS, KEY_ADSENSE, KEY_ADS_TXT,
-            KEY_BRANDING, KEY_BUSINESS_INFO, KEY_MEDIA_FORMAT, KEY_CACHE_CONFIG);
+            KEY_ROBOTS_TXT, KEY_BRANDING, KEY_BUSINESS_INFO, KEY_MEDIA_FORMAT, KEY_CACHE_CONFIG);
 
     private final SiteSettingRepository siteSettingRepository;
     private final HtmlSanitizer htmlSanitizer;
@@ -119,6 +123,7 @@ public class SettingsAdminService {
         List<String> bodyScripts = readValue(rows.get(KEY_BODY_SCRIPTS), new TypeReference<List<String>>() {});
         String adsense = readValue(rows.get(KEY_ADSENSE), new TypeReference<String>() {});
         String adsTxt = readValue(rows.get(KEY_ADS_TXT), new TypeReference<String>() {});
+        String robotsTxt = readValue(rows.get(KEY_ROBOTS_TXT), new TypeReference<String>() {});
         BrandingConfig branding = readValue(rows.get(KEY_BRANDING), new TypeReference<BrandingConfig>() {});
         if (branding != null) {
             // reviewNav 키 누락(legacy 저장본) 시 코드 기본값으로 정규화(M22).
@@ -134,6 +139,7 @@ public class SettingsAdminService {
                 bodyScripts == null ? List.of() : bodyScripts,
                 adsense,
                 adsTxt,
+                robotsTxt,
                 branding,
                 businessInfo,
                 mediaFormat == null ? DEFAULT_MEDIA_FORMAT : mediaFormat,
@@ -168,6 +174,9 @@ public class SettingsAdminService {
         }
         if (req.adsTxt() != null) {
             toSave.add(row(KEY_ADS_TXT, req.adsTxt()));
+        }
+        if (req.robotsTxt() != null) {
+            toSave.add(row(KEY_ROBOTS_TXT, validateRobotsTxt(req.robotsTxt())));
         }
         if (req.branding() != null) {
             toSave.add(row(KEY_BRANDING, validateBranding(req.branding())));
@@ -336,6 +345,19 @@ public class SettingsAdminService {
      * 의미가 있는 값(사이트 기본값으로 해석되는 대상)이고, {@code original} 은 사이트 기본 정책으로 부적절하므로
      * 둘 다 거부한다(422). 통과한 값을 그대로 저장한다.
      */
+    /**
+     * robots.txt 검증 — 평문이라 HTML/구조 검증은 없고 길이 상한만 강제한다(거대 입력 차단, 422).
+     * 내용은 공개 {@code /robots.txt} route 가 그대로 서빙하되, 헤더가 아닌 응답 본문이라 헤더 인젝션은
+     * 불가능하다. 전체 차단({@code Disallow: /}) 같은 의도적 정책은 운영자 책임으로 허용한다(프론트 경고).
+     */
+    private String validateRobotsTxt(String robotsTxt) {
+        if (robotsTxt.length() > ROBOTS_TXT_MAX) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of("robotsTxt", "robots.txt 본문은 " + ROBOTS_TXT_MAX + "자 이하여야 합니다."));
+        }
+        return robotsTxt;
+    }
+
     private String validateMediaFormat(String format) {
         if (!MEDIA_FORMATS.contains(format)) {
             throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),

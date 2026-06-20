@@ -107,6 +107,8 @@ export interface SiteSettingsDto {
   bodyScripts?: string[];
   adsenseCode?: string;
   adsTxt?: string;
+  /** robots.txt 본문(raw) — 비우면 공개 /robots.txt 가 기본 규칙으로 폴백. ≤10000자. */
+  robotsTxt?: string;
   /** 미디어 기본 저장 포맷 — "webp" | "avif". 미설정 시 서버 기본값(webp). */
   mediaDefaultFormat?: "webp" | "avif";
   /** 캐시 TTL(콘텐츠·인기순위) — 미설정 시 서버 기본값(60/300, 옛 동작 보존). 장기 캐시는 운영자가 설정. */

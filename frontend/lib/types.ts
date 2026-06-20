@@ -285,6 +285,8 @@ export interface PublicSettingsDto {
   bodyScripts: string[];
   adsenseCode: string | null;
   adsTxt: string | null;
+  /** robots.txt 본문(raw) — 공개 /robots.txt route 가 소비. 미설정 시 null → 기본 규칙 폴백. */
+  robotsTxt: string | null;
   /** 캐시 TTL(초) — 랭킹 섬 갱신 주기로 사용(백엔드가 기본값 보장). */
   cacheConfig: CacheConfig | null;
 }
