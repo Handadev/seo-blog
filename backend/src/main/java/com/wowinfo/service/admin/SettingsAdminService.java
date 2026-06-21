@@ -309,6 +309,10 @@ public class SettingsAdminService {
             throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
                     Map.of("branding.description", "사이트 설명은 200자 이하여야 합니다."));
         }
+        if (b.tagline() != null && b.tagline().length() > 60) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of("branding.tagline", "홈 제목 문구는 60자 이하여야 합니다."));
+        }
         if (b.reviewNavLabel() != null && b.reviewNavLabel().trim().length() > 20) {
             throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
                     Map.of("branding.reviewNavLabel", "리뷰 메뉴 이름은 20자 이하여야 합니다."));

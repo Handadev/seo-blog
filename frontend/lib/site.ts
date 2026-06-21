@@ -27,6 +27,7 @@ export const DEFAULT_BRANDING: PublicBranding = {
   nameKo: "와우인포",
   nameEn: null,
   description: null,
+  tagline: null,
   logoMode: "monogram",
   monogram: "W",
   logoUrl: null,
@@ -103,6 +104,16 @@ export async function getSiteDescription(
   opts: ApiFetchOptions = {},
 ): Promise<string> {
   return (await getSiteBranding(opts)).description?.trim() || SITE_DESCRIPTION;
+}
+
+/**
+ * 홈 <title> 접미사 — branding.tagline(M24). 미설정·공백·fetch 실패 시 빈 문자열을 반환한다
+ * (호출측이 접미사 없이 사이트명만 노출 — 브랜드 고정 폴백 문구 없음, 화이트라벨). settings 태그 캐시 공유.
+ */
+export async function getSiteTagline(
+  opts: ApiFetchOptions = {},
+): Promise<string> {
+  return (await getSiteBranding(opts)).tagline?.trim() || "";
 }
 
 /**

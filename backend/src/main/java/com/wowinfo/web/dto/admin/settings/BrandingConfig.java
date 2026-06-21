@@ -15,13 +15,18 @@ package com.wowinfo.web.dto.admin.settings;
  * {@code description} 은 사이트 전역 기본 메타 설명(검색 스니펫·og:description·RSS channel — M16)으로, 글 단위
  * SEO 메타 설명과는 별개다. 일반 텍스트(권장 ≤160자, 검증 ≤200자)이며 미설정 시 프론트가 정적 상수로 폴백한다.
  *
+ * {@code tagline} 은 홈 {@code <title>} 접미사("사이트명 — 태그라인" 형태로 브라우저 탭 제목에 노출 — M24)다.
+ * title 의 일부라 짧은 한 줄(검증 ≤60자)이며 긴 설명문인 {@code description} 과는 용도가 다르다. 미설정 시
+ * 프론트가 정적 상수로 폴백한다.
+ *
  * {@code reviewNavEnabled}·{@code reviewNavLabel} 은 공개 헤더의 '리뷰' 내비 항목 설정(M22)이다. branding 은
  * JSONB key-value 라 마이그레이션 없이 키를 추가하며, 기존 저장본에 키가 없으면(역직렬화 시 {@code false}/{@code null})
  * {@link #withReviewNavDefaults()} 가 코드 기본값({@code true}/"리뷰")으로 정규화한다(읽기 경로에서 적용).
  *
  * @param nameKo           한글 사이트명(필수)
  * @param nameEn           영문 사이트명(선택)
- * @param description      사이트 기본 메타 설명/태그라인(선택, ≤200자 — M16)
+ * @param description      사이트 기본 메타 설명(선택, ≤200자 — M16)
+ * @param tagline          홈 {@code <title>} 접미사(선택, ≤60자 — M24)
  * @param logoMode         로고 표현 방식({@code "monogram"} 모노그램 글자 | {@code "image"} 업로드 이미지)
  * @param monogram         모노그램 글자(1~2자, 선택) — {@code logoMode=monogram} 일 때 표시
  * @param logoUrl          업로드된 로고 이미지 URL({@code /uploads/...}) — {@code logoMode=image} 면 필수
@@ -33,6 +38,7 @@ public record BrandingConfig(
         String nameKo,
         String nameEn,
         String description,
+        String tagline,
         String logoMode,
         String monogram,
         String logoUrl,
@@ -56,7 +62,7 @@ public record BrandingConfig(
         } else if (label.length() > 20) {
             label = label.substring(0, 20);
         }
-        return new BrandingConfig(nameKo, nameEn, description, logoMode, monogram, logoUrl, faviconUrl,
+        return new BrandingConfig(nameKo, nameEn, description, tagline, logoMode, monogram, logoUrl, faviconUrl,
                 enabled, label);
     }
 }

@@ -167,6 +167,27 @@ export function BrandTab({ value, onChange }: BrandTabProps) {
         </p>
       </div>
 
+      {/* 홈 제목 문구 (M24) — 홈 <title> 접미사 "사이트명 — 태그라인". 브라우저 탭/검색결과 제목. */}
+      <div className="field">
+        <label className="label">
+          홈 제목 문구{" "}
+          <span className="faint" style={{ fontWeight: 500 }}>
+            선택
+          </span>
+        </label>
+        <input
+          className="input"
+          maxLength={60}
+          placeholder="자동차·IT 뉴스와 리뷰"
+          value={value.tagline ?? ""}
+          onChange={(e) => onChange({ tagline: e.target.value || null })}
+          aria-label="홈 제목 문구"
+        />
+        <p className="hint">
+          홈 화면 브라우저 탭 제목에 “사이트명 — 문구” 형태로 표시됩니다(예: 와우인포 — 자동차·IT 뉴스와 리뷰). 최대 60자, 비우면 사이트명만 표시됩니다.
+        </p>
+      </div>
+
       <div className="bd-hr" style={{ margin: "18px 0" }} />
 
       {/* 리뷰 메뉴 (M22) — 헤더 '리뷰' 항목 노출 토글 + 이름. 미설정 시 기본 노출·"리뷰". */}

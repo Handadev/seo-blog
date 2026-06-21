@@ -12,7 +12,7 @@
 import type { Metadata } from "next";
 import { getHomeLayout } from "@/lib/api";
 import type { HomeLayoutBlock } from "@/lib/types";
-import { SITE_URL, getSiteDescription, getSiteName } from "@/lib/site";
+import { SITE_URL, getSiteDescription, getSiteName, getSiteTagline } from "@/lib/site";
 import {
   BlockRenderer,
   isBlockVisible,
@@ -27,15 +27,17 @@ import { EmptyState } from "@/components/public/blocks/EmptyState";
  */
 export const revalidate = 300;
 
-// 홈 메타(§3.1) — title="사이트명 — 슬로건"(absolute, 템플릿 미적용), canonical=기본 URL,
+// 홈 메타(§3.1) — title="사이트명 — 태그라인"(absolute, 템플릿 미적용), canonical=기본 URL,
 // index,follow. OG/Twitter 기본값은 루트 layout 에서 상속. M9: 사이트명 동적(settings 캐시 공유).
+// M24: 태그라인(title 접미사)도 branding.tagline 동적 — 관리자 브랜드 탭에서 편집(미설정 시 상수 폴백).
 export async function generateMetadata(): Promise<Metadata> {
-  const [siteName, description] = await Promise.all([
+  const [siteName, description, tagline] = await Promise.all([
     getSiteName(),
     getSiteDescription(),
+    getSiteTagline(),
   ]);
   return {
-    title: { absolute: `${siteName} — 자동차·IT 뉴스와 리뷰` },
+    title: { absolute: tagline ? `${siteName} — ${tagline}` : siteName },
     description,
     alternates: { canonical: `${SITE_URL}/` },
     robots: { index: true, follow: true },
