@@ -6,10 +6,14 @@ import org.jsoup.nodes.Element;
 import org.jsoup.safety.Safelist;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 본문 HTML 살균 — 1차(권위) 게이트 (security-spec §6.1, base_concept 10.1).
@@ -52,7 +56,9 @@ public class HtmlSanitizer {
     private static final Set<String> ALLOWED_A_CLASSES = Set.of(
             "btn", "post-link",
             "btn-accent", "btn-neutral", "btn-outline", "btn-sm", "btn-lg");
-    private static final Set<String> ALLOWED_DIV_CLASSES = Set.of("callout");
+    // raw-html(M25): 관리자 자유 HTML/CSS 블록 컨테이너. 내부는 relaxedSafelist 로 별도 살균하되
+    // <script>·on*·javascript:·<style> 태그는 제거(JS 차단 불변). 컨테이너 class 자체는 여기서 보존한다.
+    private static final Set<String> ALLOWED_DIV_CLASSES = Set.of("callout", "raw-html");
     /**
      * figure class 화이트리스트 — embed(M6) + tt-figure(M13 미디어 라이브러리 캡션 이미지)
      * + size-sm/size-wide(M18 본문 이미지 크기 프리셋, 기본=size 클래스 없음).
@@ -83,6 +89,11 @@ public class HtmlSanitizer {
             return "";
         }
         Document dirty = Jsoup.parseBodyFragment(html);
+        // raw-html 블록(M25) — 관리자 자유 HTML/CSS. 본문 엄격 살균과 다른(관대) 프로파일을 적용해야 하므로,
+        // 각 블록 내부를 relaxedSafelist 로 먼저 살균해 보관하고 내부를 마커 텍스트로 치환한다. 본문 엄격
+        // 살균(아래)을 거친 뒤 마커를 복원한다. relaxedSafelist 에도 script/style 태그·on*·javascript: 는
+        // 없으므로 JS 는 어느 경로로도 통과하지 못한다(HTML/CSS 만 허용).
+        Map<String, String> rawSlots = extractRawHtmlBlocks(dirty);
         // 1차: Jsoup Safelist 로 허용 태그·속성만 통과. on*·style·script 등은 여기서 1차 제거된다.
         Document clean = Jsoup.parseBodyFragment(Jsoup.clean(dirty.body().html(), "", safelist()));
         // 2차: Safelist 로 표현 불가한 도메인·프로토콜·class·rel 정책을 후처리로 강제.
@@ -92,6 +103,7 @@ public class HtmlSanitizer {
         applyCustomNodeClassPolicy(clean);
         applyAlignStylePolicy(clean);
         applyTaskListPolicy(clean);
+        restoreRawHtmlBlocks(clean, rawSlots);
         clean.outputSettings().prettyPrint(false);
         return clean.body().html();
     }
@@ -178,6 +190,133 @@ public class HtmlSanitizer {
                 .addAttributes("iframe", "src", "width", "height", "allow", "allowfullscreen", "frameborder")
                 // 자사 상대경로 보존(절대화 방지). 프로토콜 허용은 후처리에서 명시 검사한다.
                 .preserveRelativeLinks(true);
+    }
+
+    /**
+     * raw-html 블록(M25) 관대 살균 Safelist — 관리자 자유 HTML/CSS 용. {@link Safelist#relaxed()} 에
+     * 시맨틱/디자인 태그와 {@code style}/{@code class} 속성을 추가한다(id 는 DOM clobbering 방지로 제외). <b>핵심 불변</b>:
+     * {@code <script>}/{@code <style>} 태그·{@code on*} 핸들러·{@code javascript:} 프로토콜은 relaxed 에
+     * 없으므로 어느 경우에도 제거된다(JS 차단). {@code iframe} 도 미포함(임베드는 전용 노드로) —
+     * raw 블록은 HTML/CSS 표현만 허용한다.
+     */
+    private Safelist relaxedSafelist() {
+        return Safelist.relaxed()
+                .addTags("figure", "figcaption", "section", "article", "header", "footer",
+                        "aside", "details", "summary", "hr", "span", "div", "button", "s", "mark")
+                .addAttributes(":all", "class", "style")
+                // img src·a href 의 protocol 제약을 풀어 자사 상대경로(/uploads)·기타를 일단 통과시킨다 —
+                // 호스트/프로토콜 권위 검증은 applyImagePolicy/applyLinkPolicy 가 일괄 수행한다(본문과 동일).
+                // (relaxed 기본은 http/https 만 허용해 /uploads 상대경로 img 가 제거되는 문제를 푼다.)
+                .removeProtocols("img", "src", "http", "https", "ftp")
+                .removeProtocols("a", "href", "ftp", "http", "https", "mailto")
+                .preserveRelativeLinks(true);
+    }
+
+    /**
+     * raw-html 블록을 본문에서 분리한다(M25) — 각 {@code div.raw-html} 내부를 {@link #relaxedSafelist} 로
+     * 살균해 보관하고, 내부를 영숫자 마커 텍스트로 치환한다(본문 엄격 살균이 마커를 그대로 보존하도록).
+     * 반환 맵: 마커 → 관대 살균된 raw HTML. 블록이 없으면 빈 맵.
+     */
+    private Map<String, String> extractRawHtmlBlocks(Document dirty) {
+        Map<String, String> slots = new LinkedHashMap<>();
+        int idx = 0;
+        for (Element raw : dirty.select("div.raw-html")) {
+            // 관대 살균 후, 본문과 동일한 자원 정책을 raw 내부에도 적용한다 — 외부 img 호스트 화이트리스트·
+            // target=_blank rel 강제(applyImagePolicy/applyLinkPolicy 재사용) + CSS 인젝션 차단
+            // (전체화면 오버레이·외부 url() 비콘·레거시 표현식 — sanitizeRawStyles).
+            Document inner = Jsoup.parseBodyFragment(Jsoup.clean(raw.html(), "", relaxedSafelist()));
+            applyImagePolicy(inner);
+            applyLinkPolicy(inner);
+            sanitizeRawStyles(inner);
+            inner.outputSettings().prettyPrint(false);
+            String marker = "rawhtmlslot" + idx + "marker";
+            slots.put(marker, inner.body().html());
+            raw.text(marker);
+            idx++;
+        }
+        return slots;
+    }
+
+    /**
+     * {@link #extractRawHtmlBlocks} 로 분리한 raw-html 블록을 복원한다 — 엄격 살균을 통과한
+     * {@code div.raw-html} 의 마커 텍스트를 관대 살균된 raw HTML 로 되돌린다. 엄격 살균이 컨테이너를
+     * 제거했거나 마커가 변형됐으면(매칭 실패) 복원하지 않는다(빈 컨테이너로 남음 — 안전).
+     */
+    private void restoreRawHtmlBlocks(Document clean, Map<String, String> slots) {
+        if (slots.isEmpty()) {
+            return;
+        }
+        for (Element raw : clean.select("div.raw-html")) {
+            String content = slots.get(raw.text().trim());
+            if (content != null) {
+                raw.html(content);
+            }
+        }
+    }
+
+    /** raw-html 블록 style 값에서 url(...) 인자 추출용. 작은/큰따옴표 선택적. */
+    private static final Pattern CSS_URL =
+            Pattern.compile("url\\(\\s*['\"]?([^'\")]+)['\"]?\\s*\\)", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * raw-html 블록 CSS 정제(M25 보안) — 모든 {@code [style]} 의 각 선언에서 위험 항목을 제거한다:
+     * 흐름을 이탈하는 포지셔닝({@code position:fixed|absolute|sticky}·{@code z-index} — 전체화면
+     * 오버레이/클릭재킹), 외부 {@code url()}(자사 {@code /uploads/}·허용 이미지 호스트 외 — 방문자 IP
+     * 비콘/이미지 화이트리스트 우회), 레거시 인젝션({@code expression()}/{@code behavior}/{@code -moz-binding}).
+     * 정제 후 빈 style 은 속성째 제거한다. (JS 자체는 relaxedSafelist 가 이미 차단 — 여기선 CSS 한정.)
+     */
+    private void sanitizeRawStyles(Document doc) {
+        for (Element el : doc.select("[style]")) {
+            String safe = filterRawStyle(el.attr("style"));
+            if (safe.isEmpty()) {
+                el.removeAttr("style");
+            } else {
+                el.attr("style", safe);
+            }
+        }
+    }
+
+    /** style 선언 문자열에서 위험 선언을 제거하고 안전한 선언만 재조립한다(빈 결과면 ""). */
+    private String filterRawStyle(String style) {
+        StringBuilder kept = new StringBuilder();
+        for (String decl : style.split(";")) {
+            int colon = decl.indexOf(':');
+            if (colon < 0) {
+                continue;
+            }
+            String prop = decl.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+            String value = decl.substring(colon + 1).trim();
+            if (prop.isEmpty() || value.isEmpty()) {
+                continue;
+            }
+            String lower = value.toLowerCase(Locale.ROOT);
+            if (prop.equals("position")
+                    && (lower.contains("fixed") || lower.contains("absolute") || lower.contains("sticky"))) {
+                continue;
+            }
+            if (prop.equals("z-index") || prop.equals("behavior") || prop.equals("-moz-binding")) {
+                continue;
+            }
+            if (lower.contains("expression(")) {
+                continue;
+            }
+            if (lower.contains("url(") && !cssUrlsAllowed(value)) {
+                continue;
+            }
+            kept.append(prop).append(": ").append(value).append("; ");
+        }
+        return kept.toString().trim();
+    }
+
+    /** style 값의 모든 url(...) 인자가 자사 업로드/허용 이미지 호스트인지(이미지 src 정책과 동일 기준). */
+    private boolean cssUrlsAllowed(String value) {
+        Matcher m = CSS_URL.matcher(value);
+        while (m.find()) {
+            if (!isAllowedImageSrc(m.group(1).trim())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** {@code a} 정책 — href 는 http/https/mailto 만, {@code target=_blank} 시 rel 강제. 그 외 href 는 링크 해제. */

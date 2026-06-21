@@ -524,4 +524,81 @@ class HtmlSanitizerTest {
         assertThat(out).doesNotContain("data-media-id").doesNotContain("\"7\"");
         assertThat(out).contains("tt-figure").contains("size-wide").contains("/uploads/a.webp");
     }
+
+    // ── raw-html 블록(M25) — 관리자 자유 HTML/CSS, JS 차단 ──
+
+    @Test
+    void rawHtmlBlockPreservesHtmlAndInlineCss() {
+        // 컨테이너 + 내부의 인라인 style·임의 class·표가 모두 보존된다(관대 프로파일).
+        String out = sanitizer.sanitize(
+                "<div class=\"raw-html\"><div style=\"display:flex;gap:8px\" class=\"my-box\">"
+                        + "<table><tbody><tr><td>셀</td></tr></tbody></table></div></div>");
+        assertThat(out).contains("class=\"raw-html\"");
+        assertThat(out).contains("flex"); // display:flex 보존(정제 후 "display: flex" 형식)
+        assertThat(out).contains("my-box");
+        assertThat(out).contains("<table>").contains("셀");
+    }
+
+    @Test
+    void rawHtmlBlockStripsScript() {
+        String out = sanitizer.sanitize(
+                "<div class=\"raw-html\"><p>본문</p><script>alert('xss')</script></div>");
+        assertThat(out).doesNotContain("<script").doesNotContain("alert");
+        assertThat(out).contains("본문");
+    }
+
+    @Test
+    void rawHtmlBlockStripsEventHandlerAndJsUrl() {
+        String out = sanitizer.sanitize(
+                "<div class=\"raw-html\"><button onclick=\"steal()\">x</button>"
+                        + "<a href=\"javascript:alert(1)\">링크</a></div>");
+        assertThat(out).doesNotContain("onclick").doesNotContain("steal");
+        assertThat(out).doesNotContain("javascript:");
+    }
+
+    @Test
+    void rawHtmlBlockStripsStyleTag() {
+        String out = sanitizer.sanitize(
+                "<div class=\"raw-html\"><style>body{display:none}</style><p>본문</p></div>");
+        assertThat(out).doesNotContain("<style").doesNotContain("display:none");
+        assertThat(out).contains("본문");
+    }
+
+    @Test
+    void nonRawBodyStaysStrict() {
+        // raw-html 밖의 일반 div 는 기존대로 엄격 — 인라인 style·임의 class 제거(완화 누출 없음).
+        String out = sanitizer.sanitize("<div style=\"position:fixed\" class=\"evil\">텍스트</div>");
+        assertThat(out).doesNotContain("position:fixed").doesNotContain("evil");
+        assertThat(out).contains("텍스트");
+    }
+
+    @Test
+    void rawHtmlBlockStripsOverlayPositioning() {
+        // 전체화면 오버레이(클릭재킹) 차단 — position:fixed·z-index 제거, 안전 선언은 보존.
+        String out = sanitizer.sanitize(
+                "<div class=\"raw-html\"><div style=\"position:fixed;inset:0;z-index:9999;color:red\">피싱</div></div>");
+        assertThat(out).doesNotContain("fixed").doesNotContain("z-index");
+        assertThat(out).contains("red"); // 안전 선언(color)은 유지
+        assertThat(out).contains("피싱");
+    }
+
+    @Test
+    void rawHtmlBlockStripsExternalCssUrl() {
+        // 외부 url() 비콘 차단(방문자 IP 유출·이미지 화이트리스트 우회). 자사 /uploads 는 허용.
+        String out = sanitizer.sanitize(
+                "<div class=\"raw-html\"><div style=\"background:url(https://evil.com/log)\">x</div>"
+                        + "<div style=\"background:url(/uploads/a.webp)\">y</div></div>");
+        assertThat(out).doesNotContain("evil.com");
+        assertThat(out).contains("/uploads/a.webp");
+    }
+
+    @Test
+    void rawHtmlBlockStripsExternalImage() {
+        // raw 내부 img 도 본문과 동일 정책 — 허용 호스트 외 외부 이미지는 제거(외부 비콘 방지).
+        String out = sanitizer.sanitize(
+                "<div class=\"raw-html\"><img src=\"https://evil.com/track.png\">"
+                        + "<img src=\"/uploads/ok.webp\"></div>");
+        assertThat(out).doesNotContain("evil.com");
+        assertThat(out).contains("/uploads/ok.webp");
+    }
 }

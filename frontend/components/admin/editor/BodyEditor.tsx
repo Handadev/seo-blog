@@ -56,11 +56,12 @@ import { CtaBlock, EmbedBlock, CalloutBlock, toEmbedSrc } from "./nodes";
 import { TableClean } from "./table-ext";
 import { Figure } from "./figure-ext";
 import { PostLink } from "./post-link";
+import { RawHtml } from "./raw-html";
 import {
   PostLinkSuggestion,
   type PostLinkSuggestionController,
 } from "./post-link-suggestion";
-import { LinkModal, CtaModal, EmbedModal, type CtaSubmit } from "./EditorModals";
+import { LinkModal, CtaModal, EmbedModal, RawHtmlModal, type CtaSubmit } from "./EditorModals";
 import {
   PostSearchModal,
   PostLinkPopup,
@@ -92,6 +93,8 @@ export function BodyEditor({ value, onChange, onMediaController }: BodyEditorPro
   const [linkOpen, setLinkOpen] = useState(false);
   const [ctaOpen, setCtaOpen] = useState(false);
   const [embedOpen, setEmbedOpen] = useState(false);
+  // raw HTML 블록(M25) 삽입·편집 모달. 편집 모드 판정은 열 때 editor.isActive("rawHtml").
+  const [rawHtmlOpen, setRawHtmlOpen] = useState(false);
   // 라이브러리 모달(초기 탭)·업로드 모달·삭제 확인.
   const [libraryTab, setLibraryTab] = useState<"all" | "doc" | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -200,6 +203,8 @@ export function BodyEditor({ value, onChange, onMediaController }: BodyEditorPro
       CtaBlock,
       EmbedBlock,
       CalloutBlock,
+      // 관리자 raw HTML 블록(M25) — 자유 HTML/CSS. <div class="raw-html"> 직렬화, JS 는 살균 제거.
+      RawHtml,
     ],
     content: value || "",
     editorProps: {
@@ -320,6 +325,21 @@ export function BodyEditor({ value, onChange, onMediaController }: BodyEditorPro
     [editor, toast],
   );
 
+  // ── raw HTML 블록 삽입/편집(M25) ─────────────────────────────
+  // 선택된 노드가 rawHtml 이면 내용 갱신(편집), 아니면 캐럿 위치에 새 블록 삽입.
+  const applyRawHtml = useCallback(
+    (html: string) => {
+      if (!editor) return;
+      if (editor.isActive("rawHtml")) {
+        editor.chain().focus().updateRawHtml({ html }).run();
+      } else {
+        editor.chain().focus().setRawHtml({ html }).run();
+      }
+      setRawHtmlOpen(false);
+    },
+    [editor],
+  );
+
   // ── 내부 글 링크 삽입(① 툴바 모달 선택) ───────────────────────
   // 현재 캐럿 위치에 <a class="post-link" href="/posts/{slug}" data-internal>제목</a> + 공백.
   const insertPostLink = useCallback(
@@ -369,6 +389,7 @@ export function BodyEditor({ value, onChange, onMediaController }: BodyEditorPro
         onLibrary={() => setLibraryTab("all")}
         onCta={() => setCtaOpen(true)}
         onEmbed={() => setEmbedOpen(true)}
+        onRawHtml={() => setRawHtmlOpen(true)}
       />
       <EditorContent editor={editor} />
 
@@ -421,6 +442,17 @@ export function BodyEditor({ value, onChange, onMediaController }: BodyEditorPro
         validate={toEmbedSrc}
         onSubmit={applyEmbed}
       />
+      <RawHtmlModal
+        open={rawHtmlOpen}
+        onClose={() => setRawHtmlOpen(false)}
+        editing={editor.isActive("rawHtml")}
+        initialHtml={
+          editor.isActive("rawHtml")
+            ? ((editor.getAttributes("rawHtml").html as string) ?? "")
+            : ""
+        }
+        onSubmit={applyRawHtml}
+      />
     </div>
   );
 }
@@ -434,6 +466,7 @@ function Toolbar({
   onLibrary,
   onCta,
   onEmbed,
+  onRawHtml,
 }: {
   editor: Editor;
   onLink: () => void;
@@ -442,6 +475,7 @@ function Toolbar({
   onLibrary: () => void;
   onCta: () => void;
   onEmbed: () => void;
+  onRawHtml: () => void;
 }) {
   // isActive 는 트랜잭션마다 바뀌므로 강제 리렌더 트리거(간단 카운터).
   const [, force] = useState(0);
@@ -528,6 +562,12 @@ function Toolbar({
       {btn(false, "버튼(CTA)", onCta, <IconCta />)}
       {btn(false, "임베드", onEmbed, <IconEmbed />)}
       {btn(false, "콜아웃(제휴 고지)", () => editor.chain().focus().setCalloutBlock().run(), <IconCallout />)}
+      {btn(
+        editor.isActive("rawHtml"),
+        "HTML 블록 (자유 HTML/CSS · JS 제외)",
+        onRawHtml,
+        <span style={{ fontFamily: "monospace", fontSize: 12, fontWeight: 800 }}>{"</>"}</span>,
+      )}
 
       {/* 표 안에 캐럿이 있을 때만 행·열 조작 버튼 노출. */}
       {inTable && (

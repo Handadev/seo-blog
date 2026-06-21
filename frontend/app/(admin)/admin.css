@@ -541,6 +541,10 @@
 .admin-root .tt-body h2 { font-size: 23px; margin: 26px 0 10px; }
 .admin-root .tt-body p { margin: 0 0 16px; }
 .admin-root .tt-body blockquote { border-left: 3px solid var(--accent); padding-left: 16px; color: var(--text-muted); font-style: italic; margin: 18px 0; }
+/* raw HTML 블록(M25) — atom 노드. 에디터에선 클릭 선택용 outline·빈 블록 안내만(공개 .prose 는 컨테이너 스타일 없이 raw 그대로 렌더). */
+.admin-root .tt-body .raw-html { outline: 1px dashed var(--border-strong); outline-offset: 3px; border-radius: 6px; margin: 18px 0; }
+.admin-root .tt-body .raw-html.ProseMirror-selectednode { outline: 2px solid var(--accent); }
+.admin-root .tt-body .raw-html:empty::before { content: "빈 HTML 블록 — 선택 후 툴바 </> 로 편집"; color: var(--text-faint); font-size: 13px; }
 /* CTA = a.btn(살균 허용). 본문/미리보기에선 accent 버튼으로 강조. */
 .admin-root .tt-body a.btn, .admin-root .prose-preview a.btn {
   display: inline-flex; align-items: center; padding: 11px 20px; background: var(--accent); color: var(--on-accent);
