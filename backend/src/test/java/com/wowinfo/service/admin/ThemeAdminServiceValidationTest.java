@@ -72,4 +72,27 @@ class ThemeAdminServiceValidationTest {
                 req(null, Map.of("car", "red}</style><script>alert(1)</script>"))))
                 .isInstanceOf(ApiException.class);
     }
+
+    @Test
+    void blankPreset_passes() {
+        // 커스텀 색 변경 시 프론트(theme/page.tsx)가 "프리셋 해제"를 preset:"" 로 전송 → 미지정으로 허용.
+        assertThatCode(() -> service.validate(
+                new ThemeWriteRequest("", "oklch(0.7 0.1 60)", "warm", 14, "pretendard", "light", null)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void knownPreset_passes() {
+        assertThatCode(() -> service.validate(
+                new ThemeWriteRequest("classic-amber", null, null, null, null, null, null)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void unknownPreset_rejected() {
+        // 빈값만 허용 — 임의 문자열 preset 은 여전히 422(화이트리스트 가드 유지).
+        assertThatThrownBy(() -> service.validate(
+                new ThemeWriteRequest("bogus-preset", null, null, null, null, null, null)))
+                .isInstanceOf(ApiException.class);
+    }
 }
