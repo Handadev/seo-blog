@@ -107,7 +107,11 @@ export function buildListMetadata({
   siteName,
 }: ListMetaInput): Metadata {
   return {
-    title,
+    // 호출측이 사이트명을 포함한 완전한 title(예: "지원금 — 와우인포")을 제공한다. 루트 layout 의
+    // title.template(`%s · 사이트명`)이 또 붙으면 사이트명이 중복(예: "지원금 — 와우인포 · 와우인포")되므로
+    // absolute 로 감싸 template 을 우회한다(홈·검색과 동일 패턴). openGraph.title 은 template 영향이
+    // 없으므로 아래에서 그대로 string title 을 쓴다.
+    title: { absolute: title },
     description,
     alternates: { canonical },
     robots: { index, follow },
