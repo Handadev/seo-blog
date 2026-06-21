@@ -72,6 +72,7 @@ const DEFAULT_BRAND: BrandingConfig = {
   nameKo: "와우인포",
   nameEn: null,
   description: null,
+  tagline: null,
   logoMode: "monogram",
   monogram: "W",
   logoUrl: null,
@@ -159,6 +160,7 @@ function toTabDto(form: FormState, tab: Tab): SiteSettingsDto {
           nameKo: form.branding.nameKo.trim(),
           nameEn: form.branding.nameEn?.trim() || null,
           description: form.branding.description?.trim() || null,
+          tagline: form.branding.tagline?.trim() || null,
           monogram: (form.branding.monogram ?? "").trim() || "W",
           // 모노그램 모드면 로고 URL 은 보존하되, 표시 모드만 결정(백엔드가 logoMode 로 분기).
         },
