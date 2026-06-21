@@ -172,7 +172,9 @@ public class ThemeAdminService {
         if (req == null) {
             throw fail("theme", "본문이 필요합니다.");
         }
-        requireEnum(req.preset(), PRESETS, "preset");
+        // preset 은 "프리셋 해제(커스텀 색)" 상태를 빈 문자열로 표현한다(프론트 theme/page.tsx 가 커스텀 변경 시
+        // preset:"" 전송) — 빈값을 미지정으로 허용한다. tone/font/mode 는 빈값이 의미 없으므로 엄격 유지.
+        requireEnum(req.preset(), PRESETS, "preset", true);
         requireEnumInt(req.radius(), RADII, "radius");
         requireEnum(req.tone(), TONES, "tone");
         requireEnum(req.font(), FONTS, "font");
@@ -192,8 +194,17 @@ public class ThemeAdminService {
     }
 
     private void requireEnum(String value, Set<String> allowed, String field) {
-        if (value == null) {
-            return; // 미지정은 허용(부분 변경 — 기존값 유지 의도는 프론트가 전체 전송으로 처리).
+        requireEnum(value, allowed, field, false);
+    }
+
+    /**
+     * enum 화이트리스트 검증. {@code value==null} 은 미지정으로 허용한다(부분 변경 — 기존값 유지 의도는
+     * 프론트가 전체 전송으로 처리). {@code allowBlank=true} 면 빈/공백 문자열도 미지정으로 허용한다
+     * (preset 의 "프리셋 해제" 상태).
+     */
+    private void requireEnum(String value, Set<String> allowed, String field, boolean allowBlank) {
+        if (value == null || (allowBlank && value.isBlank())) {
+            return;
         }
         if (!allowed.contains(value)) {
             throw fail(field, "허용되지 않은 값입니다: " + value);
