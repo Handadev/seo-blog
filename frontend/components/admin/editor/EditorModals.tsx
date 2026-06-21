@@ -349,3 +349,82 @@ function EmbedForm({
     </Modal>
   );
 }
+
+// ── raw HTML 블록 모달(M25) — 관리자 자유 HTML/CSS. JS 는 발행 시 제거됨(안내). ──
+export function RawHtmlModal({
+  open,
+  onClose,
+  initialHtml,
+  editing,
+  onSubmit,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** 편집 모드 시 기존 블록의 HTML(삽입 모드면 ""). */
+  initialHtml: string;
+  /** 편집 모드 여부(버튼 라벨·제목용). */
+  editing: boolean;
+  onSubmit: (html: string) => void;
+}) {
+  return open ? (
+    <RawHtmlForm
+      initialHtml={initialHtml}
+      editing={editing}
+      onClose={onClose}
+      onSubmit={onSubmit}
+    />
+  ) : null;
+}
+
+function RawHtmlForm({
+  initialHtml,
+  editing,
+  onClose,
+  onSubmit,
+}: {
+  initialHtml: string;
+  editing: boolean;
+  onClose: () => void;
+  onSubmit: (html: string) => void;
+}) {
+  const [html, setHtml] = useState(initialHtml ?? "");
+  const trimmed = html.trim();
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={editing ? "HTML 블록 편집" : "HTML 블록 삽입"}
+      footer={
+        <>
+          <button type="button" className="btn ghost" onClick={onClose}>취소</button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={trimmed === ""}
+            onClick={() => onSubmit(trimmed)}
+          >
+            {editing ? "수정" : "삽입"}
+          </button>
+        </>
+      }
+    >
+      <div className="field">
+        <label className="label">HTML 코드</label>
+        <textarea
+          className="input mono"
+          style={{ fontSize: "12.5px", minHeight: 220, resize: "vertical", lineHeight: 1.5 }}
+          placeholder={"<div style=\"display:flex;gap:12px\">\n  <div>표·박스·버튼 등 자유 HTML/CSS</div>\n</div>"}
+          value={html}
+          onChange={(e) => setHtml(e.target.value)}
+          spellCheck={false}
+          aria-label="HTML 코드"
+        />
+        <p className="hint">
+          표·박스·버튼 등 자유 HTML/CSS 를 넣을 수 있습니다. 보안상 <code>&lt;script&gt;</code>·이벤트 핸들러(onclick 등)·
+          <code>&lt;style&gt;</code> 태그·<code>javascript:</code> 링크는 발행 시 자동 제거됩니다(JS 실행 불가).
+        </p>
+      </div>
+    </Modal>
+  );
+}
