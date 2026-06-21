@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import {
   OG_DEFAULT,
@@ -33,6 +33,15 @@ const pretendard = localFont({
 // M9: 사이트명·파비콘 동적 — getSiteBranding(settings 태그 캐시 공유). fetch 실패 시 기본 브랜드 폴백.
 // 파비콘: branding.faviconUrl 있으면 그 URL 을 <link rel=icon> 으로(정적 app/icon.png 대체),
 // 없으면 icons 미지정 → App Router 가 정적 app/icon.png·favicon.ico 를 자동 link(폴백).
+// viewport-fit=cover — 노치 단말에서 env(safe-area-inset-*) 가 실제 inset 값을 반환하도록
+// 한다(globals.css 의 --safe-top 이 이에 의존). 미설정 시 env() 는 항상 0 으로 폴백돼
+// safe-area 대응이 동작하지 않는다. width/initial-scale 은 Next 기본값과 동일(명시).
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export async function generateMetadata(): Promise<Metadata> {
   const branding = await getSiteBranding();
   const siteName = branding.nameKo;
