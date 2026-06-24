@@ -269,11 +269,23 @@ public class AdminPostService {
 
     /** slug 중복 확인 (§7.3) — 가용 여부 + 제안 대체 slug. */
     public Mono<SlugCheckResponse> slugCheck(String slug) {
+        return slugCheck(slug, null);
+    }
+
+    /**
+     * slug 중복 확인 (§7.3) — 가용 여부 + 제안 대체 slug.
+     * excludeId 가 주어지면 해당 글(편집 중인 자기 자신)은 충돌에서 제외한다.
+     * 임시저장으로 이미 저장된 글이 자신의 slug 를 "이미 사용 중"으로 오탐하던 버그 방지.
+     */
+    public Mono<SlugCheckResponse> slugCheck(String slug, Long excludeId) {
         if (slug == null || slug.isBlank()) {
             throw validation(Map.of("slug", "필수입니다."));
         }
         String normalized = Slugifier.slugify(slug);
-        return postRepository.existsBySlug(normalized).flatMap(exists -> {
+        Mono<Boolean> taken = excludeId != null
+                ? postRepository.existsBySlugExcludingId(normalized, excludeId)
+                : postRepository.existsBySlug(normalized);
+        return taken.flatMap(exists -> {
             if (!exists) {
                 return Mono.just(new SlugCheckResponse(true, normalized));
             }

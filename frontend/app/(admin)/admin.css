@@ -521,6 +521,16 @@
 .admin-root .autosave svg { width: 14px; height: 14px; }
 .admin-root .editor-grid { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 24px; align-items: start; }
 .admin-root .editor-panel { display: flex; flex-direction: column; gap: 16px; }
+/* 우측 발행설정 컬럼: editor-head(sticky) 아래에 붙도록 sticky 고정. 패널 총 높이가 뷰포트보다
+   길면 컬럼 내부에서만 스크롤(overflow-y:auto)해, 본문을 길게 스크롤해도 발행설정이 항상 보인다.
+   --editor-head-h 는 PostEditor 의 ResizeObserver 가 .page-body 에 실측 주입(가변, :root 116px 폴백). */
+.admin-root .editor-side {
+  position: sticky;
+  top: calc(var(--topbar-h) + var(--editor-head-h) + 16px);
+  align-self: start;
+  max-height: calc(100vh - var(--topbar-h) - var(--editor-head-h) - 32px);
+  overflow-y: auto;
+}
 
 /* 툴바(M19.3): 기본은 static — 페이지 편집 모달 등 BodyEditor 재사용처에서는 본문과 함께
    스크롤된다(모달 스크롤 컨테이너 안 sticky 기준이 불안정해 툴바가 엉뚱한 위치에 떠 본문이
