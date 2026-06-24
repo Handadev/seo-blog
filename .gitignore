@@ -23,6 +23,8 @@ Thumbs.db
 .omc/
 # 로컬 전용 설정
 .claude/settings.local.json
+# 자동 생성 백업
+.claude/*.backup.*
 
 # ── Java / Gradle (backend) ──
 backend/.gradle/
