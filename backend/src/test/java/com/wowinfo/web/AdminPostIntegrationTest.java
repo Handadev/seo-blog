@@ -441,6 +441,23 @@ class AdminPostIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void slugCheck_excludeIdExcludesSelf() {
+        // 임시저장 등으로 이미 저장된 글이 자신의 slug 를 그대로 두고 재검사하면,
+        // excludeId 로 자신을 제외해 "사용 가능"이 나와야 한다(자기 자신 오탐 방지).
+        long id = insertPost("내글", "ARTICLE", "DRAFT", null);
+
+        // excludeId 없으면(자신 포함) 충돌로 잡힌다.
+        editor().get().uri("/api/admin/posts/slug-check?slug=내글")
+                .exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.available").isEqualTo(false);
+
+        // excludeId=자신 이면 충돌에서 빠져 사용 가능.
+        editor().get().uri("/api/admin/posts/slug-check?slug=내글&excludeId=" + id)
+                .exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.available").isEqualTo(true);
+    }
+
+    @Test
     void dashboardStats_returnsFourCumulativeValues() {
         insertPost("발행1", "ARTICLE", "PUBLISHED", "2026-06-10T00:00:00Z");
         insertPost("임시1", "ARTICLE", "DRAFT", null);

@@ -72,10 +72,15 @@ public class AdminPostController {
                         .<Void>build());
     }
 
-    /** slug 중복 확인 (§7.3) — 더 구체적 경로라 {id} 보다 먼저 매핑된다. */
+    /**
+     * slug 중복 확인 (§7.3) — 더 구체적 경로라 {id} 보다 먼저 매핑된다.
+     * excludeId: 편집 중인 글 자신은 충돌에서 제외(임시저장 등으로 이미 저장된 글의 자기 slug 오탐 방지).
+     */
     @GetMapping("/posts/slug-check")
-    public Mono<ResponseEntity<SlugCheckResponse>> slugCheck(@RequestParam String slug) {
-        return adminPostService.slugCheck(slug)
+    public Mono<ResponseEntity<SlugCheckResponse>> slugCheck(
+            @RequestParam String slug,
+            @RequestParam(required = false) Long excludeId) {
+        return adminPostService.slugCheck(slug, excludeId)
                 .map(body -> ResponseEntity.ok()
                         .cacheControl(CacheControlHeaders.NO_STORE)
                         .body(body));

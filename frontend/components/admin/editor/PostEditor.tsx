@@ -417,7 +417,7 @@ export function PostEditor({
             )}
           </div>
 
-          <div>
+          <div className="editor-side">
             <SettingsPanel
               form={form}
               patch={patch}

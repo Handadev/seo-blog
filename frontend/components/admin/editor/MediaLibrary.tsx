@@ -206,12 +206,17 @@ function LibraryModalInner({
   );
 
   const docCount = lib.docMedia.length;
-  const { loadBookmarks, query } = lib;
-  // 모달 오픈 시 1회 eager 로드 — 북마크 탭을 한 번도 열지 않아도 bookmarkTotal을 서버 진실값으로 시작.
+  const { loadBookmarks, reload, query } = lib;
+  // 모달 오픈 시 1회 eager 로드:
+  //  - reload(): 전체 탭(items)을 서버 최신값으로 재조회. ImagePicker(커버)·BodyEditor(본문)는
+  //    각자 독립된 useMediaLibrary 인스턴스라, 한쪽에서 업로드한 미디어가 다른 쪽 items 에는
+  //    반영돼 있지 않다(stale). 모달 열 때마다 서버에서 다시 받아 양방향으로 최신 상태를 보장한다.
+  //  - loadBookmarks(): 북마크 탭을 한 번도 열지 않아도 bookmarkTotal 을 서버 진실값으로 시작.
   useEffect(() => {
+    reload();
     loadBookmarks();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // intentionally runs once on mount; loadBookmarks identity is stable (useCallback)
+  }, []); // intentionally runs once on mount; reload/loadBookmarks identity stable (useCallback)
   // 북마크 탭 진입·검색어 변경 시 0페이지 재조회(서버 ?bookmarked=true).
   // setTimeout(0): 탭/쿼리 급변 디바운스용 — 연속 전환 시 마지막 상태만 fetch.
   useEffect(() => {
