@@ -30,7 +30,7 @@ export function ShareButtons({ title }: { title: string }) {
 
   const shareX = useCallback(() => {
     const url = window.location.href;
-    const intent = `https://twitter.com/intent/tweet?url=${encodeURIComponent(
+    const intent = `https://x.com/intent/tweet?url=${encodeURIComponent(
       url,
     )}&text=${encodeURIComponent(title)}`;
     window.open(intent, "_blank", "noopener,noreferrer");
