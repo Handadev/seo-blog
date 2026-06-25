@@ -264,7 +264,7 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .hero .ph { border-radius: 0; }
 .hero-body { padding: 30px 32px; display: flex; flex-direction: column; }
 .hero-body h2 {
-  font-size: clamp(23px, 2.4vw, 31px); margin: 14px 0 12px; text-wrap: balance;
+  font-size: clamp(23px, 2.4vw, 31px); margin: 14px 0 12px; text-wrap: pretty;
 }
 .hero-body p { color: var(--text-muted); font-size: 15.5px; margin: 0; }
 .hero-body .card-meta { margin-top: auto; padding-top: 22px; }
@@ -390,7 +390,7 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .article-wrap { max-width: 760px; margin-inline: auto; }
 .article-head { margin: 12px 0 26px; }
 .article-head .cats { display: flex; gap: 8px; margin-bottom: 16px; }
-.article-head h1 { font-size: clamp(27px, 3.6vw, 42px); text-wrap: balance; line-height: 1.18; }
+.article-head h1 { font-size: clamp(27px, 3.6vw, 42px); text-wrap: pretty; line-height: 1.18; }
 .article-head .dek { font-size: 18px; color: var(--text-muted); margin: 16px 0 0; text-wrap: pretty; }
 .byline {
   display: flex; align-items: center; gap: 12px; margin: 22px 0;
@@ -591,8 +591,11 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .quick-specs .qs .k { font-size: 11px; color: var(--text-faint); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .quick-specs .qs .v { font-size: 16px; font-weight: 700; margin-top: 2px; }
 
-/* breadcrumb */
-.crumb { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-faint); margin: 4px 0 0; }
+/* breadcrumb — 한 줄 유지(nowrap). 링크·구분자는 안 줄고, 마지막 제목만 말줄임(…)으로 축약.
+   nowrap 미적용 시 좁은 모바일에서 카테고리("경제")가 글자 단위로 세로 줄바꿈되는 문제 방지. */
+.crumb { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-faint); margin: 4px 0 0; white-space: nowrap; }
+.crumb > a, .crumb > .sep { flex-shrink: 0; }
+.crumb > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .crumb a:hover { color: var(--accent-strong); }
 .crumb .sep { opacity: .5; }
 
