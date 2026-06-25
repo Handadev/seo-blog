@@ -2,6 +2,8 @@ package com.wowinfo.web.dto.admin.user;
 
 import jakarta.validation.constraints.Size;
 
+import java.util.List;
+
 /**
  * 계정 수정 요청 (api-spec §5.3) — {@code PUT /api/admin/users/{id}} 부분 갱신.
  * <p>
@@ -15,6 +17,7 @@ import jakarta.validation.constraints.Size;
  * @param avatar      아바타 URL (선택)
  * @param password    새 비밀번호 (선택 — 제공 시 8자 이상, 재해싱)
  * @param isActive    활성/비활성 토글 (선택, X-1)
+ * @param penNames    작성자 필명 목록 (선택, M25 — null 이면 기존값 유지, 최대 20개·각 ≤60자)
  */
 public record UserUpdateRequest(
         String role,
@@ -22,5 +25,6 @@ public record UserUpdateRequest(
         String bio,
         String avatar,
         @Size(min = 8, message = "8자 이상이어야 합니다.") String password,
-        Boolean isActive) {
+        Boolean isActive,
+        List<String> penNames) {
 }

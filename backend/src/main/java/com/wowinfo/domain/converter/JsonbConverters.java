@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wowinfo.domain.jsonb.HomeLayout;
 import com.wowinfo.domain.jsonb.HomeLayoutBlock;
 import com.wowinfo.domain.jsonb.LayoutBlocks;
+import com.wowinfo.domain.jsonb.PenNames;
 import com.wowinfo.domain.jsonb.QuickSpec;
 import com.wowinfo.domain.jsonb.QuickSpecs;
 import com.wowinfo.domain.jsonb.ScoreBar;
@@ -57,7 +58,9 @@ public final class JsonbConverters {
                 // site_setting[theme_config]
                 new ThemeConfigWriter(mapper), new ThemeConfigReader(mapper),
                 // media.variants (사이즈명→URL 맵, M13)
-                new UrlMapWriter(mapper), new UrlMapReader(mapper));
+                new UrlMapWriter(mapper), new UrlMapReader(mapper),
+                // admin_user.pen_names (작성자 필명 목록, M25)
+                new PenNamesWriter(mapper), new PenNamesReader(mapper));
     }
 
     // ── 공통 직렬화 헬퍼 ──────────────────────────────────────────────────
@@ -200,6 +203,22 @@ public final class JsonbConverters {
             } catch (IOException e) {
                 throw new UncheckedIOException("JSONB 역직렬화 실패: variants", e);
             }
+        }
+    }
+
+    // ── admin_user.pen_names (M25) ────────────────────────────────────────
+
+    @WritingConverter
+    static final class PenNamesWriter implements Converter<PenNames, Json> {
+        private final ObjectMapper m; PenNamesWriter(ObjectMapper m) { this.m = m; }
+        @Override public Json convert(PenNames s) { return toJson(m, s.value(), "pen_names"); }
+    }
+
+    @ReadingConverter
+    static final class PenNamesReader implements Converter<Json, PenNames> {
+        private final ObjectMapper m; PenNamesReader(ObjectMapper m) { this.m = m; }
+        @Override public PenNames convert(Json s) {
+            return new PenNames(readList(m, s, new TypeReference<List<String>>() {}));
         }
     }
 }

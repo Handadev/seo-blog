@@ -8,8 +8,9 @@
  */
 "use client";
 
+import { useId } from "react";
 import type { CategoryDto } from "@/lib/types";
-import { Segment, Select } from "@/components/admin";
+import { Segment, Select, useAuth } from "@/components/admin";
 import type { PostFormState } from "./form-types";
 import { Panel } from "./Panel";
 import { SlugField } from "./SlugField";
@@ -35,6 +36,12 @@ export function SettingsPanel({
   categories: CategoryDto[];
   excludeId?: number;
 }) {
+  // 작성자명 콤보박스 제안 = 로그인 본인의 필명 목록(M25). AuthProvider 가 마운트 시
+  // GET /api/admin/me 로 로드해 둔 사용자 정보를 그대로 쓴다(중복 fetch 없음).
+  const { user: me } = useAuth();
+  const penNames = me?.penNames ?? [];
+  const penNameListId = useId();
+
   return (
     <>
       <Panel title="발행 설정" defaultOpen>
@@ -95,7 +102,16 @@ export function SettingsPanel({
             placeholder="미입력 시 계정 표시 이름 사용"
             value={form.authorName}
             onChange={(e) => patch({ authorName: e.target.value })}
+            // 본인 필명 목록을 제안(선택)하되 자유 입력도 그대로 허용(datalist 기본 동작).
+            list={penNames.length > 0 ? penNameListId : undefined}
           />
+          {penNames.length > 0 && (
+            <datalist id={penNameListId}>
+              {penNames.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          )}
           <p className="hint">이 글에만 적용되는 작성자명입니다. 비우면 계정 이름으로 표시됩니다.</p>
         </div>
 

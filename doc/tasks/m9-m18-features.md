@@ -501,4 +501,32 @@
 
 ### M24.7 [검증] — S
 - **작업**: 독립 verifier + code-reviewer(+security: alt 살균·사용처 URL 매칭). 백엔드 cleantest·프론트 tsc/build green 재현. PR A/B 각 머지 전.
-- **AC**: [ ] verifier APPROVE · [ ] code-review 0 blocker · [ ] 전 테스트 green(+security LOW 0 blocking)
+- **AC**: [x] verifier APPROVE · [x] code-review 0 blocker(code-reviewer 무응답→lead 직접 검토 대체) · [x] 전 테스트 green(백엔드 416·security blocking 0)
+
+---
+
+## M25 — 작성자 필명 목록 + 에디터 콤보박스 선택  ✅ 코드 완료(검증됨·실배포 시각확인 권장)
+
+> **완료 요약(2026-06-25, team 2워커 — backend(sonnet)/frontend(opus) 파일소유 레인)**: 계정별 필명 목록 등록·관리 + 에디터 datalist 선택. **백엔드**: `V3__admin_user_pen_names.sql`(JSONB), `PenNames` 카리어(`StringList`/category.sub_tags 패턴·전용 컨버터 등록), `AdminUserPublic.penNames`(GET `/me`·`/users` 자동 노출·null→`List.of()`), `UserUpdateRequest.penNames`, `normalizePenNames`(제어문자/trim/빈값/중복 제거·삽입순서 유지·≤60·cap 20 → 초과 422·null=기존값 유지). **프론트**: `UserModal` 작성자 프로필에 `PenNameInput`(필명 pill·IME 가드·20개 입력 가드), `SidePanels` 작성자명 input→`<datalist>`(`useAuth().user.penNames` 재사용·중복 fetch 0), 생성 모달 제외(편집 전용). **검증**: 백엔드 **424 tests green**(신규 8: penNames 저장/검증/cap/노출·`me_exposesPenNames`)·프론트 tsc 0·build green·**verifier APPROVE**·code-review는 무응답→**lead 직접 검토**(normalizePenNames 견고·`AdminUserPublic.from` 정합·출력 XSS는 authorName과 동일 React 이스케이프 안전)·0 blocker. **결정 준수**: V3 신규(baseline 불수정)·PUT `/me` penNames 미추가·datalist 선택+자유입력·authorName 저장 흐름 불변. **부수(공개 글 페이지)**: X 공유 URL `twitter.com`→`x.com`, 커버 이미지 `<figcaption>`(alt 시각 노출) 제거(`<img alt>` 접근성은 유지). **잔여(실배포)**: 계정편집 필명 CRUD·에디터 datalist 선택/직접입력·발행 Byline 정합 시각 확인.
+
+> **출처**: 운영자 요청(2026-06-25). M19.8 글별 작성자명 override는 매 글마다 자유 텍스트로 입력 → 자주 쓰는 필명을 계정에 등록해두고 글 작성 시 콤보박스로 선택. **글 저장(`post.author_name`)은 M19.8 그대로**, "필명 목록" 도메인 + datalist UI만 신규.
+>
+> **결정 로그(2026-06-25)**:
+> - **관리 주체 = SUPER_ADMIN 계정편집(UserModal)**. EDITOR self-profile 신설 비채택(소수 운영·작업 최소). 단 에디터 콤보박스는 본인(로그인) 필명을 `GET /api/admin/me`로 가져온다.
+> - **콤보박스 = HTML `<datalist>`**(`input list=`). 선택+자유입력 호환·네이티브·접근성 양호. custom 콤보박스 비채택(작업 대비 효용).
+> - **스키마 = `admin_user.pen_names` JSONB 배열(V3)**. 별도 테이블 비채택(단순 문자열 목록·`category.subTags` JSONB 선례). ⚠️ **V1 baseline 수정 금지(Flyway 체크섬)** — 신규 V3로 `ADD COLUMN`(현재 마이그레이션은 V1/V2뿐, 다음=V3).
+> - **노출 경로 = `AdminUserPublic` projection에 `penNames` 추가** → `GET /me`(에디터)·`GET /users`(계정편집) 양쪽 자동 노출. **신규 엔드포인트 0**.
+> - **저장 경로 = `PUT /api/admin/users/{id}`**(`UserUpdateRequest`)에 `penNames`(SUPER_ADMIN). `PUT /me`엔 미추가(관리 주체 결정).
+> - **글 저장 = M19.8 `author_name` 그대로**(콤보박스는 input에 목록 제안만·자유입력 유지·≤60 정규화 동일).
+
+### M25.1 백엔드 — V3 + penNames 도메인/검증/노출 — S
+- **작업**: `V3__admin_user_pen_names.sql`(`admin_user.pen_names JSONB NOT NULL DEFAULT '[]'`, V1 baseline 불수정). `AdminUser.penNames`(List<String> JSONB — `category.subTags`/`UrlMap` 매핑 패턴 따름). `AdminUserPublic` projection에 `penNames` 추가(`AdminMeService.me`·`AdminUserService.list` 매핑). `UserUpdateRequest`에 `penNames` 추가, `AdminUserService.update` 정규화·검증(각 trim·제어문자 제거·≤60·빈값 제거·중복 제거·배열 cap 예 20 — `normalizeAuthorName` 패턴 재사용). 테스트.
+- **AC**: [ ] V3 적용·`pen_names` 기본 `[]` · [ ] PUT users `penNames` 저장·검증(≤60·중복/빈값 제거·cap) · [ ] GET `/me`·`/users` 응답 `penNames` 노출 · [ ] BE tests green
+
+### M25.2 프론트 — 계정편집 필명 관리 + 에디터 datalist — M
+- **작업**: `lib/admin/users.ts` `AdminUserPublic`·`UserUpdateRequest`에 `penNames: string[]`, me 클라이언트(`GET /api/admin/me`)에 `penNames`(없으면 신설). `UserModal` "작성자 프로필" 섹션에 **필명 목록 관리 UI**(pill 추가/삭제·Enter 추가, `TagInput` 패턴 재사용·상태 `penNames: string[]`). `SidePanels` authorName input → **`<datalist>` 연결**(옵션=본인 `me.penNames`, 에디터 마운트 시 `GET /me` fetch·자유입력·≤60 유지·미입력=계정명 폴백 동일).
+- **AC**: [ ] 계정편집에서 필명 추가/수정/삭제·저장 · [ ] 에디터 작성자명에 본인 필명 드롭다운 + 직접입력 · [ ] 선택/자유입력 모두 글 저장·공개 Byline 정합 · [ ] tsc/build green
+
+### M25.3 [검증] — S
+- **작업**: verifier + code-reviewer(+필요 시 security: penNames 정규화·권한 경계). BE cleantest·FE tsc/build green 재현.
+- **AC**: [ ] verifier APPROVE · [ ] code-review 0 blocker · [ ] green

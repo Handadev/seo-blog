@@ -2,6 +2,7 @@ package com.wowinfo.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.wowinfo.domain.enums.AdminRole;
+import com.wowinfo.domain.jsonb.PenNames;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -71,4 +72,11 @@ public class AdminUser {
 
     @Column("last_login_at")
     private OffsetDateTime lastLoginAt;
+
+    /**
+     * 작성자 필명 목록 (M25). JSONB 배열, NOT NULL DEFAULT '[]'.
+     * null 방어: 빌더·save 전 항상 {@link PenNames#empty()} 로 초기화한다.
+     */
+    @Column("pen_names")
+    private PenNames penNames;
 }
