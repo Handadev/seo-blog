@@ -32,6 +32,8 @@ export interface UserFormValues {
   bio: string;
   avatar: string;
   isActive: boolean;
+  /** 작성자 필명 목록(M25) — 글별 작성자명 콤보박스 제안용. */
+  penNames: string[];
 }
 
 export interface UserModalProps {
@@ -72,6 +74,7 @@ export function UserModal({
   const [bio, setBio] = useState("");
   const [avatar, setAvatar] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [penNames, setPenNames] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
 
   // 모달이 열릴 때 대상 기준으로 폼을 초기화한다.
@@ -84,6 +87,7 @@ export function UserModal({
     setBio(target?.bio ?? "");
     setAvatar(target?.avatar ?? "");
     setIsActive(target?.isActive ?? true);
+    setPenNames(target?.penNames ?? []);
   }, [open, target]);
 
   const submit = () => {
@@ -95,6 +99,7 @@ export function UserModal({
       bio: bio.trim(),
       avatar,
       isActive,
+      penNames,
     });
   };
 
@@ -283,7 +288,7 @@ export function UserModal({
               <p className="err-msg">{fieldErrors.displayName}</p>
             )}
           </div>
-          <div className="field">
+          <div className="field" style={{ marginBottom: 12 }}>
             <label className="label">소개 (bio)</label>
             <textarea
               className="textarea"
@@ -293,6 +298,18 @@ export function UserModal({
               onChange={(e) => setBio(e.target.value)}
               aria-label="소개"
             />
+          </div>
+          <div className="field">
+            <label className="label">
+              필명 목록{" "}
+              <span className="faint" style={{ fontWeight: 500 }}>
+                (Enter로 추가)
+              </span>
+            </label>
+            <PenNameInput names={penNames} onChange={setPenNames} />
+            <p className="hint">
+              글 작성 시 작성자명 입력란에서 골라 쓸 수 있는 필명입니다.
+            </p>
           </div>
         </div>
       </div>
@@ -370,5 +387,88 @@ export function UserModal({
         )}
       </div>
     </Modal>
+  );
+}
+
+/** 필명 목록 최대 개수 — 백엔드 정규화 cap(AdminUserService)과 동일. */
+const MAX_PEN_NAMES = 20;
+
+/**
+ * 필명 목록 입력(M25) — Enter 로 pill 추가, ✕ 로 제거(TagInput 패턴, # 접두 없음).
+ * 중복(대소문자 무시)·빈 값 무시. Backspace(빈 입력)로 마지막 pill 제거.
+ * 한글 IME 조합 중 Enter 는 무시(조합 마지막 음절 중복 커밋 방지).
+ * MAX_PEN_NAMES 도달 시 입력을 막아 백엔드 422(cap 초과) 전에 클라이언트에서 가드한다.
+ */
+function PenNameInput({
+  names,
+  onChange,
+}: {
+  names: string[];
+  onChange: (names: string[]) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const full = names.length >= MAX_PEN_NAMES;
+
+  const add = (raw: string) => {
+    const name = raw.trim();
+    if (!name) return;
+    // cap 도달 시 추가 차단(드래프트는 비워 안내가 노출되도록).
+    if (names.length >= MAX_PEN_NAMES) {
+      setDraft("");
+      return;
+    }
+    if (names.some((n) => n.toLowerCase() === name.toLowerCase())) {
+      setDraft("");
+      return;
+    }
+    onChange([...names, name]);
+    setDraft("");
+  };
+
+  const remove = (i: number) => onChange(names.filter((_, idx) => idx !== i));
+
+  return (
+    <>
+      <div className="tag-input">
+        {names.map((name, i) => (
+          <span className="tag-pill" key={`${name}-${i}`}>
+            {name}
+            <span
+              className="x"
+              role="button"
+              aria-label={`${name} 제거`}
+              onClick={() => remove(i)}
+            >
+              ✕
+            </span>
+          </span>
+        ))}
+        <input
+          placeholder={full ? "최대 20개까지 등록할 수 있어요" : "필명 입력…"}
+          value={draft}
+          maxLength={60}
+          disabled={full}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add(draft);
+            } else if (
+              e.key === "Backspace" &&
+              draft === "" &&
+              names.length > 0
+            ) {
+              remove(names.length - 1);
+            }
+          }}
+          onBlur={() => draft && add(draft)}
+          aria-label="필명 입력"
+        />
+      </div>
+      {full && (
+        <p className="hint">필명은 최대 {MAX_PEN_NAMES}개까지 등록할 수 있습니다.</p>
+      )}
+    </>
   );
 }

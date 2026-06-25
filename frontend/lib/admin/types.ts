@@ -44,6 +44,8 @@ export interface AdminUser {
   displayName: string;
   /** OTP 등록 완료 여부. */
   otpEnabled: boolean;
+  /** 자주 쓰는 작성자 필명 목록(M25) — 에디터 작성자명 콤보박스 제안용. */
+  penNames: string[];
 }
 
 /** POST /api/admin/auth/login 응답 (api-spec §3.2). */

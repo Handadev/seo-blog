@@ -206,7 +206,6 @@ function ArticleColumn({
           focusX={post.coverFocusX}
           focusY={post.coverFocusY}
         />
-        {post.coverImageAlt && <figcaption>{post.coverImageAlt}</figcaption>}
       </figure>
 
       {/* REVIEW: 커버 직후 평가 블록(verdict·quick-specs·score-bars·pros-cons). */}

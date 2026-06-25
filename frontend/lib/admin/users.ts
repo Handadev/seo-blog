@@ -37,6 +37,8 @@ export interface AdminUserPublic {
   createdAt: string;
   /** ISO-8601 UTC, 미로그인 시 null. */
   lastLoginAt: string | null;
+  /** 자주 쓰는 작성자 필명 목록(M25) — 글별 작성자명 콤보박스 제안용(≤60·중복/빈값 제거·cap). */
+  penNames: string[];
 }
 
 /** GET /api/admin/users 응답 래퍼. */
@@ -68,6 +70,8 @@ export interface UserUpdateRequest {
   avatar?: string;
   password?: string;
   isActive?: boolean;
+  /** 작성자 필명 목록(M25) — 백엔드가 정규화·검증(≤60·중복/빈값 제거·cap). */
+  penNames?: string[];
 }
 
 /** POST /api/admin/users/{id}/otp-reset 응답. */

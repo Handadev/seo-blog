@@ -2,6 +2,7 @@ package com.wowinfo.service.admin;
 
 import com.wowinfo.domain.AdminUser;
 import com.wowinfo.domain.enums.AdminRole;
+import com.wowinfo.domain.jsonb.PenNames;
 import com.wowinfo.domain.projection.AdminUserPublic;
 import com.wowinfo.repository.AdminUserRepository;
 import com.wowinfo.web.dto.admin.user.OtpResetResponse;
@@ -14,6 +15,11 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.SequencedSet;
 
 /**
  * 관리자 계정 관리 (T7.3, api-spec §5.3) — SUPER_ADMIN 전용(경로 인가는 SecurityConfig 가 강제).
@@ -60,6 +66,7 @@ public class AdminUserService {
                                     .otpEnabled(false)
                                     .isActive(true)
                                     .failedAttempts(0)
+                                    .penNames(PenNames.empty())
                                     .build();
                             return users.save(user);
                         }))
@@ -88,6 +95,9 @@ public class AdminUserService {
             }
             if (req.isActive() != null) {
                 user.setIsActive(req.isActive());
+            }
+            if (req.penNames() != null) {
+                user.setPenNames(new PenNames(normalizePenNames(req.penNames())));
             }
             // 락아웃 가드: 활성 SUPER_ADMIN 이 적용 후 그 지위를 잃게 되면(강등 또는 비활성화),
             // 다른 활성 SUPER_ADMIN 이 최소 1명 남아야 한다(코드리뷰 HIGH).
@@ -158,6 +168,38 @@ public class AdminUserService {
     private Mono<String> hash(String raw) {
         return Mono.fromCallable(() -> passwordEncoder.encode(raw))
                 .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    /**
+     * 필명 목록 정규화 (M25).
+     * <p>
+     * 각 항목: 제어문자 제거 → trim → 빈값 제거 → 60자 초과 422. 중복 제거(삽입 순서 유지).
+     * 배열 크기 상한 20개 초과 시 422.
+     *
+     * @param raw 요청 배열(null 은 호출 전에 걸러진다)
+     * @return 정규화된 불변 리스트
+     */
+    private List<String> normalizePenNames(List<String> raw) {
+        // LinkedHashSet 으로 삽입 순서 유지 + 중복 제거.
+        SequencedSet<String> seen = new LinkedHashSet<>();
+        for (String item : raw) {
+            if (item == null) {
+                continue;
+            }
+            // 제어문자(C0/C1·DEL) 제거 — normalizeAuthorName 패턴(AdminPostService) 동일.
+            String cleaned = item.replaceAll("\\p{Cntrl}", "").trim();
+            if (cleaned.isEmpty()) {
+                continue;
+            }
+            if (cleaned.length() > 60) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "필명은 60자 이하여야 합니다.");
+            }
+            seen.add(cleaned);
+        }
+        if (seen.size() > 20) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "필명은 최대 20개까지 등록할 수 있습니다.");
+        }
+        return List.copyOf(seen);
     }
 
     /** role 문자열 파싱 — 잘못된 값은 422. {@code fallback} 가 null 이면 빈 입력도 422. */

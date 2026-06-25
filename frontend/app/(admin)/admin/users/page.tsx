@@ -103,6 +103,7 @@ export default function AdminUsersPage() {
             bio: values.bio,
             avatar: values.avatar,
             isActive: values.isActive,
+            penNames: values.penNames,
           };
           if (values.password) body.password = values.password;
           await updateUser(editTarget.id, body);

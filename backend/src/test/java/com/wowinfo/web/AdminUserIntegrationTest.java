@@ -351,6 +351,151 @@ class AdminUserIntegrationTest extends AbstractIntegrationTest {
         org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE, row.get("active"));
     }
 
+    // ─────────────────────────── penNames (M25) ───────────────────────────
+
+    @Test
+    void create_returnsPenNamesAsEmptyList() {
+        // 계정 생성 직후 penNames 는 빈 배열로 노출돼야 한다.
+        superAdmin().post().uri("/api/admin/users")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "username", "pnuser1", "password", "secret12",
+                        "role", "EDITOR", "displayName", "필명테스트"))
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$.penNames").isArray()
+                .jsonPath("$.penNames.length()").isEqualTo(0);
+    }
+
+    @Test
+    void update_penNames_storedAndExposed() {
+        long id = createUser("pnuser2", "secret12", "EDITOR", "필명저장");
+
+        superAdmin().put().uri("/api/admin/users/{id}", id)
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("penNames", List.of("홍길동", "도우너")))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.penNames.length()").isEqualTo(2)
+                .jsonPath("$.penNames[0]").isEqualTo("홍길동")
+                .jsonPath("$.penNames[1]").isEqualTo("도우너");
+
+        // GET /users 목록에서도 penNames 노출.
+        superAdmin().get().uri("/api/admin/users")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.content[?(@.username == 'pnuser2')].penNames[0]")
+                .isEqualTo("홍길동");
+    }
+
+    @Test
+    void update_penNames_null_keepsExisting() {
+        long id = createUser("pnuser3", "secret12", "EDITOR", "필명유지");
+        // 먼저 필명 등록.
+        superAdmin().put().uri("/api/admin/users/{id}", id)
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("penNames", List.of("기존필명")))
+                .exchange().expectStatus().isOk();
+
+        // penNames 미포함(null) 으로 다른 필드만 수정 — 기존 필명 유지.
+        superAdmin().put().uri("/api/admin/users/{id}", id)
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("displayName", "이름변경"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.displayName").isEqualTo("이름변경")
+                .jsonPath("$.penNames[0]").isEqualTo("기존필명");
+    }
+
+    @Test
+    void update_penNames_removeDuplicatesAndEmpty() {
+        long id = createUser("pnuser4", "secret12", "EDITOR", "중복빈값");
+
+        superAdmin().put().uri("/api/admin/users/{id}", id)
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("penNames", List.of("동일", "  ", "동일", "다름")))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.penNames.length()").isEqualTo(2)
+                .jsonPath("$.penNames[0]").isEqualTo("동일")
+                .jsonPath("$.penNames[1]").isEqualTo("다름");
+    }
+
+    @Test
+    void update_penNames_tooLong_returns422() {
+        long id = createUser("pnuser5", "secret12", "EDITOR", "길이초과");
+        String tooLong = "a".repeat(61);
+
+        superAdmin().put().uri("/api/admin/users/{id}", id)
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("penNames", List.of(tooLong)))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody().jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void update_penNames_tooManyCap_returns422() {
+        long id = createUser("pnuser6", "secret12", "EDITOR", "개수초과");
+        List<String> tooMany = new java.util.ArrayList<>();
+        for (int i = 1; i <= 21; i++) {
+            tooMany.add("필명" + i);
+        }
+
+        superAdmin().put().uri("/api/admin/users/{id}", id)
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("penNames", tooMany))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody().jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void list_exposesPenNames() {
+        long id = createUser("pnuser7", "secret12", "EDITOR", "목록노출");
+        superAdmin().put().uri("/api/admin/users/{id}", id)
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("penNames", List.of("기자A")))
+                .exchange().expectStatus().isOk();
+
+        superAdmin().get().uri("/api/admin/users")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.content[?(@.username == 'pnuser7')].penNames[0]")
+                .isEqualTo("기자A");
+    }
+
+    @Test
+    void me_exposesPenNames() {
+        // 시드 계정(id=1)에 penNames 등록 후 GET /me 에서 노출 확인(AC "GET /me 응답 penNames 노출").
+        superAdmin().put().uri("/api/admin/users/{id}", 1L)
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("penNames", List.of("메인기자", "편집장")))
+                .exchange().expectStatus().isOk();
+
+        // GET /me — superAdmin() 헬퍼는 AuthPrincipal(id=1) 을 주입하므로 시드 계정 본인 조회.
+        superAdmin().get().uri("/api/admin/me")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.penNames").isArray()
+                .jsonPath("$.penNames.length()").isEqualTo(2)
+                .jsonPath("$.penNames[0]").isEqualTo("메인기자")
+                .jsonPath("$.penNames[1]").isEqualTo("편집장");
+
+        // 테스트 격리: 시드 계정 penNames 원복(다른 테스트에 부작용 없도록).
+        superAdmin().put().uri("/api/admin/users/{id}", 1L)
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("penNames", List.of()))
+                .exchange().expectStatus().isOk();
+    }
+
     // ─────────────────────────── 헬퍼 ───────────────────────────
 
     private long createUser(String username, String password, String role, String displayName) {
