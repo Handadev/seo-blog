@@ -41,6 +41,8 @@ export async function HeroBlock({ opts }: { opts: HeroOpts }) {
           ratio="4-3"
           type={post.type}
           categoryColor={post.category.color}
+          // .hero 1.35fr 컬럼(~780px)→720px 이하 1컬럼(100vw).
+          sizes="(max-width: 720px) 100vw, 780px"
         />
       </Link>
       <div className="hero-body">

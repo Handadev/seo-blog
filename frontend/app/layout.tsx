@@ -11,6 +11,8 @@ import "./globals.css";
 
 // Pretendard 셀프호스팅 — CDN 의존 없음. 빌드 시 번들되어 자체 도메인에서 서빙.
 // Variable 폰트라 weight 명시 불필요. font-display:swap, preload(기본 true).
+// 성능: woff2는 KS X 1001 상용 한글 2,350자 + 라틴/기호 서브셋(2MB→455KB, LCP 대역폭 경쟁 완화).
+// KS X 1001 미포함 음절(똠·뷁 등)은 아래 fallback 시스템 폰트로 렌더.
 const pretendard = localFont({
   src: "./fonts/PretendardVariable.woff2",
   display: "swap",
