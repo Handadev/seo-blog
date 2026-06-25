@@ -444,3 +444,61 @@
 ### M23.3 [검증] — XS
 - **작업**: code-review(+공개 DTO/블록 계약). 전 테스트 green.
 - **AC**: [x] code-review 0 blocker(MEDIUM 1→수정) · [x] green
+
+---
+
+## M24 — 미디어 라이브러리 독립 관리 페이지  ✅ 코드 완료(검증됨·실배포 시각확인 권장)
+
+> **완료 요약(2026-06-25, team 2워커 — backend(sonnet)/frontend(opus) 파일소유 레인)**: 에디터 모달(M13)로만 접근하던 미디어 라이브러리를 사이드바 "관리"의 독립 페이지로 승격. **백엔드(PR A)**: `PATCH /media/{id}/alt`(sanitizeAlt=script/style+태그+제어문자 제거·trim·500캡·빈값 null·미존재 404·빈바디 422), `GET /media?sort&format`(sort=new/old/name/size **화이트리스트 switch**·format `=:format` 바인딩·findPage/countPage 동일 WHERE로 count 정합), `GET /media/stats`(count+SUM(size_bytes) **base 합산·참조 스캔 0**). **프론트(PR B)**: 독립 라우트 `admin/media-library/page.tsx`(통계 **2카드**·검색·포맷필터·정렬4종·더보기) + 상세 드로어 `MediaDrawer.tsx`(미리보기·메타칩·alt 편집(updateAlt)·URL 복사·다운로드·삭제 409가드·북마크) + nav-config 미디어 메뉴 + `lib/admin` updateAlt·getMediaStats + 에디터 `.lib-modal` 920px·4컬럼 확대(Modal className prop). **검증**: 백엔드 **416 tests green**(신규 20: alt 5·sort/format 4·stats 2·size 순서 1·MediaServiceAlt 8)·프론트 tsc 0·build green·**verifier APPROVE·security blocking 0**·계약 정합(BE↔FE) lead 직접 확인(M20 교훈 반영). **결정 준수**: 사용중/미사용·사용처 제외(성능 핫스팟 회피)·총용량 base 합산. **부수**: M24.6 태그 한글 IME 가드(이미 적용). **deviation(타당)**: 독립 페이지는 useMediaLibrary(에디터 전용) 대신 listMedia 직접 페이징(서버 sort/format 정직 연동), Modal에 className prop 추가(.modal.wide 보존). **잔여(실배포)**: 실 브라우저 — 페이지/드로어/alt 저장/에디터 모달 시각. **후속 backlog**: 업로드 경로(M13 AdminUploadController) alt 살균 일관화(정보성·출력 전부 이스케이프/Jsoup 재살균이라 비차단).
+
+> **출처**: 운영자 요청(2026-06-25) + 디자인 시안 직접 작성(`doc/reference/admin/media-library.html` + `assets/media-library.js`, 사이드바 "미디어" 메뉴 10개 html 반영, 에디터 라이브러리 모달 확대). 현재 미디어 라이브러리는 **에디터 안 모달**(M13)로만 접근 가능 → 사이드바 "관리" 그룹에 **독립 관리 페이지**로 승격. 모든 글의 업로드 이미지를 한 곳에서 검색·필터·정렬·상세관리(alt 편집·URL 복사·사용처 확인·삭제).
+>
+> **기존 자산(M13/M14/M17)으로 재사용 — 신규는 "독립 페이지 셸 + 상세 드로어 + alt 수정 API"가 핵심**. 리스크 낮음.
+>
+> **PR 2건 분할 예정**:
+> - **PR A — 백엔드(미디어 API 확장, 마이그레이션 ✗)**: M24.1~M24.2
+> - **PR B — 프론트(독립 페이지 + 드로어 + 에디터 모달 확대 + 태그 IME 버그픽스)**: M24.3~M24.6
+>
+> **결정 로그(2026-06-25)**:
+> - **사용 중/미사용·사용처 기능 = 제외(스코프 아웃, 운영자 결정 2026-06-25)**. 판정에 필요한 참조 스캔(전 글 본문 substring, 인덱스 불가 `LIKE '%url%'`)이 **콘텐츠 누적 시 유일한 성능 핫스팟**이라 미래 비용 대비 비채택. M13-D2b(프론트 본문 스캔)는 본문 없는 독립 페이지에선 불가했고, 백엔드 `findReferenceTexts()` 재활용도 스케일에서 무거움. **시안의 셀 '사용 중' 배지·'미사용' 통계 카드·사용여부 필터·드로어 '사용 중인 글' 섹션은 모두 이번 스코프 제외**. 향후 재도입 시 **M14 GC 스캔에 사용여부를 `media` 캐시 컬럼으로 적재(eventual consistency)** 하는 경로 권장 — 요청마다 실시간 참조 스캔은 비채택.
+> - **통계 = 전체 개수 + 총 용량 2지표만**(가벼운 집계, 참조 스캔 없음). **총 용량 = `SUM(media.size_bytes)`** — 결정(2026-06-25, "base만 합산"): `size_bytes`는 **base 변환본 1개 크기만** 기록(`AdminUploadController.java:209-211`·`Media.java:51`)이고 썸네일 등 변형 파일 크기는 DB 미보관(`variants`는 URL 맵뿐) → **합산은 base만**(변형 미포함이라 실 디스크보다 작게 나옴). 카드 라벨은 '대표 용량' 의미로 정직하게. 변형까지 정확 집계(업로드 시 전 변형 합 기록 + 과거분 백필)는 작업 대비 효용 낮아 비채택.
+> - **alt 수정 = `PATCH /api/admin/media/{id}/alt`**(M17 북마크 PATCH 패턴 복붙). 살균=**텍스트만**(태그 금지·trim). 기존 미디어 alt 수정 API 부재 보강.
+> - **정렬·포맷 필터 = 서버 파라미터**(`?sort=new|old|name|size`, `?format=webp|avif|original`). 클라 필터는 페이징과 어긋나므로 비채택 — 기존 `q`·`bookmarked` 필터 패턴(M13/M17) 확장.
+> - **UI 자산 재사용**: `useMediaLibrary` 훅·`lib/admin/media.ts`·`upload.ts`·업로드/삭제 모달·`.lib-*` CSS·셀 컴포넌트는 그대로. 신규는 페이지 라우트·통계 스트립·필터/정렬 셀렉트·**상세 드로어**(미리보기·메타칩·alt편집·URL복사·다운로드·사용처 링크).
+> - **에디터 라이브러리 모달 확대**(시안 반영): `560px → 920px`·4컬럼 그리드·반응형. 시안의 `editor.html`/`editor-media.html` 변경을 실제 `admin.css` `.lib-modal`에 이식.
+> - **부수 버그픽스(태그 IME)**: 운영자가 "마이너해서 한 PR에 묶자" 요청(2026-06-25) → 별도 PR 아닌 PR B에 포함. `TagInput.tsx` 한글 조합 중 Enter 중복 커밋 가드(`e.nativeEvent.isComposing` early-return) — **이미 수정 적용됨**(타입체크 통과, 실 브라우저 IME 확인만 잔여).
+> - **레퍼런스 잔재 주의**(tasks.md §0 규칙): 시안의 데모 썸네일(SVG 그라데이션)·CDN URL(`cdn.wowinfo.kr`)·하드코딩 통계는 **레이아웃 기준으로만** 사용. 실 구현은 `media.variants`·실제 URL·백엔드 집계.
+
+### M24.1 백엔드 — alt 수정 API + 목록 정렬/포맷 필터 — S · PR A
+- **작업**: 
+  - `PATCH /api/admin/media/{id}/alt` — `AdminMediaController`에 메서드 추가(EDITOR↑·CSRF MUTATING), `MediaService.setAlt(id, alt)`(살균=텍스트만·trim·길이캡). 빈 바디 422(북마크 패턴).
+  - `GET /api/admin/media`에 `sort`(new|old|name|size, 기본 new)·`format`(webp|avif|original 등) 파라미터 추가. `MediaRepositoryImpl` ORDER BY 분기 + WHERE format 절. 기존 `q`·`bookmarked`·페이징과 AND 합성.
+- **AC**: [ ] alt PATCH 멱등·살균·빈바디 422 · [ ] sort 4종·format 필터·기존 필터와 합성 정합 · [ ] count 동일 정합 · [ ] 백엔드 tests green(신규 alt 2·sort/format 3)
+
+### M24.2 백엔드 — 미디어 통계 API(전체 개수·총 용량) — XS · PR A
+- **작업**: `GET /api/admin/media/stats` — `count(*)` + `SUM(size_bytes)`(base 합산) 2지표. 단일 집계 쿼리(**참조 스캔 없음** — 사용여부·사용처는 스코프 제외, 결정 로그). 빈 테이블이면 0/0.
+- **AC**: [ ] 전체 개수·총 용량(MB) 정확(base 합산) · [ ] 참조 스캔 미수행(가벼운 집계만) · [ ] 백엔드 tests green(stats 1)
+
+### M24.3 프론트 — 독립 라우트 + 페이지 셸 + 통계/필터/정렬 — M · PR B
+- **작업**: 
+  - `app/(admin)/admin/media-library/page.tsx`(신규) — 통계 스트립(**2카드: 전체 개수·총 용량**)·툴바(검색·**포맷 필터**·정렬 셀렉트)·그리드·더보기. `useMediaLibrary`(editor=null)·`listMedia`·신규 stats API 소비. (사용여부 필터·미사용 카드 없음 — 스코프 제외.)
+  - `components/admin/nav-config.tsx` "관리" 그룹에 `{ href:"/admin/media-library", label:"미디어", icon:<IconImage/> }` 추가(시안 사이드바와 동일 위치 = 홈 구성 위).
+  - `lib/admin/media.ts`: `listMedia` 파라미터에 `sort`·`format` 추가, `getMediaStats()`·`updateAlt(id,alt)` 신규 함수.
+  - CSS: 시안 `.ml-*`(통계·그리드·드로어) → `admin.css` 이식(또는 페이지 스코프). 시안 통계 4그리드 → 2그리드.
+- **AC**: [ ] 사이드바 "미디어" 메뉴 진입·active 표시 · [ ] 통계 2카드·검색·포맷 필터·정렬(4종)·더보기 동작(서버 파라미터 연동) · [ ] 빈/검색없음 상태 분기 · [ ] tsc/build green
+
+### M24.4 프론트 — 상세 드로어(alt 편집·URL 복사·다운로드·사용처) — M · PR B
+- **작업**: 셀 클릭 → 우측 슬라이드 드로어(시안 `.ml-drawer`). 미리보기·메타칩(포맷/치수/용량/날짜)·**alt 인풋(onChange→`updateAlt` PATCH·토스트)**·URL readonly+복사(clipboard)·다운로드(`<a download>`)·삭제(기존 `deleteMedia` 409 가드 재사용). 북마크 토글(M17)도 드로어/셀에 노출. (시안의 '사용 중인 글' 섹션·'사용 중' 배지는 스코프 제외.)
+- **AC**: [ ] 드로어 열기/닫기(Esc·오버레이) · [ ] alt 편집 저장·반영 · [ ] URL 복사·다운로드 · [ ] 삭제 시 백엔드 409(다른 글에서 참조 중)→경고 토스트 / 미참조→삭제·드로어 닫힘 · [ ] tsc/build green
+
+### M24.5 프론트 — 에디터 라이브러리 모달 확대 — XS · PR B
+- **작업**: 시안 `editor.html`/`editor-media.html`의 `.lib-modal` 변경(`max-width:920px`·`width:94vw`·4컬럼·반응형 3/2컬럼)을 실제 `admin.css`에 이식. 기능 변경 없음(레이아웃만).
+- **AC**: [ ] 에디터 라이브러리 모달 폭 확대·4컬럼·모바일 반응형 · [ ] 기존 선택/업로드/삭제 회귀 0 · [ ] build green
+
+### M24.6 버그픽스 — 태그 입력 한글 IME 중복 — XS · PR B · ✅ 적용됨
+- **작업**: `components/admin/editor/TagInput.tsx` Enter/쉼표 핸들러에 `if (e.nativeEvent.isComposing) return;` 가드 추가. 조합 중 마지막 음절이 별도 태그로 중복 커밋되는 이슈(예: "경제"→`[경제][제]`) 방지.
+- **AC**: [x] 코드 수정·타입체크 통과 · [ ] 실 브라우저 "경제+Enter→#경제 단일 칩" 확인(실배포/로컬)
+
+### M24.7 [검증] — S
+- **작업**: 독립 verifier + code-reviewer(+security: alt 살균·사용처 URL 매칭). 백엔드 cleantest·프론트 tsc/build green 재현. PR A/B 각 머지 전.
+- **AC**: [ ] verifier APPROVE · [ ] code-review 0 blocker · [ ] 전 테스트 green(+security LOW 0 blocking)

@@ -18,6 +18,7 @@ import {
   IconUsers,
   IconPalette,
   IconSettings,
+  IconImage,
 } from "./icons";
 
 export interface NavItem {
@@ -53,6 +54,12 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "관리",
     superOnly: true,
     items: [
+      {
+        href: "/admin/media-library",
+        label: "미디어",
+        icon: <IconImage />,
+        matchPrefix: true,
+      },
       { href: "/admin/home-layout", label: "홈 레이아웃", icon: <IconLayout /> },
       {
         href: "/admin/categories",

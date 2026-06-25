@@ -318,6 +318,12 @@ export interface MediaListResponse {
   hasMore: boolean;
 }
 
+/** 미디어 목록 정렬 (M24) — 최신·오래된·이름·용량. 기본 new(최신순). */
+export type MediaSort = "new" | "old" | "name" | "size";
+
+/** 미디어 포맷 필터 (M24) — 저장 포맷별 필터. */
+export type MediaFormatFilter = "webp" | "avif" | "original";
+
 /** GET /api/admin/media 쿼리 파라미터. */
 export interface MediaListParams {
   /** 0-base. */
@@ -328,6 +334,24 @@ export interface MediaListParams {
   q?: string;
   /** true 면 북마크된 미디어만(M17). */
   bookmarked?: boolean;
+  /** 정렬(M24) — 기본 new. */
+  sort?: MediaSort;
+  /** 저장 포맷 필터(M24) — 미지정 시 전체. */
+  format?: MediaFormatFilter;
+}
+
+/** PATCH /api/admin/media/{id}/alt 응답 (M24). */
+export interface MediaAltResult {
+  id: number;
+  alt: string;
+}
+
+/** GET /api/admin/media/stats 응답 (M24) — 전체 개수·총 용량(base 합산). */
+export interface MediaStats {
+  /** 전체 미디어 레코드 수. */
+  totalCount: number;
+  /** base 변환본 size_bytes 합산(변형 미포함). */
+  totalBytes: number;
 }
 
 /** PATCH /api/admin/media/{id}/bookmark 응답 (M17). */
