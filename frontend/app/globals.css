@@ -387,7 +387,10 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .tb-item h4 a:hover { color: var(--accent-strong); }
 
 /* ---------- Article / Review body ---------- */
-.article-wrap { max-width: 760px; margin-inline: auto; }
+/* min-width:0 — grid 아이템(.wrap.layout)의 기본 min-width:auto 가 콘텐츠 min-content
+   이하 축소를 막아, breadcrumb(nowrap)·표 등 긴 콘텐츠가 트랙을 넘쳐 모바일 가로 스크롤을
+   유발하는 것을 방지(grid/flex 최소콘텐츠 오버플로 정석 처리). */
+.article-wrap { max-width: 760px; margin-inline: auto; min-width: 0; }
 .article-head { margin: 12px 0 26px; }
 .article-head .cats { display: flex; gap: 8px; margin-bottom: 16px; }
 .article-head h1 { font-size: clamp(27px, 3.6vw, 42px); text-wrap: pretty; line-height: 1.18; }
