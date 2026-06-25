@@ -146,7 +146,10 @@ export function MediaCompactGrid({
   return (
     <div className="lib-grid compact">
       {media.map((m) => (
-        <MediaCell key={m.id} m={m} used compact onOpen={onOpen} />
+        // key 는 m.url(본문 스캔에서 중복 제거되어 항상 고유)로 — 라이브러리 미로드·발행 후
+        // 살균(data-media-id 제거)된 항목은 id 가 0 으로 폴백되어 key 충돌 → 삭제한 썸네일이
+        // 재조정 실패로 잔존하는 버그가 있었다(use-media-library docMedia 도출).
+        <MediaCell key={m.url} m={m} used compact onOpen={onOpen} />
       ))}
     </div>
   );
@@ -305,7 +308,9 @@ function LibraryModalInner({
           <div className="lib-grid">
             {list.map((m) => (
               <MediaCell
-                key={m.id}
+                // key 는 m.url — "이 글" 탭(docMedia)의 본문 전용 synthetic 항목은 id 가 0 으로
+                // 폴백돼 여러 항목이 key 충돌(삭제 후 잔존)을 일으킨다. url 은 항상 고유.
+                key={m.url}
                 m={m}
                 used={lib.usedUrls.has(m.url)}
                 onInsert={lib.insert}
