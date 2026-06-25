@@ -39,14 +39,29 @@ public class MediaRepositoryImpl implements MediaRepositoryCustom {
 
     @Override
     public Flux<Media> findPage(String q, boolean bookmarkedOnly, int size, int offset) {
+        return findPage(q, bookmarkedOnly, null, null, size, offset);
+    }
+
+    @Override
+    public Mono<Long> countPage(String q, boolean bookmarkedOnly) {
+        return countPage(q, bookmarkedOnly, null, null);
+    }
+
+    @Override
+    public Flux<Media> findPage(String q, boolean bookmarkedOnly, String sort, String format, int size, int offset) {
         StringBuilder sql = new StringBuilder("SELECT * FROM media");
         boolean hasQ = q != null && !q.isBlank();
-        appendFilters(sql, hasQ, bookmarkedOnly);
-        sql.append(" ORDER BY created_at DESC, id DESC LIMIT :size OFFSET :offset");
+        boolean hasFormat = format != null && !format.isBlank();
+        appendFilters(sql, hasQ, bookmarkedOnly, hasFormat);
+        sql.append(" ORDER BY ").append(orderByClause(sort));
+        sql.append(" LIMIT :size OFFSET :offset");
 
         DatabaseClient.GenericExecuteSpec spec = client.sql(sql.toString());
         if (hasQ) {
             spec = spec.bind("q", "%" + escapeLike(q.trim()) + "%");
+        }
+        if (hasFormat) {
+            spec = spec.bind("format", format.trim());
         }
         return spec.bind("size", size).bind("offset", offset)
                 .map(this::mapMedia)
@@ -54,22 +69,27 @@ public class MediaRepositoryImpl implements MediaRepositoryCustom {
     }
 
     @Override
-    public Mono<Long> countPage(String q, boolean bookmarkedOnly) {
+    public Mono<Long> countPage(String q, boolean bookmarkedOnly, String sort, String format) {
         StringBuilder sql = new StringBuilder("SELECT count(*) FROM media");
         boolean hasQ = q != null && !q.isBlank();
-        appendFilters(sql, hasQ, bookmarkedOnly);
+        boolean hasFormat = format != null && !format.isBlank();
+        appendFilters(sql, hasQ, bookmarkedOnly, hasFormat);
         DatabaseClient.GenericExecuteSpec spec = client.sql(sql.toString());
         if (hasQ) {
             spec = spec.bind("q", "%" + escapeLike(q.trim()) + "%");
+        }
+        if (hasFormat) {
+            spec = spec.bind("format", format.trim());
         }
         return spec.map((row, meta) -> row.get(0, Long.class)).one().defaultIfEmpty(0L);
     }
 
     /**
-     * findPage/countPage 공통 WHERE 조립 — q(filename/alt ILIKE)·bookmarked 필터를 AND 결합한다.
+     * findPage/countPage 공통 WHERE 조립 — q(filename/alt ILIKE)·bookmarked·format 필터를 AND 결합한다.
      * 정렬·LIMIT 이전에 호출. bookmarked 는 리터럴(true) 이라 바인딩 불필요·인젝션 무관.
+     * format 은 바인딩 파라미터(:format)로 처리해 인젝션을 차단한다(M24.1).
      */
-    private static void appendFilters(StringBuilder sql, boolean hasQ, boolean bookmarkedOnly) {
+    private static void appendFilters(StringBuilder sql, boolean hasQ, boolean bookmarkedOnly, boolean hasFormat) {
         boolean first = true;
         if (hasQ) {
             sql.append(" WHERE (original_filename ILIKE :q ESCAPE '\\' OR alt ILIKE :q ESCAPE '\\')");
@@ -77,7 +97,38 @@ public class MediaRepositoryImpl implements MediaRepositoryCustom {
         }
         if (bookmarkedOnly) {
             sql.append(first ? " WHERE" : " AND").append(" bookmarked = true");
+            first = false;
         }
+        if (hasFormat) {
+            sql.append(first ? " WHERE" : " AND").append(" format = :format");
+        }
+    }
+
+    /**
+     * sort 파라미터 → ORDER BY 절(화이트리스트 — 임의 컬럼명 주입 차단, M24.1).
+     * 허용: new(기본)·old·name·size. 그 외는 기본(new) 으로 폴백.
+     */
+    private static String orderByClause(String sort) {
+        if (sort == null) {
+            return "created_at DESC, id DESC";
+        }
+        return switch (sort.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "old"  -> "created_at ASC, id ASC";
+            case "name" -> "original_filename ASC, id ASC";
+            case "size" -> "size_bytes DESC, id DESC";
+            default     -> "created_at DESC, id DESC"; // "new" 및 미인식값 폴백
+        };
+    }
+
+    @Override
+    public Mono<long[]> countAndSumBytes() {
+        return client.sql("SELECT count(*) AS cnt, coalesce(sum(size_bytes), 0) AS total FROM media")
+                .map((row, meta) -> new long[]{
+                        row.get("cnt", Long.class),
+                        row.get("total", Long.class)
+                })
+                .one()
+                .defaultIfEmpty(new long[]{0L, 0L});
     }
 
     @Override

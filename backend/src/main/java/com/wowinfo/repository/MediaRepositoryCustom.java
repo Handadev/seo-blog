@@ -33,4 +33,21 @@ public interface MediaRepositoryCustom {
      * 캐스팅). 호출측은 각 블롭에서 media url(base/variant) 부분문자열 매칭으로 참조집합을 산출한다.
      */
     Flux<String> findReferenceTexts();
+
+    /**
+     * 라이브러리 목록 — sort·format 필터 포함(M24.1). sort 는 화이트리스트 enum 으로만 허용(임의 컬럼 주입 차단).
+     * bookmarkedOnly=true 면 bookmarked=true 인 것만. q·bookmarkedOnly·format 은 AND 결합.
+     */
+    Flux<Media> findPage(String q, boolean bookmarkedOnly, String sort, String format, int size, int offset);
+
+    /** 목록 total — q·bookmarkedOnly·sort·format 동일 조건(count 정합, M24.1). */
+    Mono<Long> countPage(String q, boolean bookmarkedOnly, String sort, String format);
+
+    /**
+     * 미디어 통계 집계(M24.2) — count(*)·SUM(size_bytes)(base 합산). 참조 스캔 없음(결정 로그 2026-06-25).
+     * 빈 테이블이면 0/0.
+     *
+     * @return [totalCount, totalBytes] 2-element array
+     */
+    Mono<long[]> countAndSumBytes();
 }
