@@ -382,6 +382,201 @@ class MediaIntegrationTest extends AbstractIntegrationTest {
                 .exchange().expectStatus().isOk();
     }
 
+    // ── M24.1 alt 수정 ──
+
+    @Test
+    void alt_set_persistsAndReturns200() {
+        Media m = insertMedia("/uploads/alt1.webp", "x.webp", null, "webp", "a1".repeat(32));
+
+        editor().patch().uri("/api/admin/media/" + m.getId() + "/alt")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("alt", "아름다운 풍경"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.id").isEqualTo(m.getId().intValue())
+                .jsonPath("$.alt").isEqualTo("아름다운 풍경");
+
+        assertThat(mediaRepository.findById(m.getId()).block().getAlt()).isEqualTo("아름다운 풍경");
+    }
+
+    @Test
+    void alt_emptyString_clearsAlt() {
+        Media m = insertMedia("/uploads/alt2.webp", "x.webp", "기존 alt", "webp", "a2".repeat(32));
+
+        editor().patch().uri("/api/admin/media/" + m.getId() + "/alt")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("alt", ""))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                // 빈 문자열은 null 로 정규화
+                .jsonPath("$.alt").isEmpty();
+
+        assertThat(mediaRepository.findById(m.getId()).block().getAlt()).isNull();
+    }
+
+    @Test
+    void alt_missingField_returns422() {
+        Media m = insertMedia("/uploads/alt3.webp", "x.webp", null, "webp", "a3".repeat(32));
+
+        editor().patch().uri("/api/admin/media/" + m.getId() + "/alt")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of())
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void alt_notFound_returns404() {
+        editor().patch().uri("/api/admin/media/999999/alt")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("alt", "없는 미디어"))
+                .exchange()
+                .expectStatus().isNotFound();
+    }
+
+    @Test
+    void alt_htmlTagsStripped() {
+        Media m = insertMedia("/uploads/alt4.webp", "x.webp", null, "webp", "a4".repeat(32));
+
+        editor().patch().uri("/api/admin/media/" + m.getId() + "/alt")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("alt", "<script>alert(1)</script>풍경"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                // 태그 제거 후 텍스트만 남아야 한다.
+                .jsonPath("$.alt").isEqualTo("풍경");
+    }
+
+    // ── M24.1 정렬(sort) + 포맷 필터(format) ──
+
+    @Test
+    void list_sortByName_returnsAlphabeticalOrder() {
+        insertMedia("/uploads/n3.webp", "차.webp", null, "webp", "n3".repeat(32));
+        insertMedia("/uploads/n1.webp", "가.webp", null, "webp", "n1".repeat(32));
+        insertMedia("/uploads/n2.webp", "나.webp", null, "webp", "n2".repeat(32));
+
+        editor().get().uri("/api/admin/media?sort=name")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.items[0].filename").isEqualTo("가.webp")
+                .jsonPath("$.items[1].filename").isEqualTo("나.webp")
+                .jsonPath("$.items[2].filename").isEqualTo("차.webp");
+    }
+
+    @Test
+    void list_sortByOld_returnsOldestFirst() {
+        // 순서대로 삽입 → old 정렬이면 첫 삽입이 먼저 와야 한다.
+        Media first = insertMedia("/uploads/o1.webp", "첫번째.webp", null, "webp", "o1".repeat(32));
+        insertMedia("/uploads/o2.webp", "두번째.webp", null, "webp", "o2".repeat(32));
+
+        editor().get().uri("/api/admin/media?sort=old")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.items[0].id").isEqualTo(first.getId().intValue());
+    }
+
+    @Test
+    void list_formatFilter_returnsMatchingFormatOnly() {
+        insertMedia("/uploads/f1.webp", "webp이미지.webp", null, "webp", "f1".repeat(32));
+        insertMedia("/uploads/f2.avif", "avif이미지.avif", null, "avif", "f2".repeat(32));
+        insertMedia("/uploads/f3.webp", "웹피2.webp", null, "webp", "f3".repeat(32));
+
+        editor().get().uri("/api/admin/media?format=avif")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.total").isEqualTo(1)
+                .jsonPath("$.items[0].filename").isEqualTo("avif이미지.avif");
+
+        editor().get().uri("/api/admin/media?format=webp")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.total").isEqualTo(2);
+    }
+
+    @Test
+    void list_sortBySize_returnsLargestFirst() {
+        // sizeBytes 다른 미디어 3개 — sort=size 가 size_bytes DESC 순서여야 한다.
+        insertMediaWithSize("/uploads/sz1.webp", "small.webp",  "webp", "sz1".repeat(21) + "x",  1_000L);
+        insertMediaWithSize("/uploads/sz2.webp", "large.webp",  "webp", "sz2".repeat(21) + "x", 99_000L);
+        insertMediaWithSize("/uploads/sz3.webp", "medium.webp", "webp", "sz3".repeat(21) + "x", 50_000L);
+
+        editor().get().uri("/api/admin/media?sort=size")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.items[0].filename").isEqualTo("large.webp")
+                .jsonPath("$.items[1].filename").isEqualTo("medium.webp")
+                .jsonPath("$.items[2].filename").isEqualTo("small.webp");
+    }
+
+    @Test
+    void list_sortAndFormat_countMatchesItems() {
+        // sort + format 조합 시 findPage count 와 countPage 가 동일해야 한다(count 정합).
+        insertMedia("/uploads/cf1.webp", "a.webp", null, "webp", "cf1".repeat(21) + "c");
+        insertMedia("/uploads/cf2.avif", "b.avif", null, "avif", "cf2".repeat(21) + "c");
+        insertMedia("/uploads/cf3.webp", "c.webp", null, "webp", "cf3".repeat(21) + "c");
+
+        editor().get().uri("/api/admin/media?sort=name&format=webp&size=1&page=0")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.total").isEqualTo(2)   // webp 2개
+                .jsonPath("$.items.length()").isEqualTo(1)
+                .jsonPath("$.hasMore").isEqualTo(true);
+    }
+
+    // ── M24.2 통계 ──
+
+    @Test
+    void stats_noMedia_returnsZeros() {
+        editor().get().uri("/api/admin/media/stats")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.totalCount").isEqualTo(0)
+                .jsonPath("$.totalBytes").isEqualTo(0);
+    }
+
+    @Test
+    void stats_withMedia_returnsAggregates() {
+        insertMedia("/uploads/s1.webp", "a.webp", null, "webp", "s1".repeat(32));
+        insertMedia("/uploads/s2.webp", "b.webp", null, "webp", "s2".repeat(32));
+
+        editor().get().uri("/api/admin/media/stats")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                // insertMedia 에서 sizeBytes = 12345 로 고정
+                .jsonPath("$.totalCount").isEqualTo(2)
+                .jsonPath("$.totalBytes").isEqualTo(12345L * 2);
+    }
+
+    /** sizeBytes 를 지정할 수 있는 insertMedia 변형(sort=size 테스트용). */
+    private Media insertMediaWithSize(String url, String filename, String format, String hash, long sizeBytes) {
+        Media m = Media.builder()
+                .url(url)
+                .variants(new UrlMap(Map.of("thumb", url + "?t", "body", url)))
+                .alt(null)
+                .width(800).height(600)
+                .format(format)
+                .sizeBytes(sizeBytes)
+                .contentHash(hash)
+                .originalFilename(filename)
+                .usage("body")
+                .uploadedBy(1L)
+                .build();
+        return mediaRepository.save(m).block();
+    }
+
     private void insertPostWithBody(String slug, String body) {
         long carId = db.sql("SELECT id FROM category WHERE slug = 'car'")
                 .map(row -> row.get("id", Long.class)).one().block();

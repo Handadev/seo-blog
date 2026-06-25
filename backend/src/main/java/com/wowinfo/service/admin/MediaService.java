@@ -6,6 +6,7 @@ import com.wowinfo.repository.MediaRepository;
 import com.wowinfo.service.upload.StorageService;
 import com.wowinfo.web.dto.media.MediaItem;
 import com.wowinfo.web.dto.media.MediaPage;
+import com.wowinfo.web.dto.media.MediaStats;
 import com.wowinfo.web.error.ApiException;
 import com.wowinfo.web.error.ErrorCode;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,9 @@ public class MediaService {
 
     /** 파일명 길이 캡(D8). */
     private static final int FILENAME_MAX = 120;
+
+    /** alt 텍스트 길이 캡(M24.1 — HTML 태그 금지·trim 후 초과분 절삭). */
+    private static final int ALT_MAX = 500;
 
     private final MediaRepository mediaRepository;
     private final StorageService storageService;
@@ -64,11 +68,21 @@ public class MediaService {
      * 북마크된 것만(M17-D1), false 면 전체(필터 없음). q·페이징과 조합 가능.
      */
     public Mono<MediaPage> list(String q, int page, int size, boolean bookmarkedOnly) {
+        return list(q, page, size, bookmarkedOnly, null, null);
+    }
+
+    /**
+     * 라이브러리 목록(GET, M24.1) — sort·format 파라미터 추가. sort=new|old|name|size(기본 new),
+     * format 있으면 format = :format AND 결합. 기존 q·bookmarkedOnly·페이징과 AND 합성.
+     */
+    public Mono<MediaPage> list(String q, int page, int size, boolean bookmarkedOnly,
+                                String sort, String format) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 100);
         int offset = safePage * safeSize;
-        Flux<MediaItem> items = mediaRepository.findPage(q, bookmarkedOnly, safeSize, offset).map(MediaService::toItem);
-        return Mono.zip(items.collectList(), mediaRepository.countPage(q, bookmarkedOnly))
+        Flux<MediaItem> items = mediaRepository.findPage(q, bookmarkedOnly, sort, format, safeSize, offset)
+                .map(MediaService::toItem);
+        return Mono.zip(items.collectList(), mediaRepository.countPage(q, bookmarkedOnly, sort, format))
                 .map(t -> {
                     long total = t.getT2();
                     boolean hasMore = (long) offset + t.getT1().size() < total;
@@ -84,6 +98,66 @@ public class MediaService {
                     media.setBookmarked(bookmarked);
                     return mediaRepository.save(media);
                 });
+    }
+
+    /**
+     * alt 수정(M24.1) — 미존재 404. 살균: 태그 금지(텍스트만)·trim·길이 캡({@link #ALT_MAX}). 빈 문자열은
+     * null 로 정규화해 저장한다(공백만인 alt 차단). 저장 후 갱신된 레코드 반환.
+     */
+    public Mono<Media> setAlt(Long id, String alt) {
+        String sanitized = sanitizeAlt(alt);
+        return mediaRepository.findById(id)
+                .switchIfEmpty(Mono.error(ApiException.resourceNotFound()))
+                .flatMap(media -> {
+                    media.setAlt(sanitized);
+                    return mediaRepository.save(media);
+                });
+    }
+
+    /**
+     * alt 텍스트 살균 — HTML 태그 및 위험 태그 내용(script·style) 제거·제어문자 제거·trim·길이 캡. 빈 결과는 null.
+     * XSS 위협 제거: alt 는 img 속성에만 사용되지만 저장본 오용 차단 목적으로 태그 및 스크립트 내용 금지.
+     * <p>
+     * <b>보안 불변식</b>: 이 메서드의 출력은 항상 React 자동 이스케이프 또는 {@code HtmlSanitizer}(Jsoup) 재살균을
+     * 거치는 경로에서만 렌더링해야 한다. 서버가 alt 값을 RSS·OG·raw-HTML 보간 등으로 직접 삽입하는 지점이 생기면
+     * 반드시 Jsoup 재살균을 추가해야 한다(향후 회귀 방어). 정규식 {@code <[^>]*>} 는 닫는 {@code >} 가 없는
+     * 미닫힘 태그(예: {@code <img src=x onerror=...})를 거르지 못하지만, 이 불변식(소비처 재살균) 이 보장되는 한
+     * 익스플로잇으로 이어지지 않는다.
+     */
+    static String sanitizeAlt(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        // script·style 태그와 그 내용 전체 제거(대소문자 무시, DOTALL).
+        String noScript = raw.replaceAll("(?si)<script[^>]*>.*?</script>", "")
+                             .replaceAll("(?si)<style[^>]*>.*?</style>", "");
+        // 나머지 HTML 태그 제거(< … > 구간 삭제).
+        String stripped = noScript.replaceAll("<[^>]*>", "");
+        // 제어문자(C0/DEL) 제거.
+        StringBuilder sb = new StringBuilder(stripped.length());
+        for (int i = 0; i < stripped.length(); i++) {
+            char c = stripped.charAt(i);
+            if (c >= 0x20 && c != 0x7F) {
+                sb.append(c);
+            }
+        }
+        String cleaned = sb.toString().trim();
+        if (cleaned.isEmpty()) {
+            return null;
+        }
+        if (cleaned.length() > ALT_MAX) {
+            cleaned = cleaned.substring(0, ALT_MAX);
+        }
+        return cleaned;
+    }
+
+    /**
+     * 미디어 통계(M24.2) — count(*)·SUM(size_bytes)(base 합산). 참조 스캔 없음(결정 로그 2026-06-25).
+     * 빈 테이블이면 0/0.
+     */
+    public Mono<MediaStats> stats() {
+        return mediaRepository.countAndSumBytes()
+                .map(arr -> new MediaStats(arr[0], arr[1]));
     }
 
     /**
