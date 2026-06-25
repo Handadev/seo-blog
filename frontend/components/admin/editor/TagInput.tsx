@@ -49,6 +49,9 @@ export function TagInput({
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
+          // 한글 등 IME 조합 중에는 Enter/쉼표를 무시 — 조합 중 마지막 음절이
+          // 별도 태그로 중복 커밋되는 것을 방지(예: "경제"→[경제][제]).
+          if (e.nativeEvent.isComposing) return;
           if (e.key === "Enter" || e.key === ",") {
             e.preventDefault();
             add(draft);

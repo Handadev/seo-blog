@@ -104,3 +104,20 @@ export const IconBarChart = (p: IconProps) => (
 export const IconExternal = (p: IconProps) => (
   <Svg {...p}><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3" /></Svg>
 );
+export const IconImage = (p: IconProps) => (
+  <Svg {...p}><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.7" /><path d="M21 15l-5-5L5 21" /></Svg>
+);
+export const IconCopy = (p: IconProps) => (
+  <Svg {...p}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></Svg>
+);
+export const IconDownload = (p: IconProps) => (
+  <Svg {...p}><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></Svg>
+);
+export const IconUpload = (p: IconProps) => (
+  <Svg {...p}><path d="M12 5v10M7 10l5-5 5 5M5 19h14" /></Svg>
+);
+export const IconBookmark = ({ filled, ...p }: IconProps & { filled?: boolean }) => (
+  <Svg {...p} fill={filled ? "currentColor" : "none"}>
+    <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
+  </Svg>
+);

@@ -20,6 +20,8 @@ export interface ModalProps {
   footer?: ReactNode;
   /** 넓은 모달(max 600px). */
   wide?: boolean;
+  /** .modal 에 덧붙일 클래스(예: 라이브러리 모달 lib-modal — 폭·그리드 오버라이드). */
+  className?: string;
 }
 
 export function Modal({
@@ -29,6 +31,7 @@ export function Modal({
   children,
   footer,
   wide = false,
+  className,
 }: ModalProps) {
   useEffect(() => {
     if (!open) return;
@@ -49,7 +52,7 @@ export function Modal({
       }}
     >
       <div
-        className={`modal${wide ? " wide" : ""}`}
+        className={`modal${wide ? " wide" : ""}${className ? ` ${className}` : ""}`}
         role="dialog"
         aria-modal="true"
       >

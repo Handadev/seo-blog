@@ -237,7 +237,7 @@ function LibraryModalInner({
       open
       onClose={onClose}
       title="라이브러리"
-      wide
+      className="lib-modal"
       footer={
         <>
           <span className="lib-foot-info" style={{ marginRight: "auto" }}>

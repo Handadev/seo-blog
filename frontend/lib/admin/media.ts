@@ -8,14 +8,17 @@
 
 import { adminFetch } from "./client";
 import type {
+  MediaAltResult,
   MediaBookmarkResult,
   MediaGcReport,
   MediaListParams,
   MediaListResponse,
+  MediaStats,
 } from "./types";
 
 /**
- * 미디어 목록 — 최신순 페이징. q 는 파일명·alt 부분일치(옵션). bookmarked=true 면 북마크만(M17). no-store.
+ * 미디어 목록 — 페이징. q 는 파일명·alt 부분일치(옵션). bookmarked=true 면 북마크만(M17).
+ * sort(new|old|name|size, 기본 new)·format(webp|avif|original) 필터는 서버 파라미터(M24). no-store.
  */
 export function listMedia(params: MediaListParams = {}): Promise<MediaListResponse> {
   const sp = new URLSearchParams();
@@ -24,8 +27,28 @@ export function listMedia(params: MediaListParams = {}): Promise<MediaListRespon
   const q = params.q?.trim();
   if (q) sp.set("q", q);
   if (params.bookmarked) sp.set("bookmarked", "true");
+  if (params.sort) sp.set("sort", params.sort);
+  if (params.format) sp.set("format", params.format);
   const qs = sp.toString();
   return adminFetch<MediaListResponse>(`/api/admin/media${qs ? `?${qs}` : ""}`);
+}
+
+/**
+ * alt(대체 텍스트) 수정 — 갱신된 상태 반환(M24). 권한 EDITOR↑. CSRF 자동.
+ * 살균은 백엔드(텍스트만·trim·길이캡). 빈 바디는 422.
+ */
+export function updateAlt(id: number, alt: string): Promise<MediaAltResult> {
+  return adminFetch<MediaAltResult>(`/api/admin/media/${id}/alt`, {
+    method: "PATCH",
+    json: { alt },
+  });
+}
+
+/**
+ * 미디어 통계 — 전체 개수·총 용량(base 합산, M24). 참조 스캔 없는 가벼운 집계. no-store.
+ */
+export function getMediaStats(): Promise<MediaStats> {
+  return adminFetch<MediaStats>(`/api/admin/media/stats`);
 }
 
 /**
