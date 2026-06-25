@@ -15,7 +15,8 @@ export function Box({ title, variant = "default", children }: BoxProps) {
   const cls = variant === "newsletter" ? "box newsletter-box" : "box";
   return (
     <div className={cls}>
-      <p className="box-title">{title}</p>
+      {/* 섹션 제목 — 의미상 heading(h2). h1(본문 제목) 다음 레벨로 heading-order 충족. 스타일은 클래스 기반이라 불변. */}
+      <h2 className="box-title">{title}</h2>
       {children}
     </div>
   );

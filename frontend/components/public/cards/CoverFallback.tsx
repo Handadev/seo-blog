@@ -11,6 +11,23 @@ import { PhotoIcon } from "@/components/public/icons";
 
 type PhStyle = CSSProperties & { "--ph-c"?: string };
 
+/**
+ * 커버 large variant URL → 반응형 srcset(성능, Lighthouse #3 image-delivery).
+ * 백엔드는 업로드마다 thumb(400)/body(800)/large(1600)를 항상 생성하고
+ * (ImageProcessingService.encodeVariants), ImagePicker 는 커버에 large URL 을 저장한다.
+ * 파일명 규칙: base(body)=`{uuid}.{ext}`(접미사 없음)·thumb=`{uuid}-thumb.{ext}`·large=`{uuid}-large.{ext}`.
+ * 따라서 large URL 에서 body/thumb URL 을 유도해 srcset 을 만든다. large 패턴이 아니면
+ * (애니메이션 GIF·ORIGINAL 포맷·외부 URL — variant 가 없을 수 있음) null → 단일 src 유지(404 방지).
+ */
+function deriveCoverSrcSet(src: string): string | null {
+  const m = src.match(/-large\.(webp|avif)$/);
+  if (!m) return null;
+  const ext = m[1];
+  const body = src.replace(/-large\.(webp|avif)$/, `.${ext}`);
+  const thumb = src.replace(/-large\.(webp|avif)$/, `-thumb.${ext}`);
+  return `${thumb} 400w, ${body} 800w, ${src} 1600w`;
+}
+
 /** 지원하는 종횡비 클래스(globals.css .ratio-*). */
 export type CoverRatio = "16-9" | "4-3" | "1-1" | "21-9";
 
@@ -30,6 +47,16 @@ interface CoverFallbackProps {
   focusX?: number | null;
   /** 커버 포커스 지점 Y(0~100%, M21.3) — null/누락이면 중앙(50). object-position 세로. */
   focusY?: number | null;
+  /**
+   * LCP 우선순위(성능). true면 lazy 해제 + fetchPriority=high 로 즉시 로드.
+   * 첫 화면(above-the-fold) 단일 커버(상세 페이지)에만 사용. 목록 카드는 기본값(lazy) 유지.
+   */
+  priority?: boolean;
+  /**
+   * 반응형 sizes(성능). srcset(large→body→thumb 유도)과 함께 표시 너비를 알려 과대 이미지 전송을 막는다.
+   * 미지정 시 브라우저는 100vw 로 가정(가장 큰 후보 선택) — 저트래픽 경로(검색·미리보기)는 생략 가능.
+   */
+  sizes?: string;
 }
 
 /**
@@ -45,6 +72,8 @@ export function CoverFallback({
   className = "",
   focusX,
   focusY,
+  priority = false,
+  sizes,
 }: CoverFallbackProps) {
   const isReview = type === "REVIEW";
   const ratioCls = `ratio-${ratio}`;
@@ -54,6 +83,8 @@ export function CoverFallback({
     const imgCls = [ratioCls, className].filter(Boolean).join(" ");
     // 포커스 지점(M21.3) — null/누락이면 중앙(50%). 다비율(16:9·4:3)에서 잘림 위치 제어.
     const objectPosition = `${focusX ?? 50}% ${focusY ?? 50}%`;
+    // 반응형(성능): large variant URL 이면 thumb/body/large srcset 유도. 아니면 단일 src(404 방지).
+    const srcSet = deriveCoverSrcSet(src);
     return (
       <div
         className={imgCls}
@@ -64,7 +95,11 @@ export function CoverFallback({
         <img
           src={src}
           alt={alt}
-          loading="lazy"
+          // 반응형(성능): srcSet 이 있을 때만 srcSet+sizes 부여. sizes 미지정 경로는 100vw 폴백(무해).
+          {...(srcSet ? { srcSet, sizes } : {})}
+          // LCP(성능): priority면 즉시 로드(eager·fetchPriority=high), 아니면 lazy 유지.
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
           style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition }}
         />
       </div>

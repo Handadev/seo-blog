@@ -22,6 +22,8 @@ export function GCard({ post }: { post: PostSummary }) {
           categoryColor={post.category.color}
           focusX={post.coverFocusX}
           focusY={post.coverFocusY}
+          // .gcard 3컬럼(~440px)→1040px 이하 2컬럼(~47vw)→720px 이하 1컬럼(100vw).
+          sizes="(max-width: 720px) 100vw, (max-width: 1040px) 47vw, 440px"
         />
       </Link>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

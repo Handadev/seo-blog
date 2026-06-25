@@ -17,9 +17,10 @@ export function RankList({ posts }: { posts: PostSummary[] }) {
         <div className="mini" key={post.id}>
           <span className="rank-num">{i + 1}</span>
           <div>
-            <h4>
+            {/* h3 — Box 제목(h2) 하위. h2→h3 로 heading-order 레벨 스킵 회피. */}
+            <h3>
               <Link href={`/posts/${post.slug}`}>{post.title}</Link>
-            </h4>
+            </h3>
             <div className="card-meta">
               {post.type === "REVIEW" ? (
                 <ReviewChip dot={false} />

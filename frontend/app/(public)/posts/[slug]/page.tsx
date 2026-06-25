@@ -205,6 +205,10 @@ function ArticleColumn({
           categoryColor={post.category.color}
           focusX={post.coverFocusX}
           focusY={post.coverFocusY}
+          // 상세 커버는 above-the-fold LCP 요소 — 즉시 로드(lazy 해제·fetchPriority=high).
+          priority
+          // .article-wrap 760px(모바일 100vw) — 과대 large 전송 방지.
+          sizes="(max-width: 808px) 100vw, 760px"
         />
       </figure>
 

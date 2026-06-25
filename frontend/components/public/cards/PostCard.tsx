@@ -23,6 +23,8 @@ export function PostCard({ post }: { post: PostSummary }) {
           categoryColor={post.category.color}
           focusX={post.coverFocusX}
           focusY={post.coverFocusY}
+          // .post 그리드 커버 고정폭 220px(모바일 .post 116px) — thumb/body 면 충분.
+          sizes="(max-width: 720px) 116px, 220px"
         />
       </Link>
       <div className="post-body">
@@ -32,7 +34,17 @@ export function PostCard({ post }: { post: PostSummary }) {
         <h3>
           <Link href={href}>{post.title}</Link>
         </h3>
-        {post.dek && <p className="excerpt">{post.dek}</p>}
+        {post.dek && (
+          // 요약문도 클릭 시 상세 이동(제목 Link 보조). aria-hidden·tabIndex=-1로 중복 포커스/스크린리더 회피.
+          <Link
+            href={href}
+            aria-hidden
+            tabIndex={-1}
+            className="excerpt-link"
+          >
+            <p className="excerpt">{post.dek}</p>
+          </Link>
+        )}
         <CardMeta post={post} />
       </div>
     </article>
