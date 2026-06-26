@@ -573,6 +573,8 @@
 /* 크기 프리셋 3종(md=기본, 클래스 없음). */
 .admin-root .tt-body a.btn.btn-sm, .admin-root .prose-preview a.btn.btn-sm { padding: 7px 14px; font-size: 13.5px; }
 .admin-root .tt-body a.btn.btn-lg, .admin-root .prose-preview a.btn.btn-lg { padding: 14px 28px; font-size: 17px; }
+/* 너비 프리셋(꽉 채움) — 본문 가로폭 100%, 라벨 중앙(공개 .prose 와 동형). */
+.admin-root .tt-body a.btn.btn-block, .admin-root .prose-preview a.btn.btn-block { display: flex; width: 100%; justify-content: center; }
 /* CTA 모달 프리셋 세그먼트 토글(M19.6) — 색·크기 선택 그룹. */
 .admin-root .tt-seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; }
 .admin-root .tt-seg-btn { font-family: inherit; font-size: 13px; font-weight: 600; color: var(--text-muted); background: none; border: none; cursor: pointer; padding: 6px 14px; border-radius: 6px; transition: background .12s, color .12s; }

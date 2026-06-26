@@ -164,7 +164,7 @@ class HtmlSanitizerTest {
     @Test
     void preservesCtaPresetClasses() {
         // CTA 프리셋(색상·크기)은 btn 과 함께 보존되어야 한다(href·rel 정책 불변).
-        for (String preset : new String[] {"btn-accent", "btn-neutral", "btn-outline", "btn-sm", "btn-lg"}) {
+        for (String preset : new String[] {"btn-accent", "btn-neutral", "btn-outline", "btn-sm", "btn-lg", "btn-block"}) {
             String out = sanitizer.sanitize(
                     "<a class=\"btn " + preset + "\" href=\"https://example.com\">CTA</a>");
             assertThat(out).contains(preset)

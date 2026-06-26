@@ -13,7 +13,7 @@
 
 import { useState } from "react";
 import { Modal } from "@/components/admin";
-import type { CtaColor, CtaSize } from "./nodes";
+import type { CtaColor, CtaSize, CtaWidth } from "./nodes";
 
 // ── 체크박스(레퍼런스 .cbx) ───────────────────────────────────
 function Checkbox({
@@ -145,6 +145,7 @@ export interface CtaSubmit {
   href: string;
   color: CtaColor;
   size: CtaSize;
+  width: CtaWidth;
 }
 
 // 프리셋 선택지(라벨·값). 색 3종·크기 3종 — 발행 클래스는 nodes.ts 가 결정(고정 계약).
@@ -157,6 +158,10 @@ const CTA_SIZE_OPTS: { v: CtaSize; label: string }[] = [
   { v: "sm", label: "작게" },
   { v: "md", label: "보통" },
   { v: "lg", label: "크게" },
+];
+const CTA_WIDTH_OPTS: { v: CtaWidth; label: string }[] = [
+  { v: "auto", label: "자동" },
+  { v: "full", label: "꽉 채움" },
 ];
 
 // 프리셋 토글 그룹(세그먼트). 선택 항목에 .on 부여(admin.css .tt-seg).
@@ -215,6 +220,7 @@ function CtaForm({
   const [href, setHref] = useState("https://");
   const [color, setColor] = useState<CtaColor>("accent");
   const [size, setSize] = useState<CtaSize>("md");
+  const [width, setWidth] = useState<CtaWidth>("auto");
 
   const valid = label.trim() !== "" && href.trim() !== "" && href.trim() !== "https://";
 
@@ -230,7 +236,7 @@ function CtaForm({
             type="button"
             className="btn primary"
             disabled={!valid}
-            onClick={() => onSubmit({ label: label.trim(), href: href.trim(), color, size })}
+            onClick={() => onSubmit({ label: label.trim(), href: href.trim(), color, size, width })}
           >
             삽입
           </button>
@@ -258,12 +264,18 @@ function CtaForm({
       </div>
       <CtaSegment label="색" value={color} options={CTA_COLOR_OPTS} onChange={setColor} />
       <CtaSegment label="크기" value={size} options={CTA_SIZE_OPTS} onChange={setSize} />
+      <CtaSegment label="너비" value={width} options={CTA_WIDTH_OPTS} onChange={setWidth} />
       {/* 미리보기 — 선택 프리셋이 적용된 버튼(공개·에디터와 동일 클래스). */}
       <div className="field">
         <label className="label">미리보기</label>
         <div className="prose-preview" style={{ padding: "4px 0" }}>
           <a
-            className={["btn", `btn-${color}`, size === "md" ? "" : `btn-${size}`]
+            className={[
+              "btn",
+              `btn-${color}`,
+              size === "md" ? "" : `btn-${size}`,
+              width === "full" ? "btn-block" : "",
+            ]
               .filter(Boolean)
               .join(" ")}
             onClick={(e) => e.preventDefault()}

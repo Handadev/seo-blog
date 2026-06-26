@@ -513,7 +513,7 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
   padding: 11px 20px; margin: 6px 0;
   background: var(--accent); color: var(--on-accent);
   border: 1px solid transparent;
-  border-radius: var(--radius-sm); font-weight: 700; text-decoration: none; border-bottom: 0;
+  border-radius: var(--radius-sm); font-weight: 700; text-decoration: none;
 }
 .prose a.btn:hover { background: var(--accent-strong); }
 /* CTA 프리셋(M19.6) — 색 3종·크기 3종. 고정 계약 클래스(에디터 a.btn 과 동형 WYSIWYG).
@@ -526,6 +526,8 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .prose a.btn.btn-outline:hover { background: var(--accent-soft); }
 .prose a.btn.btn-sm { padding: 7px 14px; font-size: 14px; }
 .prose a.btn.btn-lg { padding: 14px 28px; font-size: 18px; }
+/* 너비 프리셋(꽉 채움) — 본문 가로폭 100%, 라벨 중앙. 데스크톱·모바일 동일. */
+.prose a.btn.btn-block { display: flex; width: 100%; justify-content: center; }
 /* 콜아웃: div.callout (제휴 고지 등 — X-31) */
 .prose .callout {
   margin: 24px 0; padding: 16px 18px;

@@ -23,6 +23,7 @@ declare module "@tiptap/core" {
         href: string;
         color?: CtaColor;
         size?: CtaSize;
+        width?: CtaWidth;
       }) => ReturnType;
     };
     embedBlock: {
@@ -84,6 +85,8 @@ export function toEmbedSrc(raw: string): string | null {
  */
 export type CtaColor = "accent" | "neutral" | "outline";
 export type CtaSize = "sm" | "md" | "lg";
+/** 너비 — auto(글자 너비) 또는 full(본문 가로폭 꽉 채움, btn-block). */
+export type CtaWidth = "auto" | "full";
 
 const CTA_COLORS: CtaColor[] = ["accent", "neutral", "outline"];
 const CTA_SIZES: CtaSize[] = ["sm", "md", "lg"];
@@ -96,8 +99,12 @@ function ctaColorClass(color: CtaColor): string {
 function ctaSizeClass(size: CtaSize): string {
   return size === "md" ? "" : `btn-${size}`;
 }
+/** width attr → 너비 클래스(auto 는 없음 → 빈 문자열, full → btn-block). */
+function ctaWidthClass(width: CtaWidth): string {
+  return width === "full" ? "btn-block" : "";
+}
 
-/** class 문자열에서 color/size 역파싱(parseHTML 라운드트립). 미지정·미허용 시 기본값. */
+/** class 문자열에서 color/size/width 역파싱(parseHTML 라운드트립). 미지정·미허용 시 기본값. */
 function ctaColorFromClass(cls: string | null): CtaColor {
   const set = (cls ?? "").split(/\s+/);
   return CTA_COLORS.find((c) => set.includes(`btn-${c}`)) ?? "accent";
@@ -105,6 +112,9 @@ function ctaColorFromClass(cls: string | null): CtaColor {
 function ctaSizeFromClass(cls: string | null): CtaSize {
   const set = (cls ?? "").split(/\s+/);
   return CTA_SIZES.find((s) => s !== "md" && set.includes(`btn-${s}`)) ?? "md";
+}
+function ctaWidthFromClass(cls: string | null): CtaWidth {
+  return (cls ?? "").split(/\s+/).includes("btn-block") ? "full" : "auto";
 }
 
 /**
@@ -143,6 +153,11 @@ export const CtaBlock = Node.create({
         parseHTML: (el) => ctaSizeFromClass(el.getAttribute("class")),
         renderHTML: () => ({}),
       },
+      width: {
+        default: "auto" as CtaWidth,
+        parseHTML: (el) => ctaWidthFromClass(el.getAttribute("class")),
+        renderHTML: () => ({}),
+      },
     };
   },
 
@@ -151,14 +166,17 @@ export const CtaBlock = Node.create({
   },
 
   renderHTML({ HTMLAttributes, node }) {
-    const { label, href, color, size } = node.attrs as {
+    const { label, href, color, size, width } = node.attrs as {
       label: string;
       href: string;
       color: CtaColor;
       size: CtaSize;
+      width: CtaWidth;
     };
-    // class 는 항상 "btn" + 색클래스 + (md 가 아니면) 크기클래스. 고정 계약 순서.
-    const cls = ["btn", ctaColorClass(color), ctaSizeClass(size)].filter(Boolean).join(" ");
+    // class 는 항상 "btn" + 색클래스 + (md 가 아니면) 크기클래스 + (full 이면) btn-block. 고정 계약 순서.
+    const cls = ["btn", ctaColorClass(color), ctaSizeClass(size), ctaWidthClass(width)]
+      .filter(Boolean)
+      .join(" ");
     return [
       "a",
       mergeAttributes(HTMLAttributes, { class: cls, href: href || "#" }),
