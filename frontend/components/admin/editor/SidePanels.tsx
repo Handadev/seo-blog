@@ -8,7 +8,7 @@
  */
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import type { CategoryDto } from "@/lib/types";
 import { Segment, Select, useAuth } from "@/components/admin";
 import type { PostFormState } from "./form-types";
@@ -16,7 +16,6 @@ import { Panel } from "./Panel";
 import { SlugField } from "./SlugField";
 import { TagInput } from "./TagInput";
 import { ImagePicker } from "./ImagePicker";
-import { SITE_URL } from "@/lib/site";
 import { IconLink as IconLinkSvg, IconImage as IconImageSvg } from "./editor-icons";
 
 type Patch = (patch: Partial<PostFormState>) => void;
@@ -156,7 +155,10 @@ export function SeoPanel({ form, patch }: { form: PostFormState; patch: Patch })
   // SERP 미리보기 — 메타값 폴백(미입력 시 title/dek).
   const serpTitle = form.metaTitle || form.title || "제목";
   const serpDesc = form.metaDescription || form.dek || "설명이 여기에 표시됩니다.";
-  const host = SITE_URL.replace(/^https?:\/\//, "");
+  // SITE_URL 은 서버 전용 런타임 변수라 클라에서 못 읽는다. admin 은 그 브랜드 도메인에서
+  // 열리므로 현재 호스트로 SERP 미리보기를 만든다(마운트 후 채워 hydration mismatch 회피).
+  const [host, setHost] = useState("");
+  useEffect(() => setHost(window.location.host), []);
   const serpUrl = `${host} › posts › ${form.slug || "slug"}`;
 
   return (

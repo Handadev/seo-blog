@@ -25,7 +25,6 @@ import {
 import { postsApi, AdminApiError } from "@/lib/admin";
 import type { AdminPostDetail } from "@/lib/admin";
 import type { CategoryDto } from "@/lib/types";
-import { SITE_URL } from "@/lib/site";
 
 import { BodyEditor } from "./BodyEditor";
 import { ReviewForm } from "./ReviewForm";
@@ -266,7 +265,7 @@ export function PostEditor({
     if (id == null) return;
     try {
       const { token } = await postsApi.previewToken(id);
-      window.open(`${SITE_URL}/preview/${token}`, "_blank", "noopener");
+      window.open(`${window.location.origin}/preview/${token}`, "_blank", "noopener");
     } catch (err) {
       const msg = err instanceof AdminApiError ? err.message : "프리뷰 토큰 발급 실패";
       toast(msg, "err");

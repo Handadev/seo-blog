@@ -12,9 +12,20 @@ import { getPublicSettings } from "./api";
 import type { ApiFetchOptions } from "./api";
 import type { PublicBranding } from "./types";
 
-/** 공개 사이트 절대 URL (끝 슬래시 없음). 메타·sitemap·OG·canonical 의 기준. 환경변수 유지(M9.3). */
+/**
+ * 공개 사이트 절대 URL (끝 슬래시 없음). 메타·sitemap·OG·canonical 의 기준.
+ *
+ * 서버 전용 런타임 변수(process.env.SITE_URL) — NEXT_PUBLIC_ 접두를 일부러 뺐다.
+ * NEXT_PUBLIC_* 는 next build 시점에 서버·클라 번들 양쪽에 리터럴로 굳어 런타임 env 로
+ * 절대 안 바뀐다. 그러면 멀티 인스턴스(M9.3)가 frontend 이미지 1벌을 공유할 때 모든 브랜드가
+ * 빌드 때 박힌 한 도메인으로 틀어진다(sitemap·canonical·OG). 런타임 변수로 두면 브랜드별
+ * .env 의 SITE_URL 로 구분되고 backend 와 동일하게 이미지 1벌을 공유한다.
+ *
+ * ⚠️ 서버 컴포넌트/route 에서만 import 할 것. 클라이언트 번들에서는 process.env.SITE_URL 이
+ * undefined → 폴백 localhost 가 되므로, 클라에서 절대 URL 이 필요하면 window.location 을 쓴다.
+ */
 export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
+  process.env.SITE_URL ?? "http://localhost:3000"
 ).replace(/\/+$/, "");
 
 /** 콘텐츠 로케일. */
