@@ -18,7 +18,6 @@ import {
 import { IconCopy, IconImage } from "@/components/admin/dashboard/icons";
 import { postsApi } from "@/lib/admin";
 import type { AdminPostSummary } from "@/lib/admin";
-import { SITE_URL } from "@/lib/site";
 import { fmtDate, fmtNum, thumbTone } from "@/components/admin/dashboard/format";
 
 export interface PostRowProps {
@@ -57,7 +56,7 @@ export function PostRow({
     }
     try {
       const { token } = await postsApi.previewToken(post.id);
-      window.open(`${SITE_URL}/preview/${token}`, "_blank", "noopener");
+      window.open(`${window.location.origin}/preview/${token}`, "_blank", "noopener");
     } catch {
       toast("미리보기 토큰 발급에 실패했습니다", "err");
     }

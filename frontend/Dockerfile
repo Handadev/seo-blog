@@ -14,7 +14,8 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# 빌드 시 공개 URL 등 NEXT_PUBLIC_* 는 compose build args 또는 런타임 env 로 주입
+# SITE_URL(공개 절대 URL)은 서버 런타임 변수라 빌드 타임 주입 불필요 — 이미지 1벌 공유.
+# 브랜드 구분은 compose 의 environment(.env 의 SITE_URL)로 런타임에 처리한다.
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
