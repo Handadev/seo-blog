@@ -307,10 +307,13 @@ public class AdminPostService {
                            PostLayout layout, String slug, String sanitizedBody, int readMinutes,
                            Long authorId) {
         boolean published = status == PostStatus.PUBLISHED;
-        // 발행 무결성: PUBLISHED 면 published_at 필수(미지정 시 now). DRAFT 는 요청값 유지(예약=미래값).
+        // 발행 무결성: PUBLISHED 면 published_at 필수. DRAFT 는 요청값 유지(예약=미래값).
+        // 요청에 발행일이 없으면(편집 시 발행일 미변경) 기존 발행 시각을 보존한다 — 이미 발행된 글을
+        // 단순 수정할 때 발행일이 수정 시각으로 덮어써져 공개 화면 상대시간이 "방금 전"으로
+        // 잘못 갱신되던 문제 방지. 기존 값도 없으면(최초 발행) now() 로 채운다.
         OffsetDateTime publishedAt = req.publishedAt();
         if (published && publishedAt == null) {
-            publishedAt = OffsetDateTime.now();
+            publishedAt = base.getPublishedAt() != null ? base.getPublishedAt() : OffsetDateTime.now();
         }
         // robots_index: 작성자 의도값을 그대로 저장한다(기본 true). DRAFT 라고 컬럼을 강제 false 로 두지 않는다.
         //
