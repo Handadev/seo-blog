@@ -51,11 +51,11 @@ public class HtmlSanitizer {
     /**
      * 커스텀 노드 class 화이트리스트(§6.4) — 임의 마크업 유입 차단.
      * btn/post-link(M6·M10) + CTA 프리셋(M19.6): 색상 btn-accent/btn-neutral/btn-outline,
-     * 크기 btn-sm/btn-lg. 프리셋 외 class 는 기존대로 제거(href 게이트·rel 정책 불변).
+     * 크기 btn-sm/btn-lg, 너비 btn-block(꽉 채움). 프리셋 외 class 는 기존대로 제거(href 게이트·rel 정책 불변).
      */
     private static final Set<String> ALLOWED_A_CLASSES = Set.of(
             "btn", "post-link",
-            "btn-accent", "btn-neutral", "btn-outline", "btn-sm", "btn-lg");
+            "btn-accent", "btn-neutral", "btn-outline", "btn-sm", "btn-lg", "btn-block");
     // raw-html(M25): 관리자 자유 HTML/CSS 블록 컨테이너. 내부는 relaxedSafelist 로 별도 살균하되
     // <script>·on*·javascript:·<style> 태그는 제거(JS 차단 불변). 컨테이너 class 자체는 여기서 보존한다.
     private static final Set<String> ALLOWED_DIV_CLASSES = Set.of("callout", "raw-html");
