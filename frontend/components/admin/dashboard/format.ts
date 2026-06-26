@@ -18,6 +18,19 @@ export function fmtDate(iso: string | null | undefined): string {
   return `${mm}-${dd}`;
 }
 
+/** ISO-8601(UTC) → "YYYY-MM-DD HH:mm"(로컬 시각). null → "—". */
+export function fmtDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
+}
+
 /** 상대 시간("3시간 전" 등). 미래/오류는 fmtDate 폴백. */
 export function fmtRelative(iso: string | null | undefined): string {
   if (!iso) return "—";

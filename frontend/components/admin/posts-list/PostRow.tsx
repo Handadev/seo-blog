@@ -18,7 +18,7 @@ import {
 import { IconCopy, IconImage } from "@/components/admin/dashboard/icons";
 import { postsApi } from "@/lib/admin";
 import type { AdminPostSummary } from "@/lib/admin";
-import { fmtDate, fmtNum, thumbTone } from "@/components/admin/dashboard/format";
+import { fmtDateTime, fmtNum, thumbTone } from "@/components/admin/dashboard/format";
 
 export interface PostRowProps {
   post: AdminPostSummary;
@@ -39,8 +39,8 @@ export function PostRow({
   const tone = thumbTone(post.category.slug);
   const dateText =
     post.status === "SCHEDULED"
-      ? `${fmtDate(post.publishedAt)} 예약`
-      : fmtDate(post.publishedAt);
+      ? `${fmtDateTime(post.publishedAt)} 예약`
+      : fmtDateTime(post.publishedAt);
 
   // 미리보기: 공개 라우트는 PUBLISHED 만 서빙(비발행은 404). 따라서
   //  - PUBLISHED → 공개 /posts/{slug} 새 탭
@@ -123,6 +123,7 @@ export function PostRow({
         {post.status === "PUBLISHED" ? fmtNum(post.viewCount) : "—"}
       </td>
       <td className="faint">{dateText}</td>
+      <td className="faint">{fmtDateTime(post.updatedAt)}</td>
       <td>
         <RowMenu
           ariaLabel={`${post.title} 작업`}
