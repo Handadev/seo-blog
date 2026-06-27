@@ -50,7 +50,11 @@ export async function HeroBlock({ opts }: { opts: HeroOpts }) {
         <h2>
           <Link href={href}>{post.title}</Link>
         </h2>
-        {post.dek && <p>{post.dek}</p>}
+        {post.dek && (
+          <Link href={href} aria-hidden tabIndex={-1} className="excerpt-link">
+            <p>{post.dek}</p>
+          </Link>
+        )}
         <div style={{ marginTop: "auto", paddingTop: 22 }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
             <PostChips type={post.type} category={post.category} />

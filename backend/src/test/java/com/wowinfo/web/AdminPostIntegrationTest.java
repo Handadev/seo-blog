@@ -471,6 +471,26 @@ class AdminPostIntegrationTest extends AbstractIntegrationTest {
                 .jsonPath("$.totalViews").isNumber();
     }
 
+    @Test
+    void update_publishedPost_preservesOriginalPublishedAt() {
+        // 이미 발행된 글을 수정(발행일 미전송)하면 최초 발행 시각이 보존돼야 한다.
+        // 회귀: published_at 이 수정 시각(now)으로 덮어써져 공개 화면 상대시간이 "방금 전"으로
+        // 잘못 갱신되던 버그 방지.
+        long id = insertPost("발행보존글", "ARTICLE", "PUBLISHED", "2026-06-10T00:00:00Z");
+
+        editor().put().uri("/api/admin/posts/{id}", id)
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of(
+                        "type", "ARTICLE", "categoryId", carId, "status", "PUBLISHED",
+                        "slug", "발행보존글", "title", "발행보존글 수정", "body", "<p>수정</p>"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.title").isEqualTo("발행보존글 수정")
+                .jsonPath("$.publishedAt").value(v -> org.assertj.core.api.Assertions
+                        .assertThat((String) v).startsWith("2026-06-10"));
+    }
+
     // ─────────────────────────── T6.14 프리뷰 토큰 ───────────────────────────
 
     @Test

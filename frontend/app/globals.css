@@ -281,7 +281,7 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .post-body h3 { font-size: 19px; text-wrap: pretty; }
 .post-body h3 a:hover { color: var(--accent-strong); }
 /* 요약문 클릭영역(상세 이동) — 링크 기본 스타일 제거, 텍스트색은 .excerpt 가 유지. */
-.post-body .excerpt-link { display: block; color: inherit; text-decoration: none; }
+.post-body .excerpt-link, .hero-body .excerpt-link { display: block; color: inherit; text-decoration: none; }
 .post-body .excerpt { color: var(--text-muted); font-size: 14.5px; margin: 0;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .post-body .card-meta { margin-top: auto; }

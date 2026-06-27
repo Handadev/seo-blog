@@ -402,6 +402,7 @@ export default function AdminPostsPage() {
                 { key: "status", label: "상태" },
                 { key: "views", label: "조회수", numeric: true },
                 { key: "date", label: "발행일" },
+                { key: "updated", label: "최종 수정일" },
                 { key: "menu", label: "" },
               ]}
             >
