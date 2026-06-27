@@ -452,12 +452,19 @@
 .admin-root .switch-row { display: flex; align-items: center; gap: 12px; }
 .admin-root .switch-row .switch { margin-left: auto; }
 
-.admin-root .tag-input { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-sm); padding: 7px 9px; }
+.admin-root .tag-input { position: relative; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-sm); padding: 7px 9px; }
 .admin-root .tag-input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 22%, transparent); }
 .admin-root .tag-pill { display: inline-flex; align-items: center; gap: 5px; background: var(--surface-3); color: var(--text); font-size: 12.5px; font-weight: 600; padding: 4px 8px; border-radius: 7px; }
 .admin-root .tag-pill .x { cursor: pointer; color: var(--text-faint); display: grid; place-items: center; }
 .admin-root .tag-pill .x:hover { color: var(--danger); }
 .admin-root .tag-input input { border: none; outline: none; background: transparent; flex: 1; min-width: 90px; font-size: 13.5px; color: var(--text); padding: 4px 2px; }
+
+/* 태그 자동완성 드롭다운 — .tag-input(position:relative) 기준 absolute. 포털 없이 .admin-root 스코프 안. */
+.admin-root .tag-suggest { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; margin: 0; padding: 4px; list-style: none; max-height: 240px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: 0 8px 24px color-mix(in oklch, var(--text) 14%, transparent); }
+.admin-root .tag-suggest-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 7px; cursor: pointer; user-select: none; }
+.admin-root .tag-suggest-item.active { background: color-mix(in oklch, var(--accent) 16%, transparent); }
+.admin-root .tag-suggest-name { font-size: 13px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-root .tag-suggest-count { font-size: 11.5px; font-weight: 600; color: var(--text-faint); flex: none; }
 
 .admin-root .panel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin-bottom: 16px; overflow: hidden; }
 .admin-root .panel-head { display: flex; align-items: center; gap: 9px; padding: 14px 16px; cursor: pointer; user-select: none; font-weight: 700; font-size: 14px; }
