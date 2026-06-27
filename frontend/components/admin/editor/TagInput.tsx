@@ -145,7 +145,12 @@ export function TagInput({
               role="option"
               aria-selected={i === active}
               className={`tag-suggest-item${i === active ? " active" : ""}`}
-              onMouseEnter={() => setActive(i)}
+              // onMouseMove(≠onMouseEnter): 실제 마우스 이동 시에만 하이라이트.
+              // 태그 추가로 리스트가 정지 커서 아래에서 재마운트될 때 mouseenter 가
+              // 자동 발화해 첫 항목이 하이라이트→다음 Enter 로 오삽입되는 것을 막는다.
+              onMouseMove={() => {
+                if (active !== i) setActive(i);
+              }}
               // blur 전에 선택을 확정하려고 onMouseDown 사용(기본 포커스 이동 방지).
               onMouseDown={(e) => {
                 e.preventDefault();
