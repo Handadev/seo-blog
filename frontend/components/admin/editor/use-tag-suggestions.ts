@@ -17,8 +17,13 @@ export interface TagSuggestion {
   postCount: number;
 }
 
-/** 비어있을 때(포커스만) 보여줄 인기 태그 + 검색 후보 모두에 적용하는 최대 표시 수. */
-const MAX_SUGGESTIONS = 8;
+/** 훅 반환 — 후보 목록 + 입력어 정확 일치 여부(create 행 표시 판정용). */
+export interface TagSuggestionResult {
+  /** 표시할 후보(캡 없음 — 전체 매칭, 드롭다운이 max-height 로 스크롤). */
+  items: TagSuggestion[];
+  /** 입력어(q)가 기존 태그명과 정확히 같거나 이미 추가됐으면 true → "새 태그 추가" 행 숨김. */
+  hasExact: boolean;
+}
 
 // 모듈 레벨 캐시 — 에디터는 새 글/편집마다 마운트되므로 세션 내 중복 호출을 막는다.
 // 한번 채워지면 재사용(실패 Promise 는 버려 다음 마운트에서 재시도 가능).
@@ -46,14 +51,15 @@ function byPopularity(a: TagSuggestion, b: TagSuggestion): number {
 
 /**
  * draft·이미 추가된 태그를 받아 표시할 후보 목록을 만든다.
- * - draft 비어있으면 인기 태그 상위 N개(포커스 시).
+ * - draft 비어있으면 인기 태그 전체(포커스 시, 인기순).
  * - draft 있으면 substring(대소문자 무관) 매칭, prefix 매칭 우선.
  * - alreadyAdded 는 후보에서 제외(대소문자 무관, add() 중복 판정과 일관).
+ * - 캡 없음: 매칭 전체 반환(드롭다운이 max-height + 스크롤로 처리).
  */
 export function useTagSuggestions(
   draft: string,
   alreadyAdded: string[],
-): TagSuggestion[] {
+): TagSuggestionResult {
   const [all, setAll] = useState<AdminTag[]>([]);
 
   useEffect(() => {
@@ -77,15 +83,18 @@ export function useTagSuggestions(
 
   return useMemo(() => {
     const candidates = all.filter((t) => !addedLower.has(t.name.toLowerCase()));
-    const q = draft.trim().replace(/^#/, "").toLowerCase();
+    const q = draft.trim().replace(/^#+/, "").toLowerCase();
+
+    // 정확 일치: q 가 (추가 여부 무관) 기존 태그명과 같거나 이미 추가됨 → create 행 숨김.
+    const hasExact =
+      q.length > 0 &&
+      (addedLower.has(q) || all.some((t) => t.name.toLowerCase() === q));
 
     if (!q) {
-      return [...candidates].sort(byPopularity).slice(0, MAX_SUGGESTIONS);
+      return { items: [...candidates].sort(byPopularity), hasExact };
     }
 
-    const matched = candidates.filter((t) =>
-      t.name.toLowerCase().includes(q),
-    );
+    const matched = candidates.filter((t) => t.name.toLowerCase().includes(q));
     // prefix 매칭 우선, 그 안에서 인기순.
     matched.sort((a, b) => {
       const ap = a.name.toLowerCase().startsWith(q) ? 0 : 1;
@@ -93,6 +102,6 @@ export function useTagSuggestions(
       if (ap !== bp) return ap - bp;
       return byPopularity(a, b);
     });
-    return matched.slice(0, MAX_SUGGESTIONS);
+    return { items: matched, hasExact };
   }, [all, addedLower, draft]);
 }
