@@ -244,9 +244,10 @@
     document.getElementById('ml-sort').addEventListener('change', (e) => { sort = e.target.value; shown = PAGE; render(); });
     more.addEventListener('click', () => { shown += PAGE; render(); });
 
-    /* ---- 업로드 ---- */
+    /* ---- 업로드 (1장, 모달) ---- */
     const ulModal = document.getElementById('upload-modal');
     const ulDrop = document.getElementById('ul-dropzone');
+    const ulFile = document.getElementById('ul-file');
     const ulUp = document.getElementById('ul-uploading');
     const ulBar = document.getElementById('ul-bar');
     const ulPct = document.getElementById('ul-pct');
@@ -255,12 +256,23 @@
     const ulSubmit = document.getElementById('ul-submit');
     const ulFmt = document.getElementById('ul-fmt');
     let ulTimer = null;
+    let pendingFile = null;   // 선택/드롭된 파일
+
+    const PAL = [
+      ['#34506b','#7f9fc0','#dcc39c'], ['#2c3b2f','#5f7f5a','#bcd0a0'],
+      ['#3a2730','#7a4a5e','#d49ab0'], ['#243042','#4a6a8a','#a8c4dd']
+    ];
+    const baseName = (fn) => fn.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
 
     function resetUpload() {
       clearInterval(ulTimer);
+      pendingFile = null;
       ulDrop.hidden = false; ulUp.hidden = true;
       ulBar.style.width = '0%'; ulPct.textContent = '0%';
       ulSubmit.disabled = false; ulSubmit.textContent = '업로드';
+      ulDrop.classList.remove('drag');
+      ulDrop.querySelector('.dz-main').textContent = '파일을 끌어다 놓거나 클릭해 선택';
+      ulFile.value = '';
     }
     document.getElementById('ml-upload-btn').addEventListener('click', () => { resetUpload(); ulAlt.value = ''; window.openModal('upload-modal'); });
     ulModal.addEventListener('click', (e) => { if (e.target.closest('[data-close-modal]') || e.target === ulModal) setTimeout(resetUpload, 200); });
@@ -270,8 +282,21 @@
       b.classList.add('on');
     });
 
+    // 모달 내 파일 선택 / 드롭 (1장)
+    ulDrop.addEventListener('click', () => ulFile.click());
+    ulFile.addEventListener('change', () => { if (ulFile.files[0]) pickFile(ulFile.files[0]); });
+    ['dragenter', 'dragover'].forEach((ev) => ulDrop.addEventListener(ev, (e) => { e.preventDefault(); ulDrop.classList.add('drag'); }));
+    ['dragleave', 'drop'].forEach((ev) => ulDrop.addEventListener(ev, (e) => { e.preventDefault(); if (ev !== 'dragleave' || e.target === ulDrop) ulDrop.classList.remove('drag'); }));
+    ulDrop.addEventListener('drop', (e) => { const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) pickFile(f); });
+
+    function pickFile(file) {
+      pendingFile = file;
+      ulDrop.querySelector('.dz-main').textContent = file.name;
+      if (!ulAlt.value.trim()) ulAlt.value = baseName(file.name);
+    }
+
     function doUpload() {
-      const alt = (ulAlt.value.trim()) || '새 이미지';
+      const alt = (ulAlt.value.trim()) || (pendingFile ? baseName(pendingFile.name) : '') || '새 이미지';
       const fmtBtn = ulFmt.querySelector('button.on');
       let fmt = fmtBtn ? fmtBtn.dataset.val : 'auto';
       if (fmt === 'auto') fmt = 'webp';
@@ -287,21 +312,19 @@
       }, 110);
     }
     function finishUpload(alt, fmt) {
-      const palettes = [
-        ['#34506b','#7f9fc0','#dcc39c'], ['#2c3b2f','#5f7f5a','#bcd0a0'],
-        ['#3a2730','#7a4a5e','#d49ab0'], ['#243042','#4a6a8a','#a8c4dd']
-      ];
+      const objUrl = pendingFile ? URL.createObjectURL(pendingFile) : null;
+      const mb = pendingFile ? +Math.max(0.1, pendingFile.size / (1024 * 1024)).toFixed(1) : +(1.5 + Math.random() * 2).toFixed(1);
       const ext = fmt === 'original' ? 'jpg' : fmt;
+      const stops = PAL[Math.floor(Math.random() * PAL.length)];
       const m = {
         id: 'm' + (nextN++),
         name: 'upload-' + String(Date.now()).slice(-6) + '.' + ext,
         alt: alt, w: 1920, h: 1080,
-        mb: +(1.5 + Math.random() * 2).toFixed(1), fmt: fmt,
+        mb: mb, fmt: fmt,
         created: new Date().toISOString().slice(0, 10),
-        stops: palettes[Math.floor(Math.random() * palettes.length)],
-        docs: []
+        stops: stops, docs: []
       };
-      MEDIA.unshift(m); SRC[m.id] = thumb(m.stops);
+      MEDIA.unshift(m); SRC[m.id] = objUrl || thumb(m.stops);
       window.closeModal(ulModal);
       resetUpload();
       shown = PAGE; q = ''; fUsage = 'all'; fFmt = 'all';
@@ -312,6 +335,66 @@
       if (window.toast) window.toast('“' + m.name + '” 업로드 완료', 'ok');
     }
     ulSubmit.addEventListener('click', doUpload);
+
+    /* ---- 화면 드래그&드롭으로 바로 첨부 (여러 장) ---- */
+    const MAX_MB = 10;
+    const dropmask = document.getElementById('ml-dropmask');
+    const pageBody = document.getElementById('ml-page');
+    let dragDepth = 0;
+
+    const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+
+    window.addEventListener('dragenter', (e) => {
+      if (!hasFiles(e)) return;
+      if (ulModal.classList.contains('open')) return;   // 모달 열린 동안은 모달 드롭존이 처리
+      dragDepth++;
+      dropmask.classList.add('show');
+    });
+    window.addEventListener('dragover', (e) => { if (hasFiles(e) && dropmask.classList.contains('show')) e.preventDefault(); });
+    window.addEventListener('dragleave', (e) => {
+      if (!dropmask.classList.contains('show')) return;
+      dragDepth--;
+      if (dragDepth <= 0) { dragDepth = 0; dropmask.classList.remove('show'); }
+    });
+    window.addEventListener('drop', (e) => {
+      if (!dropmask.classList.contains('show')) return;
+      e.preventDefault();
+      dragDepth = 0;
+      dropmask.classList.remove('show');
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length) attachDropped(files);
+    });
+
+    // 드롭된 이미지를 즉시 라이브러리에 첨부
+    function attachDropped(fileList) {
+      const imgs = [...fileList].filter((f) => f.type.startsWith('image/'));
+      if (!imgs.length) { if (window.toast) window.toast('이미지 파일만 첨부할 수 있어요', 'warn'); return; }
+      let added = 0, rejected = 0;
+      // 최신순으로 정렬되도록 역순 unshift
+      imgs.forEach((file) => {
+        const mb = +Math.max(0.1, file.size / (1024 * 1024)).toFixed(1);
+        if (mb > MAX_MB) { rejected++; return; }
+        const m = {
+          id: 'm' + (nextN++),
+          name: file.name,
+          alt: baseName(file.name) || '새 이미지',
+          w: 1920, h: 1080, mb: mb, fmt: 'webp',
+          created: new Date().toISOString().slice(0, 10),
+          stops: PAL[Math.floor(Math.random() * PAL.length)], docs: []
+        };
+        MEDIA.unshift(m); SRC[m.id] = URL.createObjectURL(file);
+        added++;
+      });
+      if (added) {
+        shown = PAGE; q = ''; fUsage = 'all'; fFmt = 'all';
+        search.value = '';
+        document.getElementById('ml-usage').value = 'all';
+        document.getElementById('ml-fmt').value = 'all';
+        render();
+        if (window.toast) window.toast(added > 1 ? added + '개 이미지를 첨부했어요' : '이미지를 첨부했어요', 'ok');
+      }
+      if (rejected && window.toast) window.toast(rejected + '개는 10MB를 넘어 제외됐어요', 'warn');
+    }
 
     render();
   }

@@ -50,3 +50,55 @@ export function uploadImage(
     body: form,
   });
 }
+
+/** 다중 업로드 진행 콜백 인자(완료 수/전체 수). */
+export interface UploadProgress {
+  done: number;
+  total: number;
+}
+
+/** 다중 업로드 결과 — 부분 성공 허용(개별 실패는 failed 에 모은다). */
+export interface UploadManyResult {
+  succeeded: UploadResult[];
+  failed: { file: File; message: string }[];
+}
+
+/**
+ * 여러 파일을 제한 동시성으로 업로드(미디어 라이브러리 다중 드롭 첨부).
+ * 워커 풀로 최대 concurrency 개를 동시 실행하며, 백엔드 단일 엔드포인트(POST /api/admin/upload)를
+ * 파일마다 호출한다 — dedup(SHA256+format)·포맷변환은 파일 단위로 서버가 안전 처리. 개별 실패는
+ * 전체를 막지 않고 failed 에 모아 부분 성공을 허용한다.
+ *
+ * 반환 succeeded 는 완료 순서이며 입력 순서와 다를 수 있다(동시성).
+ */
+export async function uploadMany(
+  files: File[],
+  opts: UploadOptions = {},
+  options: { concurrency?: number; onProgress?: (p: UploadProgress) => void } = {},
+): Promise<UploadManyResult> {
+  const { concurrency = 3, onProgress } = options;
+  const total = files.length;
+  const succeeded: UploadResult[] = [];
+  const failed: { file: File; message: string }[] = [];
+  let done = 0;
+  let next = 0;
+
+  const worker = async (): Promise<void> => {
+    while (next < total) {
+      const file = files[next++];
+      try {
+        succeeded.push(await uploadImage(file, opts));
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "업로드에 실패했습니다";
+        failed.push({ file, message });
+      } finally {
+        done += 1;
+        onProgress?.({ done, total });
+      }
+    }
+  };
+
+  const pool = Array.from({ length: Math.min(concurrency, total) }, () => worker());
+  await Promise.all(pool);
+  return { succeeded, failed };
+}

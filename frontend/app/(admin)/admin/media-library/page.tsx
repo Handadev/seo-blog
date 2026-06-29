@@ -40,6 +40,8 @@ import { MediaDrawer } from "@/components/admin/media-library/MediaDrawer";
 const PAGE_SIZE = 24;
 const SEARCH_DEBOUNCE_MS = 250;
 const ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
+const MAX_BYTES = 10 * 1024 * 1024; // 10MB — 백엔드 app.upload.max-bytes 와 정합(클라이언트 선거름)
+const DROP_CONCURRENCY = 3; // 다중 드롭 시 동시 업로드 수(백엔드 boundedElastic 부담 완화)
 
 const SORT_OPTIONS = [
   { value: "new", label: "정렬: 최신순" },
@@ -85,6 +87,11 @@ export default function MediaLibraryPage() {
   const [stats, setStats] = useState<MediaStats | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [drawerItem, setDrawerItem] = useState<MediaItem | null>(null);
+
+  // 화면 전역 드래그&드롭(다중 첨부) 상태.
+  const [dragActive, setDragActive] = useState(false);
+  const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
+  const dragDepth = useRef(0); // 자식 요소 진입/이탈 깜빡임 방지(enter/leave 균형 카운트)
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -216,6 +223,110 @@ export default function MediaLibraryPage() {
     [loadStats, toast],
   );
 
+  // ── 화면 전역 다중 드롭 첨부 ─────────────────────────────────
+  // 드롭된 이미지를 제한 동시성으로 일괄 업로드(모달 없이 빠른 경로). alt 는 비우고 포맷은
+  // 사이트 기본값(auto)을 따른다 — 세부 제어가 필요하면 업로드 모달을 쓴다.
+  const attachDropped = useCallback(
+    async (fileList: FileList | File[]) => {
+      const images = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
+      if (images.length === 0) {
+        toast("이미지 파일만 첨부할 수 있습니다", "err");
+        return;
+      }
+      const accepted = images.filter((f) => f.size <= MAX_BYTES);
+      const oversized = images.length - accepted.length;
+      if (accepted.length === 0) {
+        toast(`${oversized}개 이미지가 10MB를 넘어 첨부하지 못했습니다`, "err");
+        return;
+      }
+
+      setUploading({ done: 0, total: accepted.length });
+      const { succeeded, failed } = await uploadApi.uploadMany(
+        accepted,
+        { alt: "", format: "auto", usage: "body" },
+        { concurrency: DROP_CONCURRENCY, onProgress: (p) => setUploading(p) },
+      );
+      setUploading(null);
+
+      if (succeeded.length > 0) {
+        const newItems: MediaItem[] = succeeded.map((res) => ({
+          id: res.id,
+          url: res.url,
+          variants: res.variants,
+          alt: res.alt,
+          width: res.width,
+          height: res.height,
+          format: res.format,
+          sizeBytes: res.sizeBytes,
+          filename: res.filename,
+          createdAt: res.createdAt,
+          bookmarked: false,
+        }));
+        const ids = new Set(newItems.map((m) => m.id));
+        setItems((prev) => [...newItems, ...prev.filter((x) => !ids.has(x.id))]);
+        setTotal((t) => t + newItems.length);
+        void loadStats();
+        toast(
+          succeeded.length > 1
+            ? `${succeeded.length}개 이미지를 첨부했습니다`
+            : "이미지를 첨부했습니다",
+        );
+      }
+      if (oversized > 0) toast(`${oversized}개는 10MB를 넘어 제외됐습니다`, "err");
+      if (failed.length > 0) toast(`${failed.length}개 업로드에 실패했습니다`, "err");
+    },
+    [loadStats, toast],
+  );
+
+  // 핸들러를 window 리스너에 1회 등록하면서 최신 상태를 읽도록 ref 로 미러링.
+  const attachDroppedRef = useRef(attachDropped);
+  useEffect(() => {
+    attachDroppedRef.current = attachDropped;
+  }, [attachDropped]);
+  const blockDropRef = useRef(false); // 모달 열림·업로드 진행 중엔 전역 드롭 비활성
+  useEffect(() => {
+    blockDropRef.current = uploadOpen || uploading !== null;
+  }, [uploadOpen, uploading]);
+
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) =>
+      !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
+    const onDragEnter = (e: DragEvent) => {
+      if (!hasFiles(e) || blockDropRef.current) return;
+      dragDepth.current += 1;
+      setDragActive(true);
+    };
+    const onDragOver = (e: DragEvent) => {
+      if (hasFiles(e) && dragDepth.current > 0) e.preventDefault();
+    };
+    const onDragLeave = () => {
+      if (dragDepth.current === 0) return;
+      dragDepth.current -= 1;
+      if (dragDepth.current <= 0) {
+        dragDepth.current = 0;
+        setDragActive(false);
+      }
+    };
+    const onDrop = (e: DragEvent) => {
+      if (dragDepth.current === 0) return; // 마스크가 떠 있던 드롭만 처리(모달 드롭존은 자체 처리)
+      e.preventDefault();
+      dragDepth.current = 0;
+      setDragActive(false);
+      const files = e.dataTransfer?.files;
+      if (files && files.length > 0) void attachDroppedRef.current(files);
+    };
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, []);
+
   const isSearching = query.trim().length > 0 || format !== "all";
   const showSkeleton = loading && items.length === 0;
   const empty = !loading && items.length === 0;
@@ -270,6 +381,46 @@ export default function MediaLibraryPage() {
         }
       />
       <main className="page-body">
+        {/* 드래그 중 전체 화면 디밍 + 가운데 안내. 전역 CSS HMR 누락에도 안전하도록 인라인 스타일로 자급자족. */}
+        {dragActive && (
+          <div
+            aria-hidden
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 200,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              background: "rgba(15, 18, 20, 0.62)",
+              backdropFilter: "blur(2px)",
+              pointerEvents: "none",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 12,
+                padding: "48px 64px",
+                border: "2px dashed rgba(255, 255, 255, 0.7)",
+                borderRadius: 18,
+                background: "rgba(255, 255, 255, 0.06)",
+                color: "#fff",
+                textAlign: "center",
+              }}
+            >
+              <IconUpload width={52} height={52} />
+              <div style={{ fontSize: 19, fontWeight: 800 }}>
+                첨부하려는 이미지를 여기에 놓아주세요
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.75 }}>
+                JPG · PNG · WebP · AVIF · 각 10MB
+              </div>
+            </div>
+          </div>
+        )}
         <div className="page-h">
           <h1>미디어 라이브러리</h1>
           <p>모든 글에서 업로드한 이미지를 한 곳에서 관리합니다.</p>
@@ -314,6 +465,29 @@ export default function MediaLibraryPage() {
             aria-label="정렬"
           />
         </div>
+
+        {uploading && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              margin: "0 0 16px",
+              padding: "12px 16px",
+              background: "var(--surface-2)",
+              border: "1px solid var(--border)",
+              borderRadius: "var(--radius-sm)",
+              fontSize: 13,
+              fontWeight: 600,
+              color: "var(--text-muted)",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            이미지 업로드 중… {uploading.done} / {uploading.total}
+          </div>
+        )}
 
         {showSkeleton ? (
           <div className="ml-grid">
