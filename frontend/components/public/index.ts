@@ -28,6 +28,9 @@ export { TagCloud } from "./sidebar/TagCloud";
 // 조회수 동적 섬(클라이언트) — 글 상세 바이라인(M5).
 export { ViewCount } from "./ViewCount";
 
+// 댓글 섹션(클라이언트) — Cusdis 임베드, 자체 DB 불필요.
+export { CommentsSection } from "./CommentsSection";
+
 // 광고 슬롯
 export {
   AdLeaderboard,

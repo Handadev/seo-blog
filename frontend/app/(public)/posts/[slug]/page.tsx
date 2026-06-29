@@ -32,6 +32,7 @@ import {
   AdBox,
   AdHalfpage,
   ViewCount,
+  CommentsSection,
 } from "@/components/public";
 import { RankingIsland } from "@/components/public/sidebar/RankingIsland";
 import { formatDate, readingTime } from "@/components/public/cards/format";
@@ -246,6 +247,13 @@ function ArticleColumn({
           </div>
         </>
       )}
+
+      {/* 댓글 — Cusdis 임베드(자체 DB 불필요). 식별자는 slug, URL 은 canonical 우선. */}
+      <CommentsSection
+        slug={post.slug}
+        title={post.title}
+        url={post.canonicalUrl || `${SITE_URL}/posts/${post.slug}`}
+      />
     </article>
   );
 }
