@@ -73,13 +73,25 @@
 .ml-dr-foot{ display:flex; gap:8px; padding:14px 18px; border-top:1px solid var(--border); }
 .ml-dr-foot .btn{ flex:1; }
 
-/* 업로드 진행 */
+/* 업로드 진행 (1장) */
 .dz-uploading{ display:flex; flex-direction:column; align-items:center; gap:11px; padding:26px 22px; border:1.5px solid var(--border); border-radius:var(--radius); background:var(--surface-2); margin-bottom:16px; }
 .dz-uploading .dzu-name{ font-size:13px; font-weight:700; text-align:center; }
 .dz-progress{ width:100%; height:7px; border-radius:999px; background:var(--surface-3); overflow:hidden; }
 .dz-progress > i{ display:block; height:100%; width:0; background:var(--accent); border-radius:999px; transition:width .12s linear; }
 .dz-uploading .dzu-pct{ font-size:12px; font-weight:600; color:var(--text-faint); font-variant-numeric:tabular-nums; }
 .btn:disabled{ opacity:.55; cursor:default; }
+
+/* ===== 미디어 라이브러리 — 화면 드래그&드롭 ===== */
+.page-body{ position:relative; }
+.ml-dropmask{ position:absolute; inset:14px; z-index:40; display:none; align-items:center; justify-content:center;
+  border:2px dashed var(--accent); border-radius:var(--radius); background:color-mix(in oklch,var(--surface) 80%,transparent);
+  backdrop-filter:blur(2px); pointer-events:none; }
+.ml-dropmask.show{ display:flex; }
+.ml-dropmask-inner{ text-align:center; color:var(--accent-strong); }
+.ml-dropmask-ico{ width:46px; height:46px; margin:0 auto 12px; }
+.ml-dropmask-ico svg{ width:100%; height:100%; }
+.ml-dropmask-t{ font-size:17px; font-weight:800; }
+.ml-dropmask-s{ font-size:12.5px; font-weight:600; color:var(--text-faint); margin-top:5px; }
 </style>
 </head>
 <body>
@@ -112,7 +124,14 @@
       </div>
     </header>
 
-    <main class="page-body">
+    <main class="page-body" id="ml-page">
+      <div class="ml-dropmask" id="ml-dropmask">
+        <div class="ml-dropmask-inner">
+          <div class="ml-dropmask-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v10M7 10l5-5 5 5M5 19h14"/></svg></div>
+          <div class="ml-dropmask-t">첨부하려는 이미지를 여기에 놓아주세요</div>
+          <div class="ml-dropmask-s">JPG · PNG · WebP · AVIF · 각 10MB</div>
+        </div>
+      </div>
       <div class="page-h"><h1>미디어 라이브러리</h1><p>모든 글에서 업로드한 이미지를 한 곳에서 관리합니다.</p></div>
 
       <div class="ml-stats">
@@ -174,7 +193,7 @@
   </div>
 </aside>
 
-<!-- ===== 업로드 모달 ===== -->
+<!-- ===== 업로드 모달 (1장) ===== -->
 <div class="overlay" id="upload-modal">
   <div class="modal">
     <div class="modal-head"><h3>이미지 업로드</h3><button class="icon-btn sm bare" data-close-modal>✕</button></div>
@@ -184,6 +203,7 @@
         <div class="dz-main">파일을 끌어다 놓거나 클릭해 선택</div>
         <div class="dz-sub">JPG · PNG · WebP · AVIF · 최대 10MB</div>
       </div>
+      <input type="file" id="ul-file" accept="image/*" hidden>
       <div class="dz-uploading" id="ul-uploading" hidden>
         <div class="dzu-name" id="ul-name">업로드 중…</div>
         <div class="dz-progress"><i id="ul-bar"></i></div>
