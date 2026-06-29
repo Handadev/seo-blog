@@ -23,7 +23,7 @@ import {
   IconBookmark,
 } from "@/components/admin/icons";
 
-const ALT_DEBOUNCE_MS = 600;
+const ALT_DEBOUNCE_MS = 1000;
 
 function dimOf(m: MediaItem): string {
   return m.width && m.height ? `${m.width}×${m.height}` : "—";

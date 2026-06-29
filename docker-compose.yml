@@ -59,6 +59,9 @@ services:
       CF_API_TOKEN:      ${CF_API_TOKEN}
       CF_ZONE_ID:        ${CF_ZONE_ID}
       CF_PURGE_ENABLED:  ${CF_PURGE_ENABLED}
+      # orphan 미디어 GC 스케줄러(M14) — prod 만 활성. dry-run=false 면 매일 새벽 4시 실삭제(7일 보존·북마크 제외).
+      MEDIA_GC_SCHEDULER_ENABLED: ${MEDIA_GC_SCHEDULER_ENABLED:-true}
+      MEDIA_GC_SCHEDULER_DRY_RUN: ${MEDIA_GC_SCHEDULER_DRY_RUN:-false}
       LOG_DIR:           /app/logs               # logback 롤링 파일 위치(일 gz·30일 보존) — 아래 볼륨에 영속
       TZ: Asia/Seoul
     volumes:
