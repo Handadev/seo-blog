@@ -8,7 +8,8 @@
  */
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { IconClose } from "./icons";
 
 export interface ModalProps {
@@ -33,8 +34,16 @@ export function Modal({
   wide = false,
   className,
 }: ModalProps) {
+  // 포털 래퍼에 복제할 현재 admin 테마(다크/라이트 정합). 열릴 때 읽는다.
+  const [theme, setTheme] = useState("light");
+
   useEffect(() => {
     if (!open) return;
+    setTheme(
+      document
+        .querySelector(".admin-root")
+        ?.getAttribute("data-admin-theme") ?? "light",
+    );
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
@@ -42,36 +51,43 @@ export function Modal({
     return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
-    <div
-      className="overlay open"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+  // 포털로 body 직속에 마운트해, .editor-side(position:sticky) 등 조상이 만든
+  // stacking context 트랩을 탈출한다(인라인 렌더 시 overlay z-index:100 이 sticky
+  // 컬럼 안에 갇혀 제목·툴바 뒤로 깔리던 문제 해소 — RowMenu 포털과 동일 패턴).
+  // .admin-root 래퍼로 스코프드 admin CSS·CSS 변수·테마를 포털 subtree 에 적용한다.
+  return createPortal(
+    <div className="admin-root" data-admin-theme={theme}>
       <div
-        className={`modal${wide ? " wide" : ""}${className ? ` ${className}` : ""}`}
-        role="dialog"
-        aria-modal="true"
+        className="overlay open"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
       >
-        {title !== undefined && (
-          <div className="modal-head">
-            <h3>{title}</h3>
-            <button
-              type="button"
-              className="icon-btn bare"
-              aria-label="닫기"
-              onClick={onClose}
-            >
-              <IconClose />
-            </button>
-          </div>
-        )}
-        <div className="modal-body">{children}</div>
-        {footer && <div className="modal-foot">{footer}</div>}
+        <div
+          className={`modal${wide ? " wide" : ""}${className ? ` ${className}` : ""}`}
+          role="dialog"
+          aria-modal="true"
+        >
+          {title !== undefined && (
+            <div className="modal-head">
+              <h3>{title}</h3>
+              <button
+                type="button"
+                className="icon-btn bare"
+                aria-label="닫기"
+                onClick={onClose}
+              >
+                <IconClose />
+              </button>
+            </div>
+          )}
+          <div className="modal-body">{children}</div>
+          {footer && <div className="modal-foot">{footer}</div>}
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
