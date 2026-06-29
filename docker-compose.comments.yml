@@ -1,0 +1,68 @@
+# ============================================================================
+# 와우인포(WowInfo) — 공유 댓글 서버 Remark42 compose (자체 DB·DB서버 불필요)
+#
+# 한 서버에서 블로그(브랜드) N개를 돌려도 댓글 컨테이너는 1개만 띄운다.
+# 공유 Postgres(docker-compose.db.yml)와 같은 "공유 단일 컨테이너 + 사이트별 격리" 모델:
+#   - 격리 단위: Remark42 site_id (SITE 목록에 등록된 값).
+#   - 저장: BoltDB 파일(사이트당 {site_id}.db) — 외부 DB(Postgres 등) 일절 안 씀.
+#     앱 DB(Postgres)도 건드리지 않는다. 댓글 데이터는 아래 볼륨(BoltDB 파일)에만 영속.
+#
+# ── 띄우기(메인 서버에서 1회) ──────────────────────────────────────────
+#   # 0) 데이터 디렉터리 준비(remark42 는 uid 1001=app 로 실행 → 쓰기권한 부여)
+#   sudo mkdir -p /var/lib/wowinfo/remark42 && sudo chown -R 1001:1001 /var/lib/wowinfo/remark42
+#   # 1) 기동
+#   docker compose -f docker-compose.comments.yml --env-file .env up -d
+#
+# ── 추가 브랜드 ────────────────────────────────────────────────────────
+#   .env 의 REMARK_SITES 에 site_id 를 추가(쉼표구분)하고 `up -d` 로 재적용.
+#   각 브랜드 .env 의 REMARK42_SITE_ID 를 그 값으로 맞춘다(프론트 임베드 site_id).
+#
+# 외부 노출: 127.0.0.1:${REMARK_PORT} 만 바인딩 — 유일한 입구는 nginx(comments 서브도메인)
+# → cloudflared. (deploy/nginx/wow-infos.conf 의 comments.wow-infos.com server 블록,
+#   deploy/cloudflared/config.yml 의 ingress 참고.)
+# ============================================================================
+x-logging: &default-logging          # 로그 로테이션 (infra §8.1, 메인 compose 와 동일)
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  remark42:
+    image: umputun/remark42:latest
+    container_name: ${INSTANCE:-wowinfo}-remark42
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      # REMARK_URL: 댓글 서버 공개 URL — 인증 콜백·CORS·iframe origin 기준. 프론트 REMARK42_HOST 와 동일해야 한다.
+      REMARK_URL: ${REMARK_URL}
+      # SITE: 허용 site_id 목록(쉼표구분). 임베드의 site_id 가 여기 없으면 거부된다(브랜드 격리 경계).
+      SITE: ${REMARK_SITES:-wowinfo}
+      SECRET: ${REMARK_SECRET}
+      # AUTH_ANON: 로그인 없이 이름만으로 댓글 — 일반(비개발자) 독자 친화. 소셜 로그인 필요 시 AUTH_* 추가.
+      AUTH_ANON: "true"
+      ADMIN_SHARED_EMAIL: ${REMARK_ADMIN_EMAIL:-}
+      EMOJI: "true"
+      # 저장: BoltDB 파일 위치 + 자동 백업(사이트당 일 단위 덤프, 기본 보존). 볼륨에 영속.
+      STORE_BOLT_PATH: /srv/var/db
+      BACKUP_PATH: /srv/var/backup
+      MAX_COMMENT_SIZE: "4096"
+      TZ: Asia/Seoul
+    volumes:
+      # BoltDB·백업 영속 — 공유 pg 의 pgdata 와 동일하게 호스트 경로 bind(백업·점검 가시성).
+      # device 경로는 기동 전 존재 + uid 1001 쓰기권한 필요(파일 헤더 0) 절차 참고).
+      - remark42-data:/srv/var
+    ports:
+      # 8080 은 백엔드(WebFlux)라 호스트측은 8081 기본. nginx 가 127.0.0.1:${REMARK_PORT} 로 프록시.
+      - "127.0.0.1:${REMARK_PORT:-8081}:8080"
+    # nginx 는 호스트에서 직접 실행되어 127.0.0.1 published 포트로 붙으므로 별도 공유망 불필요.
+    # 단독 파일로도 떠야 하니 메인 compose 의 app-net 에 의존하지 않는다(기본 네트워크 사용).
+
+volumes:
+  remark42-data:
+    name: ${INSTANCE:-wowinfo}-remark42-data    # 프로젝트명과 무관한 고정 볼륨명(데이터 보존)
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${REMARK_DATA_HOST:-/var/lib/wowinfo/remark42}

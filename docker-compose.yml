@@ -92,6 +92,10 @@ services:
       # SITE_URL 은 서버 런타임 변수(빌드 타임 미고정) → 멀티 인스턴스가 이 이미지를 공유하고
       # 브랜드별로 .env 의 SITE_URL 만 달리해 sitemap·canonical·OG 도메인을 구분한다.
       SITE_URL:             ${SITE_URL}
+      # 댓글(Remark42) — 서버 런타임 변수(NEXT_PUBLIC_ 아님). 글 상세 서버 컴포넌트가 읽어 클라 위젯에 주입
+      # → 브랜드별 .env 의 SITE_ID 만 달리하면 frontend 이미지 1벌을 공유한다. HOST 공란이면 댓글 미노출.
+      REMARK42_HOST:        ${REMARK42_HOST:-}
+      REMARK42_SITE_ID:     ${REMARK42_SITE_ID:-}
       # prod 는 same-origin 상대경로(/api/*) → nginx → 백엔드. 빈 값이면 상대경로 사용(M5-2)
       NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-}
       REVALIDATE_SECRET:    ${REVALIDATE_SECRET} # 내부 webhook 토큰 검증

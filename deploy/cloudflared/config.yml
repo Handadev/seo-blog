@@ -10,6 +10,7 @@
 #   4) 아래 <TUNNEL_UUID> 2곳·credentials-file 경로를 실제 값으로 치환
 #   5) cloudflared tunnel route dns wowinfo wow-infos.com
 #      cloudflared tunnel route dns wowinfo www.wow-infos.com
+#      cloudflared tunnel route dns wowinfo comments.wow-infos.com   # 댓글 서버(Remark42)
 #   6) sudo cloudflared service install         # systemd 등록 → 부팅 시 자동 실행
 # ============================================================================
 
@@ -22,6 +23,9 @@ ingress:
   - hostname: wow-infos.com
     service: http://127.0.0.1:80
   - hostname: www.wow-infos.com
+    service: http://127.0.0.1:80
+  # 댓글 서버(Remark42) — nginx 가 comments.wow-infos.com server 블록으로 Remark42 컨테이너에 프록시.
+  - hostname: comments.wow-infos.com
     service: http://127.0.0.1:80
   # 그 외 모든 요청 차단(필수 — 마지막 catch-all)
   - service: http_status:404

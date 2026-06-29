@@ -248,10 +248,12 @@ function ArticleColumn({
         </>
       )}
 
-      {/* 댓글 — Cusdis 임베드(자체 DB 불필요). 식별자는 slug, URL 은 canonical 우선. */}
+      {/* 댓글 — Remark42 셀프호스트 임베드(자체 DB·DB서버 없이 BoltDB 파일 저장).
+          host·siteId 는 서버 런타임 env(NEXT_PUBLIC_ 아님 — 멀티브랜드 이미지 공유 유지).
+          식별자(url)는 canonical 우선. 미설정(host/siteId 공란)이면 댓글 영역 미노출. */}
       <CommentsSection
-        slug={post.slug}
-        title={post.title}
+        host={process.env.REMARK42_HOST ?? ""}
+        siteId={process.env.REMARK42_SITE_ID ?? ""}
         url={post.canonicalUrl || `${SITE_URL}/posts/${post.slug}`}
       />
     </article>
