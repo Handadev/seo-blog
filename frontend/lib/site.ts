@@ -45,6 +45,7 @@ export const DEFAULT_BRANDING: PublicBranding = {
   faviconUrl: null,
   reviewNavEnabled: true,
   reviewNavLabel: "리뷰",
+  socialLinks: null,
 };
 
 /** 기본 메타 설명(폴백). branding.description 미설정·fetch 실패 시 getSiteDescription 이 이 상수로 폴백. */

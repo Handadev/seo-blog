@@ -13,6 +13,7 @@ import com.wowinfo.web.dto.admin.settings.BusinessInfo;
 import com.wowinfo.web.dto.admin.settings.CacheConfig;
 import com.wowinfo.web.dto.admin.settings.SiteSettingsDto;
 import com.wowinfo.web.dto.admin.settings.SiteVerificationEntry;
+import com.wowinfo.web.dto.admin.settings.SocialLinks;
 import com.wowinfo.web.error.ApiException;
 import com.wowinfo.web.error.ErrorCode;
 import io.r2dbc.postgresql.codec.Json;
@@ -323,8 +324,12 @@ public class SettingsAdminService {
             throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
                     Map.of("branding.logoUrl", "logoMode 가 image 면 업로드된 로고 URL 이 필요합니다."));
         }
+        // 소셜 채널 URL(M25) — trim·공백→null 정규화 + http(s) 스킴 검증. 위반 시 422.
+        SocialLinks social = normalizeSocialLinks(b.socialLinks());
         // reviewNav 기본값·trim·빈문자→기본 정규화 후 저장(M22). 누락(null) 시 enabled=true·label="리뷰".
-        return b.withReviewNavDefaults();
+        return new BrandingConfig(b.nameKo(), b.nameEn(), b.description(), b.tagline(), b.logoMode(), b.monogram(),
+                b.logoUrl(), b.faviconUrl(), b.reviewNavEnabled(), b.reviewNavLabel(), social)
+                .withReviewNavDefaults();
     }
 
     /** 업로드 이미지 URL 가드 — non-null 이면 {@code /uploads/} 로 시작해야 한다(base64·외부 URL 거부). null 은 허용. */
@@ -333,6 +338,53 @@ public class SettingsAdminService {
             throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
                     Map.of(field, "업로드된 이미지 URL(/uploads/...)만 허용됩니다."));
         }
+    }
+
+    /**
+     * 소셜 채널 링크 정규화 (M25) — 각 URL trim·공백→null. non-null 이면 {@code http(s)://} 스킴만 허용(≤300자).
+     * 위반 시 422(VALIDATION_FAILED + 채널별 필드 키). 모든 채널이 비면 {@code null}(저장본에서 키 생략 효과).
+     */
+    private SocialLinks normalizeSocialLinks(SocialLinks s) {
+        if (s == null) {
+            return null;
+        }
+        String x = requireSocialUrl(s.x(), "branding.socialLinks.x");
+        String youtube = requireSocialUrl(s.youtube(), "branding.socialLinks.youtube");
+        String instagram = requireSocialUrl(s.instagram(), "branding.socialLinks.instagram");
+        String facebook = requireSocialUrl(s.facebook(), "branding.socialLinks.facebook");
+        String threads = requireSocialUrl(s.threads(), "branding.socialLinks.threads");
+        String tiktok = requireSocialUrl(s.tiktok(), "branding.socialLinks.tiktok");
+        String naverBlog = requireSocialUrl(s.naverBlog(), "branding.socialLinks.naverBlog");
+        String kakaoChannel = requireSocialUrl(s.kakaoChannel(), "branding.socialLinks.kakaoChannel");
+        if (x == null && youtube == null && instagram == null && facebook == null && threads == null
+                && tiktok == null && naverBlog == null && kakaoChannel == null) {
+            return null;
+        }
+        return new SocialLinks(x, youtube, instagram, facebook, threads, tiktok, naverBlog, kakaoChannel);
+    }
+
+    /**
+     * 단일 소셜 URL 검증 — null·공백이면 null(미설정). 값이 있으면 trim 후 {@code http://}·{@code https://} 시작 +
+     * ≤300자만 허용한다(javascript:·data: 등 위장 스킴·과길이 거부 — 저장 XSS 방어). 위반 시 422.
+     */
+    private String requireSocialUrl(String url, String field) {
+        if (url == null) {
+            return null;
+        }
+        String trimmed = url.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > 300) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of(field, "링크는 300자 이하여야 합니다."));
+        }
+        String lower = trimmed.toLowerCase(java.util.Locale.ROOT);
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            throw ApiException.validation(ErrorCode.VALIDATION_FAILED.defaultMessage(),
+                    Map.of(field, "http:// 또는 https:// 로 시작하는 링크만 허용됩니다."));
+        }
+        return trimmed;
     }
 
     /**

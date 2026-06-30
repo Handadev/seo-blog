@@ -37,6 +37,21 @@ export interface AnalyticsConfig {
  * logoMode="image" 면 logoUrl(업로드 URL)을, "monogram" 이면 monogram 글자(1~2자)를 쓴다.
  * 이미지는 base64 가 아니라 uploadImage(M6) 로 업로드한 URL 을 저장한다(api-spec §5).
  */
+/**
+ * 푸터 소셜 채널 링크 (M25) — 각 채널 프로필 URL(http(s)://). 비우면 푸터에서 해당 아이콘 숨김.
+ * 백엔드가 trim·공백→null 정규화하고 http(s) 스킴만 허용한다(≤300자).
+ */
+export interface SocialLinks {
+  x: string | null;
+  youtube: string | null;
+  instagram: string | null;
+  facebook: string | null;
+  threads: string | null;
+  tiktok: string | null;
+  naverBlog: string | null;
+  kakaoChannel: string | null;
+}
+
 export interface BrandingConfig {
   /** 사이트명(한국어) — 필수. 공개·관리자 전역 브랜드명. */
   nameKo: string;
@@ -58,6 +73,8 @@ export interface BrandingConfig {
   reviewNavEnabled?: boolean;
   /** 공개 헤더 '리뷰' 항목 라벨(M22, 기본 "리뷰", ≤20자). 빈 문자열은 서버가 기본값으로 정규화. */
   reviewNavLabel?: string;
+  /** 푸터 소셜 채널 URL(M25) — 선택. 비우면 푸터에서 해당 아이콘 숨김. */
+  socialLinks?: SocialLinks | null;
 }
 
 /**

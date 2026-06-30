@@ -12,7 +12,31 @@ import { useRef, useState } from "react";
 import { useToast, IconPlus } from "@/components/admin";
 import { uploadImage } from "@/lib/admin/upload";
 import { AdminApiError } from "@/lib/admin";
-import type { BrandingConfig } from "@/lib/admin/settings";
+import type { BrandingConfig, SocialLinks } from "@/lib/admin/settings";
+
+/** 소셜 채널 입력 순서·라벨·placeholder (M25). key 는 SocialLinks 필드명. */
+const SOCIAL_FIELDS: { key: keyof SocialLinks; label: string; placeholder: string }[] = [
+  { key: "x", label: "X (트위터)", placeholder: "https://x.com/계정" },
+  { key: "youtube", label: "YouTube", placeholder: "https://youtube.com/@채널" },
+  { key: "instagram", label: "Instagram", placeholder: "https://instagram.com/계정" },
+  { key: "facebook", label: "Facebook", placeholder: "https://facebook.com/페이지" },
+  { key: "threads", label: "Threads", placeholder: "https://threads.net/@계정" },
+  { key: "tiktok", label: "TikTok", placeholder: "https://tiktok.com/@계정" },
+  { key: "naverBlog", label: "네이버 블로그", placeholder: "https://blog.naver.com/아이디" },
+  { key: "kakaoChannel", label: "카카오톡 채널", placeholder: "https://pf.kakao.com/_채널" },
+];
+
+/** 모든 채널 null 인 기본 소셜 객체 — onChange 병합 시 누락 키를 채워 타입 완전성 유지. */
+const EMPTY_SOCIAL_LINKS: SocialLinks = {
+  x: null,
+  youtube: null,
+  instagram: null,
+  facebook: null,
+  threads: null,
+  tiktok: null,
+  naverBlog: null,
+  kakaoChannel: null,
+};
 
 /** 모노그램 → 정사각 PNG dataURL(canvas). 파비콘 다운로드·미리보기용. admin.js genFavicon 이식. */
 function genFavicon(branding: BrandingConfig, size = 128): string {
@@ -390,6 +414,51 @@ export function BrandTab({ value, onChange }: BrandTabProps) {
         <p className="hint">
           이미지를 업로드하지 않으면 모노그램으로 자동 생성됩니다. 권장 512×512px PNG.
         </p>
+      </div>
+
+      <div className="bd-hr" style={{ margin: "18px 0" }} />
+
+      {/* 소셜 채널 (M25) — 푸터 SNS 아이콘 링크. 비우면 푸터에서 해당 아이콘 숨김. */}
+      <div className="field">
+        <label className="label">
+          소셜 채널{" "}
+          <span className="faint" style={{ fontWeight: 500 }}>
+            선택
+          </span>
+        </label>
+        <p className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
+          푸터에 표시할 SNS 채널 주소입니다. 비워두면 해당 아이콘은 푸터에 표시되지 않습니다. http:// 또는 https:// 로 시작하는 전체 주소를 입력하세요.
+        </p>
+        <div style={{ display: "grid", gap: 10 }}>
+          {SOCIAL_FIELDS.map((f) => (
+            <div
+              key={f.key}
+              style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 10, alignItems: "center" }}
+            >
+              <span className="label" style={{ margin: 0 }}>
+                {f.label}
+              </span>
+              <input
+                className="input"
+                type="url"
+                inputMode="url"
+                maxLength={300}
+                placeholder={f.placeholder}
+                value={value.socialLinks?.[f.key] ?? ""}
+                onChange={(e) =>
+                  onChange({
+                    socialLinks: {
+                      ...EMPTY_SOCIAL_LINKS,
+                      ...value.socialLinks,
+                      [f.key]: e.target.value || null,
+                    },
+                  })
+                }
+                aria-label={`${f.label} 링크`}
+              />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

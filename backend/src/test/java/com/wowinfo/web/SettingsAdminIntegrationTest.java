@@ -343,6 +343,48 @@ class SettingsAdminIntegrationTest extends AbstractIntegrationTest {
                 .jsonPath("$.branding.reviewNavLabel").isEqualTo("체험기");
     }
 
+    /** AC(M25): branding.socialLinks PUT→GET 왕복(trim·공백→null 정규화) + 공개 GET 노출. */
+    @Test
+    void branding_socialLinks_putGet_andPublicExposure() {
+        java.util.Map<String, String> social = new java.util.HashMap<>();
+        social.put("x", "  https://x.com/wowinfo  "); // 공백은 trim
+        social.put("youtube", "https://youtube.com/@wowinfo");
+        social.put("instagram", "   "); // 공백만 → null
+        social.put("naverBlog", "https://blog.naver.com/wowinfo");
+
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "와우인포", "logoMode", "monogram", "monogram", "W",
+                        "socialLinks", social)))
+                .exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.branding.socialLinks.x").isEqualTo("https://x.com/wowinfo")
+                .jsonPath("$.branding.socialLinks.youtube").isEqualTo("https://youtube.com/@wowinfo")
+                .jsonPath("$.branding.socialLinks.naverBlog").isEqualTo("https://blog.naver.com/wowinfo")
+                .jsonPath("$.branding.socialLinks.instagram").doesNotExist();
+
+        // 공개 GET /api/settings 노출 확인(branding 은 PUBLIC_KEY).
+        client.get().uri("/api/settings").exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.branding.socialLinks.x").isEqualTo("https://x.com/wowinfo")
+                .jsonPath("$.branding.socialLinks.naverBlog").isEqualTo("https://blog.naver.com/wowinfo");
+    }
+
+    /** AC(M25): 소셜 URL 이 http(s) 스킴이 아니면(위장 스킴 등) 422. */
+    @Test
+    void branding_socialLink_nonHttpScheme_returns422() {
+        superAdmin().put().uri("/api/admin/settings")
+                .cookie("csrf_token", CSRF).header("X-CSRF-Token", CSRF)
+                .bodyValue(Map.of("branding", Map.of(
+                        "nameKo", "이름", "logoMode", "monogram", "monogram", "W",
+                        "socialLinks", Map.of("x", "javascript:alert(1)"))))
+                .exchange()
+                .expectStatus().isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED");
+    }
+
     /** AC(M22): reviewNavLabel 빈 문자열은 기본값("리뷰")으로 정규화된다. */
     @Test
     void branding_reviewNavBlankLabel_fallsBackToDefault() {

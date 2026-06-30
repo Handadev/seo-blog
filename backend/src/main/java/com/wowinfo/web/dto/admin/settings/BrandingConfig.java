@@ -33,6 +33,7 @@ package com.wowinfo.web.dto.admin.settings;
  * @param faviconUrl       업로드된 파비콘 이미지 URL({@code /uploads/...}, 선택)
  * @param reviewNavEnabled 공개 헤더 '리뷰' 항목 노출 여부(M22, 기본 true)
  * @param reviewNavLabel   공개 헤더 '리뷰' 항목 라벨(M22, 기본 "리뷰", ≤20자)
+ * @param socialLinks      푸터 소셜 채널 URL(M25, 선택 — {@link SocialLinks}) — 미설정 채널은 푸터에서 숨김
  */
 public record BrandingConfig(
         String nameKo,
@@ -44,7 +45,8 @@ public record BrandingConfig(
         String logoUrl,
         String faviconUrl,
         Boolean reviewNavEnabled,
-        String reviewNavLabel) {
+        String reviewNavLabel,
+        SocialLinks socialLinks) {
 
     /** 리뷰 내비 라벨 기본값 (M22). */
     public static final String DEFAULT_REVIEW_NAV_LABEL = "리뷰";
@@ -63,6 +65,6 @@ public record BrandingConfig(
             label = label.substring(0, 20);
         }
         return new BrandingConfig(nameKo, nameEn, description, tagline, logoMode, monogram, logoUrl, faviconUrl,
-                enabled, label);
+                enabled, label, socialLinks);
     }
 }

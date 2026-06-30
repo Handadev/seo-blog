@@ -237,6 +237,21 @@ export interface AnalyticsConfig {
 }
 
 /**
+ * 푸터 소셜 채널 링크 (M25) — branding.socialLinks. 각 채널 프로필 URL(http(s)://).
+ * 미설정(null) 채널은 푸터에서 아이콘을 숨긴다. 운영자가 관리자 설정에서 채운다.
+ */
+export interface SocialLinks {
+  x: string | null;
+  youtube: string | null;
+  instagram: string | null;
+  facebook: string | null;
+  threads: string | null;
+  tiktok: string | null;
+  naverBlog: string | null;
+  kakaoChannel: string | null;
+}
+
+/**
  * 브랜드 설정 공개 미러 (M9.1 / PublicBranding) — 공개 사이트명·로고·파비콘.
  * 공개 응답이라 항상 채워져 내려오지만, fetch 실패 시 호출측이 정적 기본값으로 폴백한다.
  */
@@ -256,6 +271,8 @@ export interface PublicBranding {
   reviewNavEnabled: boolean;
   /** 공개 헤더 '리뷰' 항목 라벨(M22, ≤20자). 백엔드가 기본 "리뷰" 로 정규화해 내려준다. */
   reviewNavLabel: string;
+  /** 푸터 소셜 채널 URL(M25). 미설정 시 null(채널 전부 비면 백엔드가 null 로 내려줌). */
+  socialLinks: SocialLinks | null;
 }
 
 /**
