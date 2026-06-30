@@ -22,7 +22,7 @@ import { Brand } from "./Brand";
 import { SOCIAL_ICONS } from "@/components/public/icons";
 import {
   SITE_TAGLINE,
-  SOCIAL_LINKS,
+  SOCIAL_ORDER,
   FOOTER_COMPANY_LINKS,
   FOOTER_LEGAL_LINKS,
   FOOTER_BOTTOM_LINKS,
@@ -84,25 +84,45 @@ export async function SiteFooter({
     }
   }
 
-  const siteName = (branding ?? DEFAULT_BRANDING).nameKo || DEFAULT_BRANDING.nameKo;
+  const b = branding ?? DEFAULT_BRANDING;
+  const siteName = b.nameKo || DEFAULT_BRANDING.nameKo;
   const bizLine = formatBusinessInfo(businessInfo ?? null);
+
+  // 푸터 소개문(M16/M25) — branding.description 우선, 미설정 시 정적 SITE_TAGLINE 폴백.
+  const tagline = b.description?.trim() || SITE_TAGLINE;
+  // 소셜 채널(M25) — branding.socialLinks 에서 채워진 채널만 노출(빈 채널 자동 숨김).
+  // 외부 http(s) URL 만 링크로 렌더한다(저장 XSS 위장 스킴은 classifyHref 가 차단 → 비노출).
+  const social = b.socialLinks;
+  const socialItems = SOCIAL_ORDER.map((item) => {
+    const href = social?.[item.key]?.trim() ?? "";
+    return { ...item, href };
+  }).filter((s) => s.href !== "" && classifyHref(s.href) === "external");
 
   return (
     <footer className="site-footer">
       <div className="wrap footer-top">
         <div className="footer-brand">
           <Brand branding={branding} />
-          <p>{SITE_TAGLINE}</p>
-          <div className="footer-social">
-            {SOCIAL_LINKS.map((s) => {
-              const Icon = SOCIAL_ICONS[s.icon];
-              return (
-                <a key={s.label} className="icon-btn" href={s.href} aria-label={s.label}>
-                  <Icon />
-                </a>
-              );
-            })}
-          </div>
+          <p>{tagline}</p>
+          {socialItems.length > 0 && (
+            <div className="footer-social">
+              {socialItems.map((s) => {
+                const Icon = SOCIAL_ICONS[s.key];
+                return (
+                  <a
+                    key={s.key}
+                    className="icon-btn"
+                    href={s.href}
+                    aria-label={s.label}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Icon />
+                  </a>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {useDbGroups ? (

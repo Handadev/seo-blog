@@ -6,17 +6,28 @@
  * 브랜드명·로고는 lib/site.ts(getSiteBranding) 가, 사이트명 외 정적값(태그라인·링크)은 여기가 담당.
  */
 
-import type { PublicBusinessInfo } from "./types";
+import type { PublicBusinessInfo, SocialLinks } from "./types";
 
-/** 푸터 브랜드 소개문(footer-brand p). 브랜드명과 독립인 사이트 소개 — 정적. */
+/**
+ * 푸터 브랜드 소개문 폴백(footer-brand p). M25부터 운영자가 관리자 '사이트 설명'(branding.description)으로
+ * 지정하면 그 값을 쓰고, 미설정 시 이 정적 문구로 폴백한다.
+ */
 export const SITE_TAGLINE =
   "자동차와 IT 기기의 새로운 소식, 그리고 솔직한 리뷰. 매일 가장 빠르고 깊이 있는 이야기를 전합니다.";
 
-/** SNS 링크 — 실제 URL 은 placeholder("#"). aria-label 로 식별. */
-export const SOCIAL_LINKS: { label: string; href: string; icon: "x" | "youtube" | "instagram" }[] = [
-  { label: "X", href: "#", icon: "x" },
-  { label: "YouTube", href: "#", icon: "youtube" },
-  { label: "Instagram", href: "#", icon: "instagram" },
+/**
+ * 푸터 소셜 채널 노출 순서·라벨 (M25). 실제 URL 은 branding.socialLinks[key] 에서 온다(운영자 설정).
+ * key 는 SocialLinks 필드명이자 SOCIAL_ICONS 아이콘 키. URL 이 비면 푸터에서 해당 아이콘을 숨긴다.
+ */
+export const SOCIAL_ORDER: { key: keyof SocialLinks; label: string }[] = [
+  { key: "x", label: "X" },
+  { key: "youtube", label: "YouTube" },
+  { key: "instagram", label: "Instagram" },
+  { key: "facebook", label: "Facebook" },
+  { key: "threads", label: "Threads" },
+  { key: "tiktok", label: "TikTok" },
+  { key: "naverBlog", label: "네이버 블로그" },
+  { key: "kakaoChannel", label: "카카오톡 채널" },
 ];
 
 /** 푸터 "회사" 컬럼. */
