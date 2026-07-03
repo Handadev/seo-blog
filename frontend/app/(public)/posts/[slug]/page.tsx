@@ -37,7 +37,9 @@ import { RankingIsland } from "@/components/public/sidebar/RankingIsland";
 import { formatDate, readingTime } from "@/components/public/cards/format";
 import { ReviewBlock, SpecTable } from "@/components/public/review";
 import { ProseBody } from "./ProseBody";
+import { PostToc } from "./PostToc";
 import { ShareButtons } from "./ShareButtons";
+import { buildToc } from "@/lib/toc";
 
 /** ISR — on-demand 무효화(M6) 누락 대비 시간기반 폴백(seo-rendering §6.3). */
 export const revalidate = 300;
@@ -182,6 +184,8 @@ function ArticleColumn({
   related: PostSummary[];
 }) {
   const isReview = post.type === "REVIEW";
+  // 본문 H2/H3 → 목차 항목 + 헤딩 id 주입(M26). 헤딩 2개 미만이면 PostToc 가 null 렌더.
+  const { html: bodyHtml, items: tocItems } = buildToc(post.body);
   return (
     <article className="article-wrap">
       <Breadcrumb post={post} />
@@ -215,8 +219,11 @@ function ArticleColumn({
       {/* REVIEW: 커버 직후 평가 블록(verdict·quick-specs·score-bars·pros-cons). */}
       {isReview && post.review && <ReviewBlock review={post.review} />}
 
+      {/* 본문 자동 목차(M26) — 헤딩 2개+ 일 때 본문 최상단에 접이식 카드. 헤딩 id 는 bodyHtml 에 주입됨. */}
+      <PostToc items={tocItems} />
+
       {/* 본문 HTML — 살균 후 단일 컴포넌트로 격리 주입(security §6.2). 인아티클 광고 포함. */}
-      <ProseBody html={post.body} />
+      <ProseBody html={bodyHtml} />
 
       {/* REVIEW 상세 스펙표 — 본문 뒤 배치(§4.4). */}
       {isReview && post.review && <SpecTable groups={post.review.specTable} />}
