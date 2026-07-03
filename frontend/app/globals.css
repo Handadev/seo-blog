@@ -416,9 +416,73 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
 .prose > p { margin: 0 0 22px; }
 .prose h2 { font-size: 25px; margin: 40px 0 14px; }
 .prose h3 { font-size: 20px; margin: 32px 0 10px; }
+/* 목차 앵커 점프 시 sticky 헤더(.site-header 66px)에 가리지 않도록 여백 확보(M26 — 자동 목차). */
+.prose :where(h2, h3) { scroll-margin-top: calc(var(--safe-top) + 78px); }
 .prose figure { margin: 28px 0; }
 .prose figure .ph { border-radius: var(--radius-sm); }
 .prose figcaption { font-size: 13px; color: var(--text-faint); margin-top: 8px; text-align: center; }
+
+/* ---------- 본문 자동 목차(M26 — reference/assets/style.css 이식) ----------
+   H2/H3 를 읽어 본문 최상단에 접이식 카드로 렌더. 색·표면은 전역 토큰 사용(다크 자동 적응). */
+.toc {
+  margin: 2px 0 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.toc-head {
+  width: 100%; display: flex; align-items: center; gap: 11px;
+  padding: 9px 18px; background: none; border: none; cursor: pointer;
+  font-family: inherit; color: var(--text); text-align: left;
+}
+.toc-head .toc-ico { color: var(--accent-strong); display: grid; place-items: center; flex-shrink: 0; }
+.toc-head .toc-ico svg { width: 18px; height: 18px; display: block; }
+.toc-title { font-weight: 800; font-size: 15px; letter-spacing: -0.01em; }
+.toc-count {
+  font-size: 12px; font-weight: 700; color: var(--accent-strong);
+  background: var(--accent-soft); border-radius: 100px; padding: 2px 9px;
+  font-variant-numeric: tabular-nums;
+}
+.toc-chev { margin-left: auto; color: var(--text-faint); transition: transform .28s ease; flex-shrink: 0; display: grid; place-items: center; }
+.toc-chev svg { width: 18px; height: 18px; display: block; }
+.toc[data-open="false"] .toc-chev { transform: rotate(-90deg); }
+
+.toc-body {
+  display: grid; grid-template-rows: 1fr;
+  transition: grid-template-rows .28s ease;
+}
+.toc[data-open="false"] .toc-body { grid-template-rows: 0fr; }
+.toc-body > .toc-inner { overflow: hidden; min-height: 0; }
+
+.toc-list { list-style: none; margin: 0; padding: 0 10px 6px; }
+.toc-item a {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 3px 12px; margin: 0; border-radius: 7px;
+  color: var(--text-muted); line-height: 1.35; font-size: 15px;
+  border-left: 2px solid transparent;
+  transition: color .15s, background .15s, border-color .15s;
+}
+.toc-item .toc-num {
+  font-size: 12px; font-weight: 800; color: var(--text-faint);
+  font-variant-numeric: tabular-nums; flex-shrink: 0; min-width: 16px;
+  line-height: 1.6;
+}
+.toc-item.lvl-3 a { padding-left: 30px; font-size: 14px; color: var(--text-faint); }
+.toc-item.lvl-3 .toc-num { min-width: 8px; color: var(--text-faint); }
+.toc-item a:hover { color: var(--accent-strong); background: color-mix(in oklch, var(--accent) 9%, transparent); }
+.toc-item.active > a {
+  color: var(--accent-strong); font-weight: 700;
+  border-left-color: var(--accent); background: var(--accent-soft);
+}
+.toc-item.active > a .toc-num { color: var(--accent-strong); }
+
+@media (max-width: 720px) {
+  .toc { margin: 0 0 26px; }
+  .toc-head { padding: 9px 16px; }
+  .toc-item a { padding-top: 4px; padding-bottom: 4px; }
+}
 /* 본문 이미지 figure (M13 — editor-media.html L62~67). 발행 후 공개 렌더. */
 .prose figure.tt-figure { margin: 28px 0; }
 .prose figure.tt-figure img {
