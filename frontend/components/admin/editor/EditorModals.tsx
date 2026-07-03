@@ -146,6 +146,7 @@ export interface CtaSubmit {
   color: CtaColor;
   size: CtaSize;
   width: CtaWidth;
+  nofollow: boolean;
 }
 
 // 프리셋 선택지(라벨·값). 색 3종·크기 3종 — 발행 클래스는 nodes.ts 가 결정(고정 계약).
@@ -221,6 +222,7 @@ function CtaForm({
   const [color, setColor] = useState<CtaColor>("accent");
   const [size, setSize] = useState<CtaSize>("md");
   const [width, setWidth] = useState<CtaWidth>("auto");
+  const [nofollow, setNofollow] = useState(true); // 기본 ON(X-31 광고·제휴 권장, 링크와 동형).
 
   const valid = label.trim() !== "" && href.trim() !== "" && href.trim() !== "https://";
 
@@ -236,7 +238,7 @@ function CtaForm({
             type="button"
             className="btn primary"
             disabled={!valid}
-            onClick={() => onSubmit({ label: label.trim(), href: href.trim(), color, size, width })}
+            onClick={() => onSubmit({ label: label.trim(), href: href.trim(), color, size, width, nofollow })}
           >
             삽입
           </button>
@@ -265,6 +267,12 @@ function CtaForm({
       <CtaSegment label="색" value={color} options={CTA_COLOR_OPTS} onChange={setColor} />
       <CtaSegment label="크기" value={size} options={CTA_SIZE_OPTS} onChange={setSize} />
       <CtaSegment label="너비" value={width} options={CTA_WIDTH_OPTS} onChange={setWidth} />
+      <div className="field" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <Checkbox checked={nofollow} onChange={setNofollow} label="nofollow 추가" />
+        <p className="hint" style={{ margin: 0 }}>
+          광고·제휴·신뢰할 수 없는 외부 링크로 향하는 버튼에는 nofollow를 권장합니다.
+        </p>
+      </div>
       {/* 미리보기 — 선택 프리셋이 적용된 버튼(공개·에디터와 동일 클래스). */}
       <div className="field">
         <label className="label">미리보기</label>

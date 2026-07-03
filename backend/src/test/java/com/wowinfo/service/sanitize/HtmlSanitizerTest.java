@@ -209,6 +209,22 @@ class HtmlSanitizerTest {
         assertThat(out).contains("rel=\"noopener noreferrer\"").contains("btn-accent");
     }
 
+    @Test
+    void preservesNofollowOnCtaButton() {
+        // 버튼(a.btn)의 nofollow 선택은 보존된다(target 없음 → rel 원본 통과).
+        String out = sanitizer.sanitize(
+                "<a class=\"btn btn-accent\" href=\"https://example.com\" rel=\"nofollow\">외부</a>");
+        assertThat(out).contains("rel=\"nofollow\"").contains("btn-accent");
+    }
+
+    @Test
+    void preservesNofollowOnBlankTargetLink() {
+        // target=_blank 이라도 관리자가 선택한 nofollow 는 noopener/noreferrer 와 함께 보존된다.
+        String out = sanitizer.sanitize(
+                "<a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer nofollow\">링크</a>");
+        assertThat(out).contains("nofollow").contains("noopener").contains("noreferrer");
+    }
+
     // ── M12: 밑줄/형광펜 ──
 
     @Test

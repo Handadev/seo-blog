@@ -329,8 +329,11 @@ public class HtmlSanitizer {
                 a.removeAttr("rel");
                 continue;
             }
+            // target=_blank 은 tabnabbing 차단 위해 noopener/noreferrer 강제.
+            // 관리자가 선택한 nofollow(rel 에 포함)는 덮어쓰지 않고 보존한다(광고·제휴 링크·버튼).
             if ("_blank".equalsIgnoreCase(a.attr("target"))) {
-                a.attr("rel", "noopener noreferrer");
+                boolean nofollow = a.attr("rel").toLowerCase().contains("nofollow");
+                a.attr("rel", nofollow ? "noopener noreferrer nofollow" : "noopener noreferrer");
             }
         }
     }

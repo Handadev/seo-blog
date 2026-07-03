@@ -17,13 +17,14 @@ import { Node, mergeAttributes } from "@tiptap/core";
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     ctaBlock: {
-      /** CTA 버튼 노드 삽입. color/size 는 프리셋(미지정 시 기본 accent·md). */
+      /** CTA 버튼 노드 삽입. color/size 는 프리셋(미지정 시 기본 accent·md). nofollow 미지정 시 true. */
       setCtaBlock: (attrs: {
         label: string;
         href: string;
         color?: CtaColor;
         size?: CtaSize;
         width?: CtaWidth;
+        nofollow?: boolean;
       }) => ReturnType;
     };
     embedBlock: {
@@ -158,6 +159,13 @@ export const CtaBlock = Node.create({
         parseHTML: (el) => ctaWidthFromClass(el.getAttribute("class")),
         renderHTML: () => ({}),
       },
+      // nofollow — rel 속성으로 왕복(링크와 동형). renderHTML 이 rel 을 직접 출력하므로 개별 직렬화 없음.
+      // 기존(rel 없는) 발행 버튼은 nofollow=false 로 복원된다.
+      nofollow: {
+        default: true,
+        parseHTML: (el) => (el.getAttribute("rel") ?? "").split(/\s+/).includes("nofollow"),
+        renderHTML: () => ({}),
+      },
     };
   },
 
@@ -166,22 +174,22 @@ export const CtaBlock = Node.create({
   },
 
   renderHTML({ HTMLAttributes, node }) {
-    const { label, href, color, size, width } = node.attrs as {
+    const { label, href, color, size, width, nofollow } = node.attrs as {
       label: string;
       href: string;
       color: CtaColor;
       size: CtaSize;
       width: CtaWidth;
+      nofollow: boolean;
     };
     // class 는 항상 "btn" + 색클래스 + (md 가 아니면) 크기클래스 + (full 이면) btn-block. 고정 계약 순서.
     const cls = ["btn", ctaColorClass(color), ctaSizeClass(size), ctaWidthClass(width)]
       .filter(Boolean)
       .join(" ");
-    return [
-      "a",
-      mergeAttributes(HTMLAttributes, { class: cls, href: href || "#" }),
-      `${label} →`,
-    ];
+    // nofollow 선택 시에만 rel="nofollow" 출력(미선택이면 rel 없음 — 기존 버튼과 동일).
+    const attrs: Record<string, string> = { class: cls, href: href || "#" };
+    if (nofollow) attrs.rel = "nofollow";
+    return ["a", mergeAttributes(HTMLAttributes, attrs), `${label} →`];
   },
 
   addCommands() {
