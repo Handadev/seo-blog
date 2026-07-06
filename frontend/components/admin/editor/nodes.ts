@@ -26,6 +26,15 @@ declare module "@tiptap/core" {
         width?: CtaWidth;
         nofollow?: boolean;
       }) => ReturnType;
+      /** 선택된 CTA 노드의 속성 갱신(재편집 — 라벨·href·프리셋·nofollow). */
+      updateCtaBlock: (attrs: {
+        label?: string;
+        href?: string;
+        color?: CtaColor;
+        size?: CtaSize;
+        width?: CtaWidth;
+        nofollow?: boolean;
+      }) => ReturnType;
     };
     embedBlock: {
       /** 임베드 삽입 — 입력 URL 을 화이트리스트 embed src 로 정규화. */
@@ -198,6 +207,11 @@ export const CtaBlock = Node.create({
         (attrs) =>
         ({ commands }) =>
           commands.insertContent({ type: this.name, attrs }),
+      // 현재 선택된 CTA 노드의 속성만 갱신(atom 노드라 updateAttributes 로 renderHTML 재산출).
+      updateCtaBlock:
+        (attrs) =>
+        ({ commands }) =>
+          commands.updateAttributes(this.name, attrs),
     };
   },
 });

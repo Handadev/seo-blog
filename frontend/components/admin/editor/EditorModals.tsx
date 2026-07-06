@@ -55,56 +55,110 @@ export interface LinkSubmit {
   href: string;
   newTab: boolean;
   nofollow: boolean;
+  /** 내부 글 링크([[ · post-link) 여부 — 편집 시 rel/target 없이 상대경로·class 보존. */
+  isInternal: boolean;
+}
+
+/** 링크 모달 초기값 — 신규 삽입(editing=false) 또는 기존 링크 재편집(editing=true). */
+export interface LinkModalState {
+  text: string;
+  href: string;
+  newTab: boolean;
+  nofollow: boolean;
+  isInternal: boolean;
+  editing: boolean;
 }
 
 export function LinkModal({
-  open,
+  state,
   onClose,
-  defaultText,
   onSubmit,
+  onRemove,
+  onConvertToCta,
 }: {
-  open: boolean;
+  /** null 이면 닫힘. 값이 있으면 그 초기값으로 Form 마운트. */
+  state: LinkModalState | null;
   onClose: () => void;
-  defaultText: string;
   onSubmit: (v: LinkSubmit) => void;
+  /** 기존 링크 편집 시 링크 해제(마크만 제거, 텍스트 보존). */
+  onRemove: () => void;
+  /** 현재 폼 값(텍스트·href·nofollow)으로 CTA 버튼으로 변환. */
+  onConvertToCta: (v: LinkSubmit) => void;
 }) {
-  // open 시에만 Form 마운트 → 매 오픈마다 props 로 초기화된 새 상태.
-  return open ? (
-    <LinkForm defaultText={defaultText} onClose={onClose} onSubmit={onSubmit} />
+  // state 가 있을 때만 Form 마운트 → 매 오픈마다 props 로 초기화된 새 상태.
+  return state ? (
+    <LinkForm
+      initial={state}
+      onClose={onClose}
+      onSubmit={onSubmit}
+      onRemove={onRemove}
+      onConvertToCta={onConvertToCta}
+    />
   ) : null;
 }
 
 function LinkForm({
-  defaultText,
+  initial,
   onClose,
   onSubmit,
+  onRemove,
+  onConvertToCta,
 }: {
-  defaultText: string;
+  initial: LinkModalState;
   onClose: () => void;
   onSubmit: (v: LinkSubmit) => void;
+  onRemove: () => void;
+  onConvertToCta: (v: LinkSubmit) => void;
 }) {
-  const [text, setText] = useState(defaultText ?? "");
-  const [href, setHref] = useState("https://");
-  const [newTab, setNewTab] = useState(true);
-  const [nofollow, setNofollow] = useState(true); // 기본 ON(X-31 광고·제휴 권장).
+  const { isInternal, editing } = initial;
+  const [text, setText] = useState(initial.text ?? "");
+  const [href, setHref] = useState(initial.href || "https://");
+  const [newTab, setNewTab] = useState(initial.newTab);
+  const [nofollow, setNofollow] = useState(initial.nofollow);
 
-  const valid = href.trim() !== "" && href.trim() !== "https://";
+  // 내부 글 링크는 URL 이 슬러그 고정(상대경로) — 표시 텍스트만 편집. 외부 링크만 URL/옵션 편집.
+  const valid = isInternal
+    ? true
+    : href.trim() !== "" && href.trim() !== "https://";
+
+  // 현재 폼 값 스냅샷(제출·변환 공용).
+  const current = (): LinkSubmit => ({
+    text: text.trim(),
+    href: href.trim(),
+    newTab,
+    nofollow,
+    isInternal,
+  });
 
   return (
     <Modal
       open
       onClose={onClose}
-      title="링크 삽입"
+      title={editing ? "링크 편집" : "링크 삽입"}
       footer={
         <>
+          {editing && (
+            <div className="left" style={{ display: "flex", gap: 8 }}>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => onConvertToCta(current())}
+              >
+                버튼으로 변환
+              </button>
+              <button type="button" className="btn ghost" onClick={onRemove}>
+                링크 제거
+              </button>
+            </div>
+          )}
           <button type="button" className="btn ghost" onClick={onClose}>취소</button>
           <button
             type="button"
             className="btn primary"
             disabled={!valid}
-            onClick={() => onSubmit({ text: text.trim(), href: href.trim(), newTab, nofollow })}
+            onClick={() => onSubmit(current())}
           >
-            삽입
+            {editing ? "저장" : "삽입"}
           </button>
         </>
       }
@@ -119,22 +173,34 @@ function LinkForm({
         />
       </div>
       <div className="field">
-        <label className="label">URL <span className="req">*</span></label>
+        <label className="label">
+          URL {!isInternal && <span className="req">*</span>}
+        </label>
         <input
           className="input mono"
           style={{ fontSize: "12.5px" }}
           placeholder="https://"
           value={href}
           onChange={(e) => setHref(e.target.value)}
+          readOnly={isInternal}
+          disabled={isInternal}
         />
+        {isInternal && (
+          <p className="hint" style={{ margin: "6px 0 0" }}>
+            내부 글 링크입니다. 주소는 글 슬러그로 고정되며, 표시 텍스트만 수정할 수 있습니다.
+          </p>
+        )}
       </div>
-      <div className="field" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <Checkbox checked={newTab} onChange={setNewTab} label="새 탭에서 열기" />
-        <Checkbox checked={nofollow} onChange={setNofollow} label="nofollow 추가" />
-        <p className="hint" style={{ margin: 0 }}>
-          광고·제휴·신뢰할 수 없는 외부 링크에는 nofollow를 권장합니다.
-        </p>
-      </div>
+      {/* 내부 링크는 SEO 상 nofollow·새 탭을 적용하지 않는다(rel/target 미부여) — 외부 링크만 노출. */}
+      {!isInternal && (
+        <div className="field" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <Checkbox checked={newTab} onChange={setNewTab} label="새 탭에서 열기" />
+          <Checkbox checked={nofollow} onChange={setNofollow} label="nofollow 추가" />
+          <p className="hint" style={{ margin: 0 }}>
+            광고·제휴·신뢰할 수 없는 외부 링크에는 nofollow를 권장합니다.
+          </p>
+        </div>
+      )}
     </Modal>
   );
 }
@@ -199,30 +265,39 @@ function CtaSegment<T extends string>({
 }
 
 export function CtaModal({
-  open,
+  state,
   onClose,
   onSubmit,
 }: {
-  open: boolean;
+  /** null 이면 닫힘. editing=true 면 기존 버튼 재편집(초기값 채움). */
+  state: CtaModalState | null;
   onClose: () => void;
   onSubmit: (v: CtaSubmit) => void;
 }) {
-  return open ? <CtaForm onClose={onClose} onSubmit={onSubmit} /> : null;
+  return state ? <CtaForm initial={state} onClose={onClose} onSubmit={onSubmit} /> : null;
+}
+
+/** CTA 모달 초기값 — 신규 삽입(editing=false) 또는 기존 버튼 재편집(editing=true). */
+export interface CtaModalState extends CtaSubmit {
+  editing: boolean;
 }
 
 function CtaForm({
+  initial,
   onClose,
   onSubmit,
 }: {
+  initial: CtaModalState;
   onClose: () => void;
   onSubmit: (v: CtaSubmit) => void;
 }) {
-  const [label, setLabel] = useState("자세히 보기");
-  const [href, setHref] = useState("https://");
-  const [color, setColor] = useState<CtaColor>("accent");
-  const [size, setSize] = useState<CtaSize>("md");
-  const [width, setWidth] = useState<CtaWidth>("auto");
-  const [nofollow, setNofollow] = useState(true); // 기본 ON(X-31 광고·제휴 권장, 링크와 동형).
+  const editing = initial.editing;
+  const [label, setLabel] = useState(initial.label);
+  const [href, setHref] = useState(initial.href || "https://");
+  const [color, setColor] = useState<CtaColor>(initial.color);
+  const [size, setSize] = useState<CtaSize>(initial.size);
+  const [width, setWidth] = useState<CtaWidth>(initial.width);
+  const [nofollow, setNofollow] = useState(initial.nofollow);
 
   const valid = label.trim() !== "" && href.trim() !== "" && href.trim() !== "https://";
 
@@ -230,7 +305,7 @@ function CtaForm({
     <Modal
       open
       onClose={onClose}
-      title="버튼(CTA) 삽입"
+      title={editing ? "버튼(CTA) 편집" : "버튼(CTA) 삽입"}
       footer={
         <>
           <button type="button" className="btn ghost" onClick={onClose}>취소</button>
@@ -240,7 +315,7 @@ function CtaForm({
             disabled={!valid}
             onClick={() => onSubmit({ label: label.trim(), href: href.trim(), color, size, width, nofollow })}
           >
-            삽입
+            {editing ? "저장" : "삽입"}
           </button>
         </>
       }

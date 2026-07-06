@@ -52,7 +52,15 @@ import {
   IconHeaderRow,
   IconHeaderCol,
 } from "./editor-icons";
-import { CtaBlock, EmbedBlock, CalloutBlock, toEmbedSrc } from "./nodes";
+import {
+  CtaBlock,
+  EmbedBlock,
+  CalloutBlock,
+  toEmbedSrc,
+  type CtaColor,
+  type CtaSize,
+  type CtaWidth,
+} from "./nodes";
 import { TableClean } from "./table-ext";
 import { Figure } from "./figure-ext";
 import { PostLink } from "./post-link";
@@ -61,7 +69,16 @@ import {
   PostLinkSuggestion,
   type PostLinkSuggestionController,
 } from "./post-link-suggestion";
-import { LinkModal, CtaModal, EmbedModal, RawHtmlModal, type CtaSubmit } from "./EditorModals";
+import {
+  LinkModal,
+  CtaModal,
+  EmbedModal,
+  RawHtmlModal,
+  type CtaSubmit,
+  type LinkSubmit,
+  type LinkModalState,
+  type CtaModalState,
+} from "./EditorModals";
 import {
   PostSearchModal,
   PostLinkPopup,
@@ -90,8 +107,9 @@ export interface BodyEditorProps {
 
 export function BodyEditor({ value, onChange, onMediaController }: BodyEditorProps) {
   const { toast } = useToast();
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [ctaOpen, setCtaOpen] = useState(false);
+  // 링크·CTA 모달은 상태 객체(null=닫힘)로 신규 삽입/기존 재편집을 함께 표현한다.
+  const [linkState, setLinkState] = useState<LinkModalState | null>(null);
+  const [ctaState, setCtaState] = useState<CtaModalState | null>(null);
   const [embedOpen, setEmbedOpen] = useState(false);
   // raw HTML 블록(M25) 삽입·편집 모달. 편집 모드 판정은 열 때 editor.isActive("rawHtml").
   const [rawHtmlOpen, setRawHtmlOpen] = useState(false);
@@ -269,47 +287,147 @@ export function BodyEditor({ value, onChange, onMediaController }: BodyEditorPro
     onMediaController?.(mediaController);
   }, [mediaController, onMediaController]);
 
-  // ── 링크 삽입 ───────────────────────────────────────────────
+  // ── 링크 모달 열기(툴바 🔗) — 캐럿이 링크 위면 편집 모드(현재 값 채움), 아니면 신규. ──
+  // 편집 모드에선 extendMarkRange 로 링크 전체를 선택해 저장·변환·제거의 대상 범위를 확정한다.
+  const openLinkModal = useCallback(() => {
+    if (!editor) return;
+    if (editor.isActive("link")) {
+      editor.chain().focus().extendMarkRange("link").run();
+      const attrs = editor.getAttributes("link");
+      const cls = (attrs.class as string | null) ?? "";
+      const rel = (attrs.rel as string | null) ?? "";
+      const isInternal =
+        cls.split(/\s+/).includes("post-link") || attrs.dataInternal != null;
+      const { from, to } = editor.state.selection;
+      setLinkState({
+        text: editor.state.doc.textBetween(from, to),
+        href: (attrs.href as string | null) ?? "",
+        newTab: attrs.target === "_blank",
+        nofollow: rel.split(/\s+/).includes("nofollow"),
+        isInternal,
+        editing: true,
+      });
+    } else {
+      const { from, to } = editor.state.selection;
+      setLinkState({
+        text: editor.state.doc.textBetween(from, to),
+        href: "",
+        newTab: true,
+        nofollow: true, // 기본 ON(X-31 광고·제휴 권장).
+        isInternal: false,
+        editing: false,
+      });
+    }
+  }, [editor]);
+
+  // ── 링크 삽입/편집 적용 ──────────────────────────────────────
+  // 선택 영역(신규=선택 텍스트 / 편집=extendMarkRange 로 확장된 링크 전체)을 텍스트+마크로 교체한다.
+  // 내부 글 링크(post-link)는 rel·target 없이 class·data-internal 을 보존(SEO — 내부링크 nofollow 부적절).
   const applyLink = useCallback(
-    (opts: { text: string; href: string; newTab: boolean; nofollow: boolean }) => {
+    (v: LinkSubmit) => {
       if (!editor) return;
-      const rel = ["noopener", "noreferrer", opts.nofollow ? "nofollow" : ""]
-        .filter(Boolean)
-        .join(" ");
-      const attrs = {
-        href: opts.href,
-        target: opts.newTab ? "_blank" : null,
-        rel,
-      };
-      const { from, to, empty } = editor.state.selection;
-      if (empty) {
-        // 선택이 없으면 표시 텍스트를 삽입한 뒤 그 범위에 링크를 입힌다.
-        const label = opts.text || opts.href;
-        editor
-          .chain()
-          .focus()
-          .insertContent(label)
-          .setTextSelection({ from, to: from + label.length })
-          .setLink(attrs)
-          .run();
-      } else {
-        editor.chain().focus().extendMarkRange("link").setLink(attrs).run();
-        if (opts.text) {
-          editor.chain().focus().insertContentAt({ from, to }, opts.text).run();
-        }
-      }
-      setLinkOpen(false);
+      const label = v.text || v.href;
+      const mark = v.isInternal
+        ? {
+            type: "link",
+            attrs: {
+              href: v.href,
+              class: "post-link",
+              dataInternal: "",
+              target: null,
+              rel: null,
+            },
+          }
+        : {
+            type: "link",
+            attrs: {
+              href: v.href,
+              class: null,
+              dataInternal: null,
+              target: v.newTab ? "_blank" : null,
+              rel: ["noopener", "noreferrer", v.nofollow ? "nofollow" : ""]
+                .filter(Boolean)
+                .join(" "),
+            },
+          };
+      editor
+        .chain()
+        .focus()
+        .insertContent({ type: "text", text: label, marks: [mark] })
+        .run();
+      setLinkState(null);
     },
     [editor],
   );
 
-  // ── CTA 버튼 삽입(프리셋 색·크기 포함, M19.6) ─────────────────
+  // ── 링크 제거(마크만 해제, 텍스트 보존) ──────────────────────
+  const removeLink = useCallback(() => {
+    editor?.chain().focus().extendMarkRange("link").unsetLink().run();
+    setLinkState(null);
+  }, [editor]);
+
+  // ── 링크 → CTA 버튼 변환 ─────────────────────────────────────
+  // 선택된 링크(extendMarkRange 로 확장됨)를 삭제하고 그 자리에 CTA 블록을 삽입한다.
+  // 내부 글 링크의 상대경로 href(/posts/{slug}) 는 살균 게이트 통과(a.btn·상대경로 허용).
+  const convertLinkToCta = useCallback(
+    (v: LinkSubmit) => {
+      if (!editor) return;
+      editor
+        .chain()
+        .focus()
+        .extendMarkRange("link")
+        .deleteSelection()
+        .setCtaBlock({
+          label: v.text || "자세히 보기",
+          href: v.href,
+          nofollow: v.isInternal ? false : v.nofollow,
+        })
+        .run();
+      setLinkState(null);
+      toast("버튼으로 변환되었습니다");
+    },
+    [editor, toast],
+  );
+
+  // ── CTA 모달 열기(툴바) — 캐럿이 CTA 노드면 편집 모드(현재 값 채움), 아니면 신규. ──
+  const openCtaModal = useCallback(() => {
+    if (!editor) return;
+    if (editor.isActive("ctaBlock")) {
+      const a = editor.getAttributes("ctaBlock");
+      setCtaState({
+        label: (a.label as string | undefined) ?? "자세히 보기",
+        href: (a.href as string | undefined) ?? "",
+        color: (a.color as CtaColor | undefined) ?? "accent",
+        size: (a.size as CtaSize | undefined) ?? "md",
+        width: (a.width as CtaWidth | undefined) ?? "auto",
+        nofollow: (a.nofollow as boolean | undefined) ?? true,
+        editing: true,
+      });
+    } else {
+      setCtaState({
+        label: "자세히 보기",
+        href: "",
+        color: "accent",
+        size: "md",
+        width: "auto",
+        nofollow: true,
+        editing: false,
+      });
+    }
+  }, [editor]);
+
+  // ── CTA 버튼 삽입/편집 적용(프리셋 색·크기 포함, M19.6) ────────
   const applyCta = useCallback(
     (v: CtaSubmit) => {
-      editor?.chain().focus().setCtaBlock(v).run();
-      setCtaOpen(false);
+      if (!editor) return;
+      if (ctaState?.editing) {
+        editor.chain().focus().updateCtaBlock(v).run();
+      } else {
+        editor.chain().focus().setCtaBlock(v).run();
+      }
+      setCtaState(null);
     },
-    [editor],
+    [editor, ctaState],
   );
 
   // ── 임베드 삽입(URL → 화이트리스트 embed src) ───────────────
@@ -383,11 +501,11 @@ export function BodyEditor({ value, onChange, onMediaController }: BodyEditorPro
     <div>
       <Toolbar
         editor={editor}
-        onLink={() => setLinkOpen(true)}
+        onLink={openLinkModal}
         onInsertPost={() => setSearchOpen(true)}
         onImage={() => setUploadOpen(true)}
         onLibrary={() => setLibraryTab("all")}
-        onCta={() => setCtaOpen(true)}
+        onCta={openCtaModal}
         onEmbed={() => setEmbedOpen(true)}
         onRawHtml={() => setRawHtmlOpen(true)}
       />
@@ -401,13 +519,11 @@ export function BodyEditor({ value, onChange, onMediaController }: BodyEditorPro
       <PostLinkPopup state={popup} keyHandlerRef={popupKeyRef} />
 
       <LinkModal
-        open={linkOpen}
-        onClose={() => setLinkOpen(false)}
-        defaultText={editor.state.doc.textBetween(
-          editor.state.selection.from,
-          editor.state.selection.to,
-        )}
+        state={linkState}
+        onClose={() => setLinkState(null)}
         onSubmit={applyLink}
+        onRemove={removeLink}
+        onConvertToCta={convertLinkToCta}
       />
 
       {/* M13 미디어 라이브러리 — 라이브러리·업로드·삭제 모달. */}
@@ -435,7 +551,7 @@ export function BodyEditor({ value, onChange, onMediaController }: BodyEditorPro
         onConfirm={confirmDelete}
       />
 
-      <CtaModal open={ctaOpen} onClose={() => setCtaOpen(false)} onSubmit={applyCta} />
+      <CtaModal state={ctaState} onClose={() => setCtaState(null)} onSubmit={applyCta} />
       <EmbedModal
         open={embedOpen}
         onClose={() => setEmbedOpen(false)}
@@ -559,7 +675,7 @@ function Toolbar({
         <IconTable />,
       )}
       <span className="tt-sep" />
-      {btn(false, "버튼(CTA)", onCta, <IconCta />)}
+      {btn(editor.isActive("ctaBlock"), "버튼(CTA)", onCta, <IconCta />)}
       {btn(false, "임베드", onEmbed, <IconEmbed />)}
       {btn(false, "콜아웃(제휴 고지)", () => editor.chain().focus().setCalloutBlock().run(), <IconCallout />)}
       {btn(
