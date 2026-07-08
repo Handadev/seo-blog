@@ -10,15 +10,21 @@ import {
 import "./globals.css";
 
 // Pretendard 셀프호스팅 — CDN 의존 없음. 빌드 시 번들되어 자체 도메인에서 서빙.
-// Variable 폰트라 weight 명시 불필요. font-display:swap, preload(기본 true).
-// 성능: woff2는 KS X 1001 상용 한글 2,350자 + 라틴/기호 서브셋(2MB→455KB, LCP 대역폭 경쟁 완화).
+// Variable 폰트라 weight 명시 불필요. font-display:swap.
+// 성능: woff2는 KS X 1001 상용 한글 2,350자 + 라틴/기호 서브셋(2MB→455KB).
+// preload=false — 이미 2,350자 서브셋된 455KB 폰트라 여기서 더 줄이면(글자 추가 서브셋)
+// 동적 콘텐츠 한글이 fallback 으로 깨지고, static weight 추출은 실사용 6단계(400~900)라 역효과.
+// 대신 preload 태그를 빼서 LCP 커버 이미지가 High priority 대역폭을 먼저 확보하게 한다
+// (모바일 Lighthouse: 폰트 preload 가 커버와 경쟁해 lcpLoadDelay ~2.8s 유발하던 원인).
+// font-display:swap + adjustFontFallback(기본 'Arial' size-adjust)로 늦은 로드에도 FCP·CLS 유지,
+// Pretendard 는 CSS 파싱 후 지연 로드돼 FOUT 창만 소폭 늘어난다.
 // KS X 1001 미포함 음절(똠·뷁 등)은 아래 fallback 시스템 폰트로 렌더.
 const pretendard = localFont({
   src: "./fonts/PretendardVariable.woff2",
   display: "swap",
   weight: "45 920",
   variable: "--font-pretendard",
-  preload: true,
+  preload: false,
   fallback: [
     "-apple-system",
     "BlinkMacSystemFont",
