@@ -26,7 +26,8 @@ for DB in $DB_NAMES; do
   OUT="${BACKUP_DIR}/${DB}_${STAMP}.dump"
 
   # --- 덤프 ---
-  if ! docker exec -t "$PG_CONTAINER" pg_dump -U "$DB_USER" -Fc "$DB" > "$OUT"; then
+  # NOTE: -t(pseudo-TTY) 금지 — 바이너리 -Fc 덤프에 CR(\r)이 주입돼 복원 불가 파일이 된다.
+  if ! docker exec "$PG_CONTAINER" pg_dump -U "$DB_USER" -Fc "$DB" > "$OUT"; then
     echo "[backup] FAILED: pg_dump error for db=$DB" >&2
     rm -f "$OUT"
     fail=1
