@@ -15,6 +15,15 @@ spring:
     url: ${R2DBC_URL:r2dbc:postgresql://localhost:5432/wowinfo}
     username: ${POSTGRES_USER:wowinfo}
     password: ${POSTGRES_PASSWORD:wowinfo}
+    # ── 커넥션 풀 (io.r2dbc:r2dbc-pool 은 starter-data-r2dbc 가 전이 포함 → 오토컨피그 활성) ──
+    # r2dbc-pool 1.0.2 는 sizeBetween(max(min-idle, initial-size), max-size) 로 floor 를 잡는다.
+    # min-idle(2) 이 실효되려면 initial-size 가 그보다 작아야 한다(max(2,2)=2). 부하 시 max-size(10)까지 확장.
+    # ⚠️ 백그라운드 eviction 은 min floor 를 지키지 않으므로 max-idle-time(기본 30m) 경과·무트래픽이면
+    # 유휴 커넥션은 0 까지 drain 된다. 유휴 후 첫 요청 1건이 floor(2)까지 재보충한다.
+    pool:
+      initial-size: ${R2DBC_POOL_INITIAL:2}
+      max-size: ${R2DBC_POOL_MAX:10}
+      min-idle: ${R2DBC_POOL_MIN_IDLE:2}
 
   # ── Flyway (JDBC 로 부팅 시 마이그레이션 실행 — R2DBC 는 마이그레이션 불가) ──
   flyway:
