@@ -76,8 +76,12 @@ Disallow: /search`;
 export function buildRobotsTxt(custom: string | null | undefined): string {
   const base = (custom ?? "").trim() || DEFAULT_ROBOTS_TXT;
   const lines = [base];
-  if (!/^\s*sitemap:/im.test(base)) {
+  // 일반 sitemap + 뉴스 sitemap 을 각각 보장(둘 다 색인 경로가 다름). 이미 명시된 URL 은 중복 추가하지 않는다.
+  if (!/^\s*sitemap:.*\/sitemap\.xml\s*$/im.test(base)) {
     lines.push(`Sitemap: ${SITE_URL}/sitemap.xml`);
+  }
+  if (!/^\s*sitemap:.*\/news-sitemap\.xml\s*$/im.test(base)) {
+    lines.push(`Sitemap: ${SITE_URL}/news-sitemap.xml`);
   }
   if (!/^\s*host:/im.test(base)) {
     lines.push(`Host: ${SITE_URL}`);
@@ -148,4 +152,12 @@ export function logoUrlOf(branding: PublicBranding): string {
 /** 절대 URL 헬퍼 — 경로(슬래시 시작)를 절대 URL 로. 한글 slug 는 호출측에서 encodeURIComponent. */
 export function absoluteUrl(path: string): string {
   return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/**
+ * 이미지 URL 절대화 — coverImage/ogImage 는 업로드 상대경로(/uploads/...)이거나 이미 절대 URL 일 수 있다.
+ * sitemap <image:image>·RSS media:content 처럼 절대 URL 이 요구되는 곳에서 공용으로 쓴다(jsonld articleImage 와 동일 규약).
+ */
+export function absoluteImageUrl(src: string): string {
+  return src.startsWith("http") ? src : absoluteUrl(src);
 }

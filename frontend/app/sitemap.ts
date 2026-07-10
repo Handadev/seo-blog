@@ -16,7 +16,7 @@
 import type { MetadataRoute } from "next";
 
 import { getCategories, getPosts } from "@/lib/api";
-import { SITE_URL } from "@/lib/site";
+import { SITE_URL, absoluteImageUrl } from "@/lib/site";
 import type { PostSummary } from "@/lib/types";
 
 /** 시간기반 재생성(초) — 발행 webhook purge(§6.2) 사이의 fallback. */
@@ -80,11 +80,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     };
   });
 
+  // 커버 이미지를 <image:image> 로 첨부 — Next 가 xmlns:image 네임스페이스를 자동 부여한다(이미지 검색 유입).
+  // coverImage 는 상대(/uploads/...)일 수 있어 절대화. 비어 있으면 images 생략.
   const postEntries: MetadataRoute.Sitemap = posts.map((p) => ({
     url: url(`/posts/${encodeURIComponent(p.slug)}`),
     lastModified: p.publishedAt,
     changeFrequency: "weekly" as const,
     priority: 0.8,
+    ...(p.coverImage ? { images: [absoluteImageUrl(p.coverImage)] } : {}),
   }));
 
   return [...staticEntries, ...categoryEntries, ...postEntries];
