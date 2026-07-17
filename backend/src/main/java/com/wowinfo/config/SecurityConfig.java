@@ -127,7 +127,9 @@ public class SecurityConfig {
                         .pathMatchers("/api/admin/media/gc", "/api/admin/media/gc/**")
                         .hasRole(SUPER_ADMIN)
                         .pathMatchers("/api/admin/users/**", "/api/admin/categories/**", "/api/admin/tags/**",
-                                "/api/admin/settings/**", "/api/admin/home-layout/**", "/api/admin/theme/**")
+                                "/api/admin/settings/**", "/api/admin/home-layout/**", "/api/admin/theme/**",
+                                // 조회수 통계(M26-D9) — 운영자 1인 전용 지표, EDITOR 미노출.
+                                "/api/admin/stats/**")
                         .hasRole(SUPER_ADMIN)
                         // ── EDITOR 이상: 글 CRUD·업로드·미디어 라이브러리(M13)·페이지/푸터(M20.3)·본인 계정 ──
                         .pathMatchers("/api/admin/posts/**", "/api/admin/upload/**",
