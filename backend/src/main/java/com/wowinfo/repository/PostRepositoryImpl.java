@@ -11,6 +11,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -240,23 +241,105 @@ public class PostRepositoryImpl implements PostRepositoryCustom {
     }
 
     @Override
-    public Mono<Long> incrementViewCounts(Map<Long, Long> deltas) {
-        if (deltas == null || deltas.isEmpty()) {
+    public Mono<Long> applyViewStats(Map<Long, Long> viewDeltas,
+                                     Map<PostSourceKey, Long> sourceDeltas,
+                                     Map<ReferrerKey, Long> referrerDeltas) {
+        if (isEmpty(viewDeltas) && isEmpty(sourceDeltas) && isEmpty(referrerDeltas)) {
             return Mono.just(0L);
         }
-        // 행별 UPDATE 를 순차(concatMap)로 실행 — 플러시 주기당 호출이라 건수가 작고, 단일 인스턴스 전제(D-5).
-        // 단일 reactive 트랜잭션으로 원자화한다(H-1): 트랜잭션 경계가 없으면 R2DBC 가 statement 마다
-        // auto-commit 해 중간 행 실패 시 앞선 행이 이미 커밋(→ 다음 주기 재반영=이중카운트)된다. 트랜잭션으로
-        // 묶으면 부분 실패가 전체 롤백돼 flush 의 subtract 건너뛰기(재시도)가 안전해진다.
-        Flux<Long> updates = Flux.fromIterable(deltas.entrySet())
-                .filter(e -> e.getValue() != null && e.getValue() != 0L)
+        // 문장별 순차(concatMap) 실행 — 플러시 주기당 1회라 건수가 작고, 단일 인스턴스 전제(D-5).
+        // 세 흐름을 concat 한 뒤 단일 reactive 트랜잭션으로 원자화한다(H-1, M26 §4.5): 트랜잭션 경계가
+        // 없으면 R2DBC 가 statement 마다 auto-commit 해 중간 실패 시 앞선 문장만 커밋되고, 호출자는 실패로
+        // 보아 전량 재시도한다(=이중 카운트). 셋을 한 트랜잭션에 묶어야 "실패 시 세 버퍼 모두 미차감" 재시도가
+        // 안전해지고 두 롤업의 합 일치(M26-D6)도 깨지지 않는다.
+        Flux<Long> writes = Flux.concat(
+                viewCountUpdates(viewDeltas),
+                postSourceUpserts(sourceDeltas),
+                referrerUpserts(referrerDeltas));
+        return writes.as(txOperator::transactional)
+                .reduce(0L, Long::sum);
+    }
+
+    /** {@code post.view_count += delta}. 삭제된 글은 0행 갱신으로 무해하게 지나간다. */
+    private Flux<Long> viewCountUpdates(Map<Long, Long> deltas) {
+        return positiveEntries(deltas)
                 .concatMap(e -> client.sql("UPDATE post SET view_count = view_count + :delta WHERE id = :id")
                         .bind("delta", e.getValue())
                         .bind("id", e.getKey())
                         .fetch()
                         .rowsUpdated());
-        return updates.as(txOperator::transactional)
-                .reduce(0L, Long::sum);
+    }
+
+    /**
+     * {@code post_source_daily} UPSERT — 같은 키가 이미 있으면 누적 가산.
+     * <p>
+     * {@code INSERT ... SELECT ... WHERE EXISTS} 형태인 이유: 이 테이블은 {@code post} 에 FK 를 갖고 있어,
+     * increment 이후 flush 이전에 글이 삭제되면 단순 VALUES INSERT 는 FK 위반으로 트랜잭션 전체를 영구히
+     * 실패시킨다(버퍼 미차감 → 매 주기 동일 실패 → 통계 반영 전면 정지). EXISTS 가스킷이 삭제된 글의 delta 를
+     * 조용히 버려 {@code view_count} UPDATE 의 0행 무시와 동일한 내성을 준다.
+     */
+    private Flux<Long> postSourceUpserts(Map<PostSourceKey, Long> deltas) {
+        return positiveEntries(deltas)
+                .concatMap(e -> client.sql("""
+                                INSERT INTO post_source_daily (day, post_id, source, views)
+                                SELECT :day, :postId, :source, :delta
+                                WHERE EXISTS (SELECT 1 FROM post WHERE id = :postId)
+                                ON CONFLICT (day, post_id, source)
+                                DO UPDATE SET views = post_source_daily.views + EXCLUDED.views
+                                """)
+                        .bind("day", e.getKey().day())
+                        .bind("postId", e.getKey().postId())
+                        .bind("source", e.getKey().source().name())
+                        .bind("delta", e.getValue())
+                        .fetch()
+                        .rowsUpdated());
+    }
+
+    /**
+     * {@code referrer_daily} UPSERT — 같은 키가 이미 있으면 누적 가산. FK 가 없어 EXISTS 가스킷이 불필요하다.
+     * <p>
+     * PK 가 {@code (day, host)} 라 {@code source} 는 충돌 시 갱신하지 않는다 — source 는 host 에 함수 종속
+     * (M26-D8)이라 같은 날 같은 호스트가 두 source 를 가질 수 없기 때문. 분류 규칙을 바꾼 당일에만 먼저 들어온
+     * source 가 유지되며, 이는 "과거 행의 source 는 옛 값을 유지"라는 M26-D8 의 수용 부작용과 같은 성질이다.
+     */
+    private Flux<Long> referrerUpserts(Map<ReferrerKey, Long> deltas) {
+        return positiveEntries(deltas)
+                .concatMap(e -> client.sql("""
+                                INSERT INTO referrer_daily (day, host, source, views)
+                                VALUES (:day, :host, :source, :delta)
+                                ON CONFLICT (day, host)
+                                DO UPDATE SET views = referrer_daily.views + EXCLUDED.views
+                                """)
+                        .bind("day", e.getKey().day())
+                        .bind("host", e.getKey().host())
+                        .bind("source", e.getKey().source().name())
+                        .bind("delta", e.getValue())
+                        .fetch()
+                        .rowsUpdated());
+    }
+
+    @Override
+    public Flux<String> findReferrerHosts(LocalDate day) {
+        // 상한은 잔여 범주(REFERRAL)에만 적용되므로 SEARCH·SOCIAL 행과 (other) 버킷 자신은 제외한다.
+        return client.sql("""
+                        SELECT host FROM referrer_daily
+                        WHERE day = :day AND source = 'REFERRAL' AND host <> '(other)'
+                        """)
+                .bind("day", day)
+                .map((row, meta) -> row.get("host", String.class))
+                .all();
+    }
+
+    private static boolean isEmpty(Map<?, ?> map) {
+        return map == null || map.isEmpty();
+    }
+
+    /** null·0 delta 를 걸러낸 엔트리 스트림 — 빈 맵이면 빈 Flux(문장 미발행). */
+    private static <K> Flux<Map.Entry<K, Long>> positiveEntries(Map<K, Long> deltas) {
+        return isEmpty(deltas)
+                ? Flux.empty()
+                : Flux.fromIterable(deltas.entrySet())
+                        .filter(e -> e.getValue() != null && e.getValue() != 0L);
     }
 
     private void appendSearchJoinsAndWhere(StringBuilder sql, SearchQuery q) {

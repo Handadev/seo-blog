@@ -1,6 +1,8 @@
 package com.wowinfo.web;
 
 import com.wowinfo.service.PostService;
+import com.wowinfo.service.referrer.Referrer;
+import com.wowinfo.service.referrer.ReferrerClassifier;
 import com.wowinfo.web.dto.ContentResponse;
 import com.wowinfo.web.dto.PageResponse;
 import com.wowinfo.web.dto.PostDetail;
@@ -38,9 +40,11 @@ public class PostController {
     private static final Duration VIEW_DEBOUNCE = Duration.ofHours(6);
 
     private final PostService postService;
+    private final ReferrerClassifier referrerClassifier;
 
-    public PostController(PostService postService) {
+    public PostController(PostService postService, ReferrerClassifier referrerClassifier) {
         this.postService = postService;
+        this.referrerClassifier = referrerClassifier;
     }
 
     /**
@@ -93,9 +97,17 @@ public class PostController {
      * slug → PUBLISHED 글(없으면 404 POST_NOT_FOUND). 동일 방문자 디바운스: 디바운스 쿠키가 이미 있으면
      * 증가 없이 현재 표시값만 200 으로 반환하고, 없으면 +1 한 뒤 쿠키를 심는다. 응답은 항상 no-store.
      * 실제 DB UPDATE 는 카운팅 서비스 플러시 주기에만 발생한다(hot row 회피).
+     *
+     * @param ref 유입 출처(M26 §8-A) — 클라이언트가 {@code document.referrer} 를 읽어 명시 전송한 값.
+     *            <b>{@code Referer} 헤더를 읽으면 안 된다</b>: 이 요청은 글 페이지가 <b>이미 로드된 뒤</b>
+     *            나가므로 브라우저가 싣는 {@code Referer} 는 사용자가 타고 온 출처가 아니라 우리 글 URL 이다
+     *            → 전 유입이 {@code (internal)} 로 기록돼 데이터가 통째로 쓰레기가 된다. {@code document.referrer}
+     *            만이 "이 문서에 도달하기 전 페이지"를 준다. 대신 클라이언트가 보내는 값이라 위조 가능하므로
+     *            분류기가 정규화·검증·카디널리티 상한으로 봉쇄한다(§4.3).
      */
     @PostMapping("/{slug}/view")
     public Mono<ResponseEntity<PostViewResponse>> recordView(@PathVariable String slug,
+                                                             @RequestParam(required = false) String ref,
                                                              ServerWebExchange exchange) {
         String cookieName = viewCookieName(slug);
         boolean debounced = exchange.getRequest().getCookies().containsKey(cookieName);
@@ -104,7 +116,9 @@ public class PostController {
             // 신규 방문자 → 디바운스 마커 쿠키를 응답에 추가(addCookie 로 정식 Set-Cookie 발행).
             exchange.getResponse().addCookie(debounceCookie(cookieName));
         }
-        return postService.recordView(slug, debounced)
+        // 디바운스된 요청은 increment 를 타지 않으므로 분류 비용도 아낀다(C-4).
+        Referrer referrer = debounced ? null : referrerClassifier.classify(ref);
+        return postService.recordView(slug, debounced, referrer)
                 .map(body -> ResponseEntity.ok()
                         .cacheControl(CacheControlHeaders.NO_STORE)
                         .body(body));
