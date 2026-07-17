@@ -118,7 +118,7 @@ D-1(파생 가능한 롤업을 만들지 않는다)과 동일 논리. 저장 시
 
 ### M26-D6. 내부 유입은 `(internal)` 버킷으로 기록 — **권장**
 자기 도메인 referrer(사이트 내 이동)를 버리지 않고 `(internal)`로 기록한다.
-**근거:** 외부/내부 유입 비율 자체가 정보. 버리면 "유입 합계 ≠ 조회수"가 되어 검증이 어려워진다. 기록하면 `sum(referrer_daily.views) == sum(post_view_daily.views)`가 성립해 **정합성 자체 검증이 가능**하다.
+**근거:** 외부/내부 유입 비율 자체가 정보. 버리면 "유입 합계 ≠ 조회수"가 되어 검증이 어려워진다. 기록하면 `sum(referrer_daily.views) == sum(post_source_daily.views)`가 성립해 **정합성 자체 검증이 가능**하다(단, 글 삭제가 없는 기간에 한해 — §M-2 주의 참조).
 
 ### M26-D7. 글 삭제 시 통계 CASCADE — **권장**
 `ON DELETE CASCADE`. 글이 없으면 통계를 표시할 방법이 없고, 고아 행만 남는다.
@@ -182,8 +182,10 @@ CREATE TABLE referrer_daily (
 );
 ```
 
-> **정합성 자체 검증(M26-D6):** 같은 날 `SUM(post_source_daily.views) == SUM(referrer_daily.views)` 가 성립한다.
-> `(internal)` 을 버리지 않고 기록하는 이유이며, 통합 테스트의 회귀 가드로 사용한다.
+> **정합성 자체 검증(M26-D6):** 같은 날 `SUM(post_source_daily.views) == SUM(referrer_daily.views)` 가 성립한다 — **글 삭제가 없는 기간에 한해**.
+> `(internal)` 을 버리지 않고 기록하는 이유이며, 삭제 없는 시나리오의 회귀 가드로 사용한다.
+>
+> ⚠️ **글 삭제가 섞이면 등식이 깨진다**(둘 다 의도된 동작): ① 반영 시 `post_source_daily` 는 EXISTS 가스킷으로 삭제된 글의 delta 를 버리지만(FK 위반→플러시 영구 정지 방지) `referrer_daily` 는 FK 가 없어 그대로 들어간다. ② 글 삭제 시 `post_source_daily` 만 CASCADE 로 사라지고 `referrer_daily`(post_id 없음)는 남는다. 운영 검증 쿼리로 쓸 때 정상 삭제 후 불일치를 버그로 오인하지 말 것.
 
 > **인덱스 함정:** `post_source_daily` PK가 `day` 선두라 "이 글의 추이"(`WHERE post_id = ?`)는 PK를 못 탄다. `post_source_daily_post_idx` 필수.
 
@@ -316,7 +318,14 @@ ON CONFLICT (day, post_id, host) DO UPDATE SET views = referrer_daily.views + EX
 | `GET /api/admin/stats/timeseries?from&to&granularity=day\|week\|month` | 총계 추이 |
 | `GET /api/admin/stats/posts?from&to&page&size` | 글별 랭킹(기간) |
 | `GET /api/admin/stats/posts/{id}?from&to&granularity` | 개별 글 추이 |
-| `GET /api/admin/stats/referrers?from&to[&postId]` | 유입 사이트(전체 또는 글별) |
+| `GET /api/admin/stats/referrers?from&to&includeInternal=false` | 유입 사이트(사이트 전체) |
+
+> **`postId` 파라미터 없음** (v0.2 정정): 초안에는 `[&postId]` 가 있었으나 하이브리드 확정(M26-D2)으로
+> `referrer_daily` 에서 `post_id` 를 제거했다 — 호스트×글 교차는 의도적으로 포기한 데이터라 구현이 **불가능**하다.
+> 글별 유입은 `GET /stats/posts/{id}` 의 `sources`(성격 5종)로 답한다.
+
+> **`includeInternal=false`(기본) 응답에서 `INTERNAL` 은 키 자체가 없다**(0 이 아니라 부재).
+> "제외"는 "세지 않음"이지 "0"이 아니다 — 0 을 넣으면 거짓 정보가 된다. `hosts` 의 `(internal)` 행도 동일.
 
 핵심 쿼리:
 ```sql
@@ -364,7 +373,7 @@ GROUP BY p.id, p.title, p.slug ORDER BY views DESC LIMIT :size OFFSET :offset;
 | 단위 | `InMemoryCountingService` — 고정 `Clock`으로 KST 경계(23:59:58 → 전날 귀속), 두 버퍼 동시 증가, flush 실패 시 **둘 다** 미차감 재시도, snapshot~subtract 사이 증가분 보존 |
 | 통합 | `applyViewStats` 원자성 — 중간 실패 시 `post.view_count`·롤업 **전부** 롤백 |
 | 통합 | UPSERT 누적 정확성(같은 키 반복 flush → 합산) |
-| 통합 | 정합성: `sum(referrer_daily.views) == sum(post_view_daily.views)` (M26-D6 덕에 성립) |
+| 통합 | 정합성: `sum(post_source_daily.views) == sum(referrer_daily.views)` (M26-D6, **삭제 없는 시나리오에서만**) |
 | 통합 | 통계 API 권한 403 매트릭스 · 기간 상한 · granularity 화이트리스트 |
 | 통합 | 글 삭제 → CASCADE 확인 |
 
@@ -394,7 +403,7 @@ GROUP BY p.id, p.title, p.slug ORDER BY views DESC LIMIT :size OFFSET :offset;
 **(A) 클라이언트가 `document.referrer`를 명시 전송** — 브라우저의 `document.referrer`는 "이 문서에 도달하기 전 페이지"로, 우리가 원하는 바로 그 값이다. `ViewCount.tsx`에서 읽어 요청에 실어 보낸다(쿼리 파라미터 또는 JSON 바디).
 - 장점: 정확. 구현 단순. SSR/ISR 캐시와 무관.
 - 단점: 클라이언트가 보내는 값이라 **위조 가능** → §4.3 정규화·상한이 더욱 필수. 다만 위조해도 얻는 게 없고(통계 오염뿐), 상한으로 피해가 봉쇄된다.
-- 주의: Next.js 클라이언트 라우팅으로 글→글 이동 시 `document.referrer`가 최초 진입 페이지로 고정될 수 있음 → 내부 이동 판정에 영향. `(internal)` 버킷이라 실害는 작다.
+- ⚠️ **함정(H-1, 구현 시 반드시 처리)**: `document.referrer`는 Document 속성이라 Next.js App Router의 클라이언트 사이드 이동(`next/link`)에서는 **갱신되지 않는다**. 최초 진입값을 그대로 재사용하면 내부 이동이 `(internal)`로 가는 게 **아니라** 최초 외부 출처(예: 구글 SEARCH)로 **잘못 귀속**된다 → INTERNAL≈0, 첫 유입원이 세션 페이지뷰 수만큼 부풀려짐. 실害는 작지 않다. **해결**: 문서당 최초 1회만 `document.referrer`를 소비하고(모듈 스코프 플래그, 하드 로드마다 리셋), 이후 조회는 `window.location.origin`을 보내 백엔드가 `(internal)`로 분류하게 한다. 본문 내부 링크(M10 post-link)는 하드 내비게이션이라 이 경로와 무관하게 정상 `(internal)`.
 
 **(B) 서버가 페이지 요청의 `Referer`를 잡아 전달** — 글 상세 SSR 시점에 헤더를 읽어 클라이언트로 내려보낸 뒤 view 요청에 동봉.
 - 장점: 서버 헤더라 상대적으로 신뢰도 높음.

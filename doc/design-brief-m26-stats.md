@@ -24,6 +24,14 @@
 
 디자인은 아래 구조를 그대로 소비한다. 값은 예시.
 
+> **퍼센트 값(`share`·`searchShare`·`deltaPct`)은 소수 2자리 정밀도로 온다** (예: `37.3`, `0.02`, `82.75`).
+> 표시 자릿수는 **프론트에서 정한다** — 예시가 1자리로 보이는 건 트레일링 0 이 생략된 것뿐이다.
+> 화면에서 자릿수를 고정하려면 `toFixed(1)` 등으로 표시 레이어에서 처리할 것. 합이 100.0% 가 안 될 수 있다.
+>
+> **`deltaPct` 는 `null` 일 수 있다** — 이전 기간이 0 인데 이번 기간에 조회가 있으면 증가율이 정의되지 않는다
+> (0 에서의 증가 = 무한대). `null` 일 때 `0%` 나 `∞` 로 그리지 말고 **증감 배지를 숨기거나 "비교 불가"** 로 표시할 것.
+> 둘 다 0 이면 `0.0` 이 온다(변화 없음). 집계 시작 직후에는 이 상태가 흔하다.
+
 ### 1.1 요약 `GET /api/admin/stats/summary?from&to`
 ```json
 {
@@ -91,9 +99,11 @@
 ```
 
 ### 1.5 유입 사이트 `GET /api/admin/stats/referrers?from&to&includeInternal=false`
+
+**`includeInternal=false` (기본)** — 내부 이동을 **제외**한 응답. `INTERNAL` 은 **키 자체가 없다**(0 이 아니라 부재). `hosts` 에도 `(internal)` 행이 없다.
 ```json
 {
-  "sources": { "SEARCH": 30000, "SOCIAL": 2000, "REFERRAL": 5000, "DIRECT": 11000, "INTERNAL": 213 },
+  "sources": { "SEARCH": 30000, "SOCIAL": 2000, "REFERRAL": 5000, "DIRECT": 11000 },
   "hosts": [
     { "host": "search.naver.com", "source": "SEARCH",   "views": 18000, "share": 37.3 },
     { "host": "google.com",       "source": "SEARCH",   "views": 12000, "share": 24.9 },
@@ -104,6 +114,16 @@
   ]
 }
 ```
+
+**`includeInternal=true`** — 5종이 모두 나온다(해당 값이 없으면 `0`). `hosts` 에 `(internal)` 행이 추가된다.
+```json
+{
+  "sources": { "SEARCH": 30000, "SOCIAL": 2000, "REFERRAL": 5000, "DIRECT": 11000, "INTERNAL": 213 },
+  "hosts": [ { "host": "(internal)", "source": "INTERNAL", "views": 213, "share": 0.4 } ]
+}
+```
+
+> **차트 구현 주의**: `sources` 키 개수가 토글에 따라 **4개 ↔ 5개로 변한다.** 5칸 고정 슬롯을 가정하고 `sources.INTERNAL` 을 직접 읽으면 기본 상태에서 `undefined` → `NaN` 이 된다. **응답에 있는 키만 렌더**하도록 만들 것. 이게 의도된 계약이다 — 제외는 "0" 이 아니라 "세지 않음" 이므로 0 을 넣으면 거짓말이 된다.
 
 ### 1.6 `source` 5종의 의미 (UI 문구에 그대로 반영)
 
