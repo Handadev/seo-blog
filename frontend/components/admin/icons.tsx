@@ -101,6 +101,9 @@ export const IconAlert = (p: IconProps) => (
 export const IconBarChart = (p: IconProps) => (
   <Svg {...p}><path d="M12 20V10M18 20V4M6 20v-4" /></Svg>
 );
+export const IconLineChart = (p: IconProps) => (
+  <Svg {...p}><path d="M3 3v18h18" /><path d="M7 15l3-4 3 3 4-6" /></Svg>
+);
 export const IconExternal = (p: IconProps) => (
   <Svg {...p}><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3" /></Svg>
 );
