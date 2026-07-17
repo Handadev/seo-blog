@@ -19,6 +19,7 @@ import {
   IconPalette,
   IconSettings,
   IconImage,
+  IconLineChart,
 } from "./icons";
 
 export interface NavItem {
@@ -68,6 +69,12 @@ export const NAV_GROUPS: NavGroup[] = [
         matchPrefix: true,
       },
       { href: "/admin/tags", label: "태그", icon: <IconTag />, matchPrefix: true },
+      {
+        href: "/admin/stats",
+        label: "통계",
+        icon: <IconLineChart />,
+        matchPrefix: true,
+      },
       { href: "/admin/users", label: "계정", icon: <IconUsers />, matchPrefix: true },
       {
         href: "/admin/pages",

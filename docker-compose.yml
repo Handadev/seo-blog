@@ -46,6 +46,10 @@ services:
       SPRING_R2DBC_PASSWORD: ${POSTGRES_PASSWORD}
       SPRING_FLYWAY_URL:     jdbc:postgresql://${DB_HOST:-shared-pg}:5432/${POSTGRES_DB}  # Flyway 는 JDBC 로 부팅 시 실행(data-model §9)
       SPRING_PROFILES_ACTIVE: prod
+      # 프론트와 같은 SITE_URL 을 백엔드에도 주입(M26) — 자기도메인 판정으로 유입을 INTERNAL 로 분류한다.
+      # 브랜드별 .env 의 SITE_URL 하나로 프론트(메타·sitemap)와 백엔드(유입 분류) 도메인이 함께 정해진다.
+      # 미주입 시 자기 유입이 전부 REFERRAL 로 잡힌다(오분류가 통계에 드러남).
+      SITE_URL:          ${SITE_URL}
       JWT_PRIVATE_KEY:   ${JWT_PRIVATE_KEY}     # RS256/EdDSA 비대칭 서명(security S-3)
       JWT_PUBLIC_KEY:    ${JWT_PUBLIC_KEY}
       OTP_ENC_KEY:       ${OTP_ENC_KEY}         # otp_secret AES-GCM 암호화(X-10)

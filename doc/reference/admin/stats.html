@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>통계 — 와우인포 Admin</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<link rel="stylesheet" href="assets/admin.css">
+<style>
+/* ===== 통계 페이지 ===== */
+:root{
+  --src-search: var(--accent);
+  --src-social: var(--it);
+  --src-referral: var(--auto);
+  --src-direct: var(--neutral);
+  --src-internal: var(--ok);
+}
+a{color:inherit}a:hover{color:var(--accent-strong)}
+
+/* 컨트롤 바 */
+.stat-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:32px}
+.stat-controls .cg{display:flex;align-items:center;gap:8px}
+.stat-controls .cg-label{font-size:12px;font-weight:700;color:var(--text-faint)}
+.custom-range{display:none;position:relative;align-items:center;gap:8px}
+.custom-range input[type=date]{height:38px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:var(--radius-sm);padding:0 10px;font-family:inherit;font-size:13px;color-scheme:light}
+html[data-theme=dark] .custom-range input[type=date]{color-scheme:dark}
+.custom-range .tilde{color:var(--text-faint)}
+.cd-err{display:none;position:absolute;top:calc(100% + 4px);left:0;white-space:nowrap;font-size:12px;color:var(--danger);font-weight:600}
+.ctl-spacer{flex:1}
+
+/* seg (기간/단위) — admin seg 재사용 스타일 확장 */
+.seg.pill button[disabled]{opacity:.4;cursor:not-allowed}
+
+/* ⓘ 아이콘 + 팝오버 */
+.info-ic{position:relative;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;color:var(--text-faint);cursor:pointer;vertical-align:-2px}
+.info-ic:hover{color:var(--accent-strong)}
+.info-ic svg{width:15px;height:15px}
+.info-pop{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);z-index:80;width:270px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-lg);padding:11px 13px;font-size:12px;line-height:1.6;font-weight:500;color:var(--text-muted);text-align:left;white-space:normal;display:none;letter-spacing:-0.01em}
+.info-pop.open{display:block}
+.info-pop.align-right{left:auto;right:-4px;transform:none}
+.info-pop b{color:var(--text);font-weight:700}
+.info-ic:hover .info-pop{display:block}
+
+/* 인라인 배너 */
+.stat-inline-banner{display:flex;align-items:flex-start;gap:9px;padding:11px 14px;margin-bottom:16px;border-radius:var(--radius-sm);background:color-mix(in oklch,var(--info) 10%,var(--surface));border:1px solid color-mix(in oklch,var(--info) 30%,var(--border));font-size:12.5px;line-height:1.55;color:var(--text-muted);font-weight:500}
+.stat-inline-banner svg{width:16px;height:16px;color:var(--info);flex-shrink:0;margin-top:1px}
+.stat-inline-banner b{color:var(--text);font-weight:700}
+
+/* 요약 카드 확장 */
+.stat .num{margin-top:10px}
+.delta-wrap{margin-top:7px}
+.delta-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:2px 8px;border-radius:100px;font-variant-numeric:tabular-nums}
+.delta-badge .dcmp{font-weight:600;color:var(--text-faint);margin-left:1px}
+.delta-badge.up{color:var(--ok);background:var(--ok-soft)}
+.delta-badge.down{color:var(--danger);background:var(--danger-soft)}
+.delta-badge.flat{color:var(--text-muted);background:var(--surface-3)}
+.delta-badge.up .dcmp,.delta-badge.down .dcmp{color:inherit;opacity:.7}
+.stat .lbl .info-ic{margin-left:1px}
+
+/* 추이 차트 */
+.chart-legend{margin-left:auto;display:flex;gap:14px}
+.chart-legend .lg{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text-muted)}
+.chart-legend .ln{width:16px;height:0;border-top:2.5px solid var(--accent);border-radius:2px}
+.chart-legend .ln.prev{border-top-style:dashed;border-color:var(--text-faint)}
+.chart-wrap{position:relative}
+.linechart{width:100%;height:320px;display:block;overflow:visible}
+.linechart .grid-l{stroke:var(--border);stroke-width:1}
+.linechart .ax-y{fill:var(--text-faint);font-size:12px;text-anchor:end;font-variant-numeric:tabular-nums}
+.linechart .ax-x{fill:var(--text-faint);font-size:12px;text-anchor:middle}
+.linechart .line-cur{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.linechart .line-prev{fill:none;stroke:var(--text-faint);stroke-width:2;stroke-dasharray:5 5;opacity:.7;stroke-linejoin:round}
+.linechart .area{fill:color-mix(in oklch,var(--accent) 12%,transparent);stroke:none}
+.linechart .pt{fill:var(--accent);stroke:var(--surface);stroke-width:2}
+.linechart .hover-x{stroke:var(--border-strong);stroke-width:1;stroke-dasharray:3 3}
+.chart-tip{position:absolute;display:none;z-index:20;background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--radius-sm);box-shadow:var(--shadow-lg);padding:9px 11px;pointer-events:none;min-width:120px}
+.chart-tip .tip-date{font-size:11.5px;color:var(--text-faint);font-weight:600;margin-bottom:3px}
+.chart-tip .tip-val{font-size:19px;font-weight:800;letter-spacing:-0.02em;font-variant-numeric:tabular-nums}
+.chart-tip .tip-val span{font-size:12px;font-weight:600;color:var(--text-faint);margin-left:2px}
+.chart-tip .tip-cmp{display:block;font-size:11.5px;font-weight:700;margin-top:4px}
+.chart-tip .tip-cmp.up{color:var(--ok)}
+.chart-tip .tip-cmp.down{color:var(--danger)}
+.chart-tip .tip-cmp.flat{color:var(--text-faint);font-weight:600}
+
+/* 유입 2단 */
+.influx-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:20px;align-items:start;margin-top:20px}
+.incl-toggle{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--text-muted);cursor:pointer;user-select:none}
+.incl-toggle:hover{color:var(--text)}
+
+/* 호스트 막대 목록 */
+.host-list{display:flex;flex-direction:column}
+.host-row{display:grid;grid-template-columns:minmax(0,1fr) auto 120px 66px 52px;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--border)}
+.host-row:first-child{border-top:none}
+.host-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px}
+.host-name.bracket{font-style:italic;color:var(--text-faint);font-weight:500}
+.src-badge{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:100px;white-space:nowrap;color:var(--c);background:color-mix(in oklch,var(--c) 13%,transparent)}
+.host-bar{height:7px;border-radius:100px;background:var(--surface-3);overflow:hidden}
+.host-bar i{display:block;height:100%;border-radius:100px}
+.host-v{font-size:13px;font-weight:600;text-align:right}
+.host-s{font-size:12px;color:var(--text-faint);text-align:right}
+.host-more{margin-top:14px;width:100%}
+
+/* 도넛 */
+.donut-wrap{display:flex;flex-direction:column;align-items:center;gap:20px}
+.donut-ring{position:relative;width:180px;height:180px;flex-shrink:0}
+.donut-ring svg{width:100%;height:100%}
+.donut-ring .dseg{transition:stroke-width .14s}
+.donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.donut-center b{font-size:26px;font-weight:800;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;line-height:1}
+.donut-center span{font-size:11.5px;color:var(--text-faint);font-weight:600;margin-top:4px}
+.donut-legend{width:100%;display:flex;flex-direction:column;gap:2px}
+.lg-row,.dr-src-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:9px;padding:6px 4px;border-radius:6px}
+.lg-row:hover{background:var(--surface-2)}
+.lg-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.lg-lbl{font-size:13px;font-weight:600}
+.lg-v{font-size:13px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.lg-p{font-size:12px;color:var(--text-faint);text-align:right;font-variant-numeric:tabular-nums;min-width:44px}
+
+/* 글별 테이블 */
+.stats-tbl .rank-col{width:52px;text-align:center;color:var(--text-faint);font-weight:700}
+.stats-tbl thead .rank-col{text-align:center}
+.stats-tbl .title-cell{max-width:none}
+.stats-tbl .title-cell .sub{margin-top:5px}
+.stats-tbl .share-col{width:76px}
+.stats-tbl .src-col{width:190px}
+.stats-tbl tbody tr{cursor:pointer}
+.stats-tbl th.sortable .arr{opacity:.35}
+.stats-tbl th.sortable .arr.on{opacity:1;color:var(--accent-strong)}
+.stack{display:flex;height:16px;border-radius:4px;overflow:hidden;background:var(--surface-3);width:100%}
+.stack i{height:100%;transition:filter .12s}
+.stack i:hover{filter:brightness(1.12)}
+.stack.sm{height:10px}
+.stack.lg{height:22px;border-radius:6px;margin-bottom:12px}
+.stack-tip{position:fixed;display:none;z-index:300;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-lg);padding:6px 10px;font-size:12px;font-weight:600;color:var(--text);pointer-events:none}
+.stack-tip .st-dot{width:9px;height:9px;border-radius:3px}
+.stack-tip b{font-variant-numeric:tabular-nums}
+
+/* 모바일 카드 리스트 */
+.post-cards{display:flex;flex-direction:column}
+.pcard{padding:14px 16px;border-bottom:1px solid var(--border);cursor:pointer}
+.pcard:last-child{border-bottom:none}
+.pcard:active{background:var(--surface-2)}
+.pc-top{display:flex;gap:9px;align-items:baseline}
+.pc-top .rank-num{font-size:13px}
+.pc-title{font-size:14px;font-weight:600;text-wrap:pretty;line-height:1.4}
+.pc-meta{display:flex;align-items:center;gap:8px;margin:9px 0}
+.pc-v{font-size:13px;font-weight:700;margin-left:auto;font-variant-numeric:tabular-nums}
+.pc-s{font-size:12px}
+
+/* 미니 빈 상태 */
+.mini-empty{text-align:center;padding:40px 16px;color:var(--text-faint)}
+.mini-empty svg{width:34px;height:34px;opacity:.5;margin-bottom:10px}
+.mini-empty .me-t{font-size:14px;font-weight:700;color:var(--text-muted)}
+.mini-empty .me-s{font-size:12.5px;margin-top:4px}
+
+/* ===== 글 상세 드로어 (§3) ===== */
+.stat-drawer-ov{position:fixed;inset:0;z-index:100;background:oklch(0.2 0.02 60 / 0.42);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .18s}
+.stat-drawer-ov.open{opacity:1;pointer-events:auto}
+.stat-drawer{position:fixed;top:0;right:0;height:100%;width:460px;max-width:94vw;z-index:101;background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow-lg);transform:translateX(100%);transition:transform .24s cubic-bezier(.4,0,.2,1);display:flex;flex-direction:column}
+.stat-drawer.open{transform:none}
+.dr-head{display:flex;align-items:flex-start;gap:12px;padding:18px 20px;border-bottom:1px solid var(--border)}
+.dr-head .dr-htext{min-width:0;flex:1}
+.dr-head h3{font-size:15.5px;line-height:1.4;text-wrap:pretty}
+.dr-head .dr-meta{display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12px;color:var(--text-faint);flex-wrap:wrap}
+.dr-head .dr-close{margin-left:0;flex-shrink:0}
+.dr-dot{opacity:.5}
+.dr-body{padding:20px;overflow-y:auto;flex:1}
+.dr-sum{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:22px}
+.dr-kpi{border:1px solid var(--border);border-radius:var(--radius-sm);padding:13px 15px;background:var(--surface-2)}
+.dr-kpi span{font-size:12px;font-weight:600;color:var(--text-faint)}
+.dr-kpi b{display:block;font-size:24px;font-weight:800;letter-spacing:-0.03em;margin-top:5px;font-variant-numeric:tabular-nums}
+.dr-sec{margin-bottom:22px}
+.dr-sec>label{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--text-faint);margin-bottom:11px}
+.dr-sec>label em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--text-muted);font-weight:600;font-size:11.5px;background:var(--surface-3);padding:1px 7px;border-radius:100px}
+.dr-chart{width:100%;height:130px;display:block}
+.dr-chart .line-cur{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.dr-chart .area{fill:color-mix(in oklch,var(--accent) 13%,transparent);stroke:none}
+.dr-chart-empty{height:120px;display:grid;place-items:center;color:var(--text-faint);font-size:12.5px;border:1px dashed var(--border);border-radius:var(--radius-sm)}
+.dr-src-list{margin-top:12px;display:flex;flex-direction:column;gap:1px}
+.dr-foot{display:flex;gap:8px;padding:14px 20px;border-top:1px solid var(--border)}
+.dr-foot .btn{flex:1}
+
+/* ===== 반응형 ===== */
+@media (max-width:1100px){
+  .influx-grid{grid-template-columns:1fr}
+  .donut-wrap{flex-direction:row;align-items:center;gap:28px}
+  .donut-legend{max-width:340px}
+}
+@media (max-width:720px){
+  .host-row{grid-template-columns:minmax(0,1fr) 60px 46px;gap:8px}
+  .host-row .src-badge,.host-row .host-bar{display:none}
+  .stat-controls{gap:10px}
+}
+@media (max-width:640px){
+  .donut-wrap{flex-direction:column}
+  .chart-legend{gap:10px}
+  .stat-drawer{width:100%;max-width:100%}
+  .dr-sum{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="sb-brand"><span class="mark">W</span><div class="sub-wrap"><div class="name">와우<b>인포</b></div><div class="sub">ADMIN</div></div></div>
+    <nav class="sb-nav">
+      <a class="sb-link" href="dashboard.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>대시보드</span></a>
+      <a class="sb-link" href="posts.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h9l5 5v13a0 0 0 0 1 0 0H5a0 0 0 0 1 0 0z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></svg><span>글 목록</span></a>
+      <a class="sb-newpost" href="editor.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg><span>새 글 작성</span></a>
+      <div class="sb-group-label">관리</div>
+      <a class="sb-link active" href="stats.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l3-4 3 3 4-6"/></svg><span>통계</span></a>
+      <a class="sb-link" href="media-library.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.7"/><path d="M21 15l-5-5L5 21"/></svg><span>미디어</span></a>
+      <a class="sb-link" href="home-builder.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></svg><span>홈 구성</span></a>
+      <a class="sb-link" href="theme.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r="1.4"/><circle cx="17.5" cy="10.5" r="1.4"/><circle cx="8.5" cy="7.5" r="1.4"/><circle cx="6.5" cy="12.5" r="1.4"/><path d="M12 2a10 10 0 0 0 0 20 2.4 2.4 0 0 0 2-3.9 2.4 2.4 0 0 1 2-3.9h1.5a3.5 3.5 0 0 0 3.5-3.5A9 9 0 0 0 12 2z"/></svg><span>테마</span></a>
+      <a class="sb-link" href="categories.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>카테고리</span></a>
+      <a class="sb-link" href="tags.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h16M4 15h16M10 4L8 20M16 4l-2 16"/></svg><span>태그</span></a>
+      <a class="sb-link" href="accounts.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 6.5a3 3 0 0 1 0 5.6M18 19a5 5 0 0 0-3-4.5"/></svg><span>관리자 계정</span></a>
+      <a class="sb-link" href="settings.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a1.5 1.5 0 0 0 .3 1.6l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.5 1.5 0 0 0-2.5 1v.2a2 2 0 0 1-4 0V20a1.5 1.5 0 0 0-2.5-1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.5 1.5 0 0 0-1-2.5H4a2 2 0 0 1 0-4h.2a1.5 1.5 0 0 0 1-2.5l-.1-.1A2 2 0 1 1 7.9 4.3l.1.1a1.5 1.5 0 0 0 2.5-1V3a2 2 0 0 1 4 0v.2a1.5 1.5 0 0 0 2.5 1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.5 1.5 0 0 0-.3 1.6z"/></svg><span>사이트 설정</span></a>
+    </nav>
+    <div class="sb-foot"><div class="sb-account" data-menu="user-menu-tpl"><span class="avatar">김</span><div class="who"><div class="nm">김편집</div><div class="rl"><span class="badge role-super">SUPER_ADMIN</span></div></div><span class="chev faint">⌄</span></div></div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn bare sm" data-sb-toggle aria-label="사이드바 접기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      <div class="page-title">통계</div>
+      <div class="topbar-tools">
+        <button class="icon-btn theme-btn" data-theme-toggle aria-label="테마 전환"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.5A8.5 8.5 0 1 1 11.5 3a6.5 6.5 0 0 0 9.5 9.5z"/></svg></button>
+      </div>
+    </header>
+
+    <main class="page-body">
+      <div class="page-h" style="display:flex;align-items:flex-start;gap:8px">
+        <div><h1>통계</h1><p>내 글이 얼마나 읽히고 어디서 들어오는지 확인하세요.</p></div>
+      </div>
+
+      <!-- 컨트롤 바 -->
+      <div class="stat-controls">
+        <div class="cg">
+          <div class="seg pill" id="preset-seg">
+            <button data-preset="7">최근 7일</button>
+            <button data-preset="30" class="on">최근 30일</button>
+            <button data-preset="90">최근 90일</button>
+            <button data-preset="custom">사용자 지정</button>
+          </div>
+        </div>
+        <div class="custom-range" id="custom-range">
+          <input type="date" id="cd-from" max="2026-07-17">
+          <span class="tilde">~</span>
+          <input type="date" id="cd-to" max="2026-07-17">
+          <span class="cd-err" id="cd-err"></span>
+        </div>
+        <div class="cg">
+          <span class="cg-label">단위</span>
+          <div class="seg" id="gran-seg">
+            <button data-gran="day" class="on">일</button>
+            <button data-gran="week">주</button>
+            <button data-gran="month">월</button>
+          </div>
+        </div>
+        <div class="ctl-spacer"></div>
+        <span class="info-ic" data-pop="ctl-info" tabindex="0" role="button" aria-label="통계 안내">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+          <span class="info-pop align-right" id="ctl-info">
+            <b>일별 통계는 2026-05-08부터 집계됩니다.</b> 그 이전 조회수는 ‘총 누적 조회수’에만 포함됩니다.<br><br>
+            <b>조회수는 최대 1분 간격으로 반영됩니다.</b> 방금 발생한 조회는 아직 보이지 않을 수 있습니다.
+          </span>
+        </span>
+      </div>
+
+      <!-- 집계 시작일 인라인 배너 -->
+      <div id="stat-banner" style="display:none"></div>
+
+      <!-- 요약 카드 -->
+      <div id="region-cards"></div>
+
+      <!-- 추이 -->
+      <div id="region-trend" style="margin-top:20px"></div>
+
+      <!-- 유입 2단 -->
+      <div class="influx-grid">
+        <div id="region-hosts"></div>
+        <div id="region-donut"></div>
+      </div>
+
+      <!-- 글별 조회수 -->
+      <div style="margin-top:20px">
+        <div class="page-h" style="margin-bottom:12px"><h1 style="font-size:16px">글별 조회수</h1></div>
+        <div id="region-table"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ===== 글 상세 드로어 ===== -->
+<div class="stat-drawer-ov" id="stat-drawer-ov"></div>
+<aside class="stat-drawer" id="stat-drawer" aria-hidden="true">
+  <div class="dr-head">
+    <div class="dr-htext">
+      <h3 id="dr-title">글 제목</h3>
+      <div class="dr-meta" id="dr-meta"></div>
+    </div>
+    <button class="icon-btn sm bare dr-close" id="dr-close" aria-label="닫기">✕</button>
+  </div>
+  <div class="dr-body" id="dr-body"></div>
+  <div class="dr-foot">
+    <a class="btn" id="dr-view" href="../article.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>공개 페이지 보기</a>
+    <a class="btn primary" id="dr-edit" href="editor.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>글 편집</a>
+  </div>
+</aside>
+
+<template id="user-menu-tpl">
+  <div class="menu">
+    <div class="menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>프로필 설정</div>
+    <div class="menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a1.5 1.5 0 0 0 .3 1.6 2 2 0 1 1-2.8 2.8 1.5 1.5 0 0 0-2.5 1 2 2 0 0 1-4 0 1.5 1.5 0 0 0-2.5-1 2 2 0 1 1-2.8-2.8 1.5 1.5 0 0 0-1-2.5 2 2 0 0 1 0-4 1.5 1.5 0 0 0 1-2.5 2 2 0 1 1 2.8-2.8 1.5 1.5 0 0 0 2.5-1 2 2 0 0 1 4 0 1.5 1.5 0 0 0 2.5 1 2 2 0 1 1 2.8 2.8 1.5 1.5 0 0 0-.3 1.6z"/></svg>계정 관리</div>
+    <div class="menu-sep"></div>
+    <a class="menu-item danger" href="login.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>로그아웃</a>
+  </div>
+</template>
+
+<script src="assets/admin.js"></script>
+<script src="assets/stats.js"></script>
+</body>
+</html>

@@ -8,3 +8,10 @@ spring:
     enabled: true
     locations: classpath:db/migration       # migration-dev 제외 — 운영 스키마/시드만 검증
     baseline-on-migrate: false
+
+app:
+  # 자기 도메인 판정((internal) 분류, M26)의 근거. 운영은 브랜드별 .env 의 SITE_URL 을 받는다.
+  # 테스트는 고정 도메인을 박아 ReferrerClassifier 의 internal 분기가 실제로 켜진 상태로 검증한다
+  # (미설정이면 자기 유입이 REFERRAL 로 떨어져 §8 회귀 가드가 무의미해진다).
+  site:
+    url: https://wow-infos.com

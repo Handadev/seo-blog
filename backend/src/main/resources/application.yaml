@@ -55,6 +55,11 @@ spring:
 # 모든 시크릿은 env 주입(기본 빈 값). 워커는 @ConfigurationProperties(prefix="app.*") 로 바인딩한다.
 # 이 구조는 lead 가 충돌 방지를 위해 확정 — 새 키가 필요하면 lead 에게 요청할 것.
 app:
+  # 공개 사이트 절대 URL (M26) — SITE_URL 은 M9 멀티브랜드의 도메인 SSOT(브랜드별 .env, 프론트 lib/site.ts 소비).
+  # 백엔드는 M26 자기도메인 판정(유입 INTERNAL 분류)에 쓴다. 미설정이면 판정이 비활성화돼 자기 유입이
+  # REFERRAL 로 잡힌다(폴백은 안전한 방향 — 오분류가 눈에 보인다). 하드코딩 금지: 인스턴스마다 도메인이 다르다.
+  site:
+    url: ${SITE_URL:}
   # JWT (T6.1) — RS256/EdDSA 비대칭. 키는 PEM 문자열 env. TTL 은 ISO-8601 Duration.
   jwt:
     issuer: ${JWT_ISSUER:wowinfo}

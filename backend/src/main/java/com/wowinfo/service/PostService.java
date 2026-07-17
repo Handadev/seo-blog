@@ -16,6 +16,7 @@ import com.wowinfo.repository.ReviewDetailRepository;
 import com.wowinfo.repository.TagRepository;
 import com.wowinfo.repository.AdminUserRepository;
 import com.wowinfo.service.counting.CountingService;
+import com.wowinfo.service.referrer.Referrer;
 import com.wowinfo.web.dto.PageResponse;
 import com.wowinfo.web.dto.PostDetail;
 import com.wowinfo.web.dto.PostSummary;
@@ -147,14 +148,20 @@ public class PostService {
      * 버퍼 잔량(방금 올린 +1 포함).
      *
      * @param debounced 컨트롤러가 동일 방문자 디바운스로 판단한 재호출이면 true → 증가 없이 현재 표시값만 반환.
+     * @param referrer  분류된 유입 출처(M26) — 조회수와 같은 호출에서 통계 롤업에 함께 반영된다.
+     *                  디바운스된 재호출은 증가 자체가 없으므로 {@code null} 이 오며 통계에도 잡히지 않는다(C-4:
+     *                  조회수와 통계의 모수가 자동으로 일치).
      */
-    public Mono<PostViewResponse> recordView(String slug, boolean debounced) {
+    public Mono<PostViewResponse> recordView(String slug, boolean debounced, Referrer referrer) {
         return postRepository.findBySlug(slug)
                 .filter(this::isPublic)
                 .switchIfEmpty(Mono.error(ApiException.postNotFound()))
                 .map(post -> {
                     if (!debounced) {
-                        countingService.increment(post.getId());
+                        // referrer 는 컨트롤러가 항상 채우지만, null 이 와도 조회 기록이 깨지지 않게
+                        // (direct) 로 접는다 — 통계 부정확이 조회수 유실보다 낫다.
+                        countingService.increment(post.getId(),
+                                referrer == null ? Referrer.DIRECT : referrer);
                     }
                     long dbCount = post.getViewCount() == null ? 0L : post.getViewCount();
                     long display = dbCount + countingService.getBuffered(post.getId());
