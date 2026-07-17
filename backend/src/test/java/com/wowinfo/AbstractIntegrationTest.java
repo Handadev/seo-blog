@@ -42,6 +42,11 @@ public abstract class AbstractIntegrationTest {
         exec("DELETE FROM post_redirect");
         exec("DELETE FROM post_tag");
         exec("DELETE FROM review_detail");
+        // M26 통계 롤업. post_source_daily 는 post FK CASCADE 로도 정리되나 의존 역순 명시 삭제로 통일한다.
+        // referrer_daily 는 FK 가 없어(사이트 전체 집계, post_id 없음) 명시 삭제가 유일한 정리 경로 —
+        // 빠뜨리면 테스트가 남긴 호스트 행이 다음 테스트로 누출된다.
+        exec("DELETE FROM post_source_daily");
+        exec("DELETE FROM referrer_daily");
         exec("DELETE FROM post");
         exec("DELETE FROM tag");
         // 푸터/페이지(M20.3) — 시드에 없어 전부 삭제. footer_link 는 footer_group CASCADE 로 함께 정리되나
