@@ -15,6 +15,14 @@ spring:
     # (운영은 db/migration-dev 미적재 → V100 없음 → 항상 순서대로 적용되므로 무영향.)
     out-of-order: true
 
+app:
+  site:
+    # M26 자기도메인 판정(유입 INTERNAL 분류)용. SITE_URL 은 .env 에 있지만 docker compose 가 읽는
+    # 값이라, 백엔드를 로컬에서 직접(bootRun) 띄우면 주입되지 않는다 → 로컬 기본값을 준다.
+    # 없으면 로컬에서 글→글 이동이 전부 REFERRAL 로 잡혀 (internal) 이 0% 가 된다(기능은 정상).
+    # 운영은 prod 프로파일 + compose 의 SITE_URL 주입이라 무영향.
+    url: ${SITE_URL:http://localhost:3000}
+
 logging:
   level:
     org.springframework.r2dbc: DEBUG
