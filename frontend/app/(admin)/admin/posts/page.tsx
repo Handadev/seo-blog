@@ -57,6 +57,7 @@ const TYPE_OPTIONS = [
 
 const SORT_OPTIONS = [
   { value: "latest", label: "정렬: 최신순" },
+  { value: "published", label: "발행날짜순" },
   { value: "views", label: "조회수순" },
   { value: "title", label: "제목순" },
 ];

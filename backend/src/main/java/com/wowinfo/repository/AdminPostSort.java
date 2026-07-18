@@ -11,6 +11,9 @@ public enum AdminPostSort {
     /** 작업 최신순 — updated_at DESC(기본). */
     LATEST("p.updated_at DESC, p.id DESC"),
 
+    /** 발행날짜순 — published_at DESC(미발행/미래예약의 NULL 은 뒤로). */
+    PUBLISHED("p.published_at DESC NULLS LAST, p.id DESC"),
+
     /** 조회수순. */
     VIEWS("p.view_count DESC, p.id DESC"),
 

@@ -416,6 +416,26 @@ class AdminPostIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void adminList_sortByPublished_ordersByPublishedAtDescNullsLast() {
+        seedPosts();
+
+        // sort=published → published_at DESC NULLS LAST: 예약글D(2099) → 발행글A(6/10) → 발행글B(6/9) → 임시글C(null).
+        editor().get().uri("/api/admin/posts?status=ALL&sort=published")
+                .exchange().expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.content[0].slug").isEqualTo("예약글D")
+                .jsonPath("$.content[1].slug").isEqualTo("발행글A")
+                .jsonPath("$.content[2].slug").isEqualTo("발행글B")
+                .jsonPath("$.content[3].slug").isEqualTo("임시글C");
+    }
+
+    @Test
+    void adminList_rejectsUnknownSort() {
+        editor().get().uri("/api/admin/posts?status=ALL&sort=bogus")
+                .exchange().expectStatus().isEqualTo(422);
+    }
+
+    @Test
     void adminGetById_returnsDraft() {
         long id = insertPost("임시글", "ARTICLE", "DRAFT", null);
         editor().get().uri("/api/admin/posts/{id}", id)
