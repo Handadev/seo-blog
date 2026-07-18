@@ -94,7 +94,7 @@ export type AdminPostStatusFilter =
   | "SCHEDULED";
 
 /** 관리자 글 목록 정렬 (api-spec §5). */
-export type AdminPostSort = "latest" | "views" | "title";
+export type AdminPostSort = "latest" | "published" | "views" | "title";
 
 /**
  * 관리자 글 상태 — **읽기(목록·상세 응답)** 용. 백엔드는 예약 발행 글을 SCHEDULED 로

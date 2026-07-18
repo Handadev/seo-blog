@@ -711,7 +711,7 @@ public class AdminPostService {
         try {
             return AdminPostSort.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw validation(Map.of("sort", "latest, views, title 중 하나여야 합니다."));
+            throw validation(Map.of("sort", "latest, published, views, title 중 하나여야 합니다."));
         }
     }
 
