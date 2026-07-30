@@ -36,6 +36,18 @@ export const FOOTER_COMPANY_LINKS: { label: string; href: string }[] = [
   { label: "문의하기", href: "/contact" },
 ];
 
+/**
+ * 헤더 내비 정보 링크(M27) — 카테고리 탭 뒤에 붙는 고정 항목.
+ *
+ * 애드센스/E-E-A-T 관점에서 소개·문의는 1클릭 거리여야 한다(기존엔 푸터에만 있었다).
+ * 푸터 "회사" 컬럼과 항목이 같지만 헤더/푸터가 독립적으로 바뀔 수 있어 상수를 분리한다.
+ * 카테고리 탐색 전용인 모바일 cat-bar 에는 넣지 않고, 데스크톱 main-nav + 모바일 햄버거 메뉴에만 노출한다.
+ */
+export const HEADER_INFO_LINKS: { label: string; href: string }[] = [
+  { label: "사이트 소개", href: "/about" },
+  { label: "문의하기", href: "/contact" },
+];
+
 /** 푸터 "이용 안내" 컬럼. */
 export const FOOTER_LEGAL_LINKS: { label: string; href: string; emphasis?: boolean }[] = [
   { label: "이용약관", href: "/terms" },

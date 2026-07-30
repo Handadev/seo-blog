@@ -28,7 +28,15 @@ export function NavLinks({ items, variant }: NavLinksProps) {
         <Link
           key={item.href}
           href={item.href}
-          className={isActive(pathname, item.href) ? "active" : undefined}
+          className={
+            [
+              isActive(pathname, item.href) ? "active" : "",
+              // 정보 페이지(소개·문의, M27)는 카테고리 탭보다 약하게 — CSS 가 폰트/색을 낮춘다.
+              item.kind === "info" ? "nav-info" : "",
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
         >
           {item.label}
         </Link>

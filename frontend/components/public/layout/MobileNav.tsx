@@ -14,6 +14,8 @@ import { MenuIcon } from "@/components/public/icons";
 export interface NavItem {
   label: string;
   href: string;
+  /** "info" = 카테고리 탭이 아닌 정보 페이지(소개·문의, M27) — 렌더 시 시각적으로 약하게 구분. */
+  kind?: "info";
 }
 
 export function MobileNav({ items }: { items: NavItem[] }) {
@@ -32,7 +34,12 @@ export function MobileNav({ items }: { items: NavItem[] }) {
       </button>
       <div className={`mobile-menu${open ? " open" : ""}`}>
         {items.map((item) => (
-          <Link key={item.href} href={item.href} onClick={() => setOpen(false)}>
+          <Link
+            key={item.href}
+            href={item.href}
+            className={item.kind === "info" ? "nav-info" : undefined}
+            onClick={() => setOpen(false)}
+          >
             {item.label}
           </Link>
         ))}
