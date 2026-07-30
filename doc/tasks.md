@@ -84,8 +84,15 @@ M8의 인프라 선행분(T8.1 compose·env)은 M0에서 골격을 만들고 M8�
 | M23 | 카테고리 레이아웃 개편(글목록 블록·그리드/리스트·빌더 기본블록·서브탭/페이지네이션 정합) | ✅ |
 | M24 | 미디어 라이브러리 독립 관리 페이지(사이드바 메뉴·통계[개수·용량]/포맷필터/정렬·상세 드로어·alt수정 API)+태그 IME 버그픽스 | ✅ |
 | M25 | 작성자 필명 목록(계정편집 등록·관리·JSONB V3)+에디터 datalist 콤보박스 선택(GET /me penNames)+공개 X공유 x.com·커버 figcaption 제거 | ✅ |
+| M26 | 조회수·유입 통계(스키마·설정 토대→리퍼러 분류·버퍼 3종·롤업→조회 API 5종[SUPER_ADMIN]→관리자 통계 페이지)+본문 H2/H3 자동 목차 | ✅ |
+| M27 | 애드센스 신뢰 시그널(헤더 정보 링크[소개·문의]·글 수정일 표기·**법적페이지 h1 결손 보정**[살균이 h1 제거 → CmsLegalPage 가 본문에 h1 없을 때만 title 로 보강]·**soft 404 수정**[(public)/loading.tsx 가 스트리밍을 선행시켜 notFound() 가 200 고정 → 스켈레톤을 PageSkeleton 공용화 후 notFound 미사용 세그먼트에만 재배치] / About 운영자 소개·시작 가이드·Contact 답변안내·푸터 운영자 표기=CMS 콘텐츠) | 코드 ✅ · 콘텐츠 운영자 |
 
 > **남은 작업**: 각 마일스톤 [검증] 섹션의 `[ ]` 항목 = 실배포·실환경 E2E(운영자 수행) — 로그인·OTP·발행·캐시무효화·테마저장·미디어 업로드/북마크/GC·이미지 리사이즈 등. 배포 절차는 [`deploy/README`](../deploy/README.md).
+>
+> **M27 운영자 작업(코드 아님)** — 붙여넣기용 본문은 [`content-sample-m27-about.md`](./content-sample-m27-about.md) · [`content-draft-m27-trust-signals.md`](./content-draft-m27-trust-signals.md):
+> ⓪ **privacy 템플릿 잔재 삭제**(`(기간은 운영 정책에 맞게 조정)`이 공개 노출 중 — 가장 급함) ① About 본문 교체(운영자 소개 신규·주제 불일치 수정) ② 시작 가이드 페이지(`/p/start`) 생성 후 헤더 노출 원하면 `HEADER_INFO_LINKS`에 1줄 추가 ③ Contact 답변 안내 블록(보관기간 **1년** — privacy와 일치) ④ 설정→사업자 정보에 대표자명·이메일(비사업자라 나머지 필드는 공란 유지) ⑤ 내부 링크 `target="_blank"` 해제 ⑥ **h1 보정 배포 후 about·contact·privacy 본문 첫 줄 제목 문단 삭제**(중복) ⑦ Search Console 색인 오류 점검 ⑧ 지원금·금융 글에 소관 기관 1차 출처 링크(About 원칙 ①이 "출처를 밝힙니다"라고 선언 중) ⑨ **Cloudflare Redirect Rule: `www.wow-infos.com/*` → `wow-infos.com/$1` 301**(현재 www 가 리다이렉트 없이 200 — canonical 로 방어되지만 GSC 가 www URL 을 별도 크롤링 중).
+>
+> **⚠️ 회귀 주의(M27 soft 404 수정)**: `notFound()` 를 쓰는 세그먼트에 `loading.tsx` 를 추가하면 스트리밍이 선행되어 다시 200(soft 404)이 된다. 해당 세그먼트: `posts/[slug]` · `category/[slug]` · `p/[slug]`. 반대로 `reviews` 는 `loading.tsx` 가 `useSearchParams` 의 Suspense 경계를 겸하므로 **삭제하면 프리렌더가 깨진다**(missing-suspense-with-csr-bailout).
 
 ---
 

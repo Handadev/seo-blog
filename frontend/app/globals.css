@@ -153,6 +153,10 @@ h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -0.022em; line-hei
   content: ""; display: block; height: 2.5px; border-radius: 2px;
   background: var(--accent); margin-top: 4px;
 }
+/* 정보 링크(사이트 소개·문의하기, M27) — 카테고리 탭보다 약하게 눌러 위계를 만든다. */
+.main-nav a.nav-info { font-size: 13.5px; font-weight: 500; color: var(--text-faint); padding-inline: 10px; }
+.main-nav a.nav-info:hover { color: var(--text-muted); }
+.main-nav a.nav-info.active { color: var(--text-muted); }
 
 .header-tools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 
@@ -749,6 +753,8 @@ html[data-theme="dark"] .theme-btn .moon { display: block; }
   .mobile-menu.open { transform: none; opacity: 1; pointer-events: auto; }
   .mobile-menu a { display: block; padding: 12px 8px; font-size: 16px; font-weight: 600; border-bottom: 1px solid var(--border); }
   .mobile-menu a:last-child { border-bottom: none; }
+  /* 정보 링크(사이트 소개·문의하기, M27) — 카테고리 항목보다 약하게. */
+  .mobile-menu a.nav-info { font-size: 14.5px; font-weight: 500; color: var(--text-muted); }
 
   /* category hero + filter tabs */
   .cat-hero { padding-block: 26px 4px; }

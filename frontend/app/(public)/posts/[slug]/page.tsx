@@ -155,11 +155,21 @@ function Breadcrumb({ post }: { post: PostDetail }) {
   );
 }
 
-/** 바이라인 — 작성자명 · 작성일 · 읽는시간 · 조회수(동적 섬) · 공유 버튼. */
+/** 바이라인 — 작성자명 · 작성일 · (수정일) · 읽는시간 · 조회수(동적 섬) · 공유 버튼. */
 function Byline({ post }: { post: PostDetail }) {
   const date = formatDate(post.publishedAt);
   const reading = readingTime(post.readMinutes);
-  const meta = [date, reading].filter(Boolean).join(" · ");
+  // 수정일(M27) — 지원금·요금처럼 수치가 바뀌는 주제에서 최신성은 신뢰도 요소라 화면에도 표기한다.
+  // 발행일과 '날짜'가 다르고 실제로 발행 이후일 때만(예약 발행은 updatedAt < publishedAt 이라 미노출).
+  // 파싱 실패 시 Date.parse 가 NaN → 비교가 false 이므로 자동 미노출.
+  const updated = formatDate(post.updatedAt);
+  const showUpdated =
+    updated !== "" &&
+    updated !== date &&
+    Date.parse(post.updatedAt) > Date.parse(post.publishedAt);
+  const meta = [date, showUpdated ? `수정 ${updated}` : "", reading]
+    .filter(Boolean)
+    .join(" · ");
   // 작성자명(M19.8) — 글별 override 우선, 없으면 계정 표시 이름.
   const author = post.authorName ?? post.author?.displayName;
   return (
