@@ -17,6 +17,25 @@ export const dynamic = "force-dynamic";
 /** lib/api.ts 의 fetch 태그 규약 — 허용 태그 화이트리스트(seo-rendering §6.1). */
 const KNOWN_TAG_PREFIXES = ["posts", "post:", "category:", "tag:", "home-layout", "theme"];
 
+/**
+ * 사이트맵·피드 route(M29 분할) — `layout=true` 전역 무효화에 함께 태운다.
+ *
+ * 이들은 루트 레이아웃 하위 페이지가 아니라 **독립 route handler** 라
+ * `revalidatePath('/', 'layout')` 이 닿지 않는다. 재배포 시 백엔드가 아직 안 뜬 상태로
+ * 빌드타임 프리렌더되면 **빈 sitemap 이 캐시에 고착**되는데(운영 redeploy 워밍업이
+ * `{layout:true}` 를 호출하는 시점에 함께 만료시켜야 한다), 그 구멍을 막는 목적이다.
+ * 글 발행 경로는 `posts` 태그 무효화가 이미 커버한다(sitemap fetch 가 같은 태그를 쓴다).
+ */
+const GLOBAL_FEED_PATHS = [
+  "/sitemap.xml",
+  "/page-sitemap.xml",
+  "/post-sitemap.xml",
+  "/category-sitemap.xml",
+  "/tag-sitemap.xml",
+  "/news-sitemap.xml",
+  "/rss.xml",
+];
+
 interface RevalidateBody {
   tags?: string[];
   paths?: string[];
@@ -65,10 +84,15 @@ export async function POST(request: Request) {
     }
   }
 
-  // 전역 무효화 — 테마/설정 저장 등 전 페이지 토큰 영향. 루트 레이아웃 단위 재검증.
+  // 전역 무효화 — 테마/설정 저장 등 전 페이지 토큰 영향. 루트 레이아웃 단위 재검증 +
+  // 레이아웃이 닿지 않는 사이트맵·피드 route 를 함께 만료(GLOBAL_FEED_PATHS 주석).
   if (body.layout) {
     revalidatePath("/", "layout");
     revalidatedPaths.push("/(layout)");
+    for (const path of GLOBAL_FEED_PATHS) {
+      revalidatePath(path);
+      revalidatedPaths.push(path);
+    }
   }
 
   return NextResponse.json({

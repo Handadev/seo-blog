@@ -74,13 +74,15 @@ base_concept 8.1을 구체화. 각 페이지는 App Router의 `generateMetadata`
 | 리뷰 허브 `/reviews`(X-32) | `리뷰 — 사이트명` | 리뷰 소개 기본문 | `.../reviews`(`?category=` 필터 뷰도 동일) | index, follow | `website`, 기본 OG |
 | 기사 `/posts/[slug]`(ARTICLE) | `meta_title → title` | `meta_description → dek` | `canonical_url → 자기 URL` | `robots_index`(DRAFT=noindex) | `og:type=article` + article:* |
 | 리뷰 `/posts/[slug]`(REVIEW) | `meta_title → title` | `meta_description → dek` | `canonical_url → 자기 URL` | `robots_index` | `og:type=article` + article:* |
-| 태그 `/tag/[slug]` | `#태그명 — 사이트명` | —(또는 기본문) | `.../tag/[slug]`(`?page=` 뷰도 동일) | **index, follow**(D-4′ 전환) | `website`, 기본 OG |
+| 태그 `/tag/[slug]` | `#태그명 — 사이트명` | —(또는 기본문) | `.../tag/[slug]`(`?page=` 뷰도 동일) | **큐레이션 태그면 index, 그 외 noindex** — 둘 다 follow(D-4″) | `website`, 기본 OG |
 | 검색 `/search` | `검색 — 사이트명` | — | `.../search` | **noindex, follow** | 기본 OG |
 | `/admin/*` | (관리자) | — | — | **noindex, nofollow** + robots.txt Disallow | — |
 
 - **robots 강제 규칙**(애플리케이션 레벨): `status=DRAFT`이면 `robots_index` 값과 무관하게 **noindex 강제**(data-model 4.3 발행 무결성). 프리뷰 라우트도 noindex.
 - **검색 noindex + follow**: 색인은 막되 링크는 따라가게 해 크롤링 깊이는 유지(thin content 패널티 회피).
-- **태그는 index, follow**(D-4′, 2026-08-15 전환): 최초 정책은 검색과 같은 noindex 였으나, 태그 페이지를 유입 경로로 쓰기 위해 색인 허용으로 뒤집었다. 페이지네이션 뷰(`?page=`)는 canonical 을 1페이지 URL 로 고정해 중복 색인을 막는다. ⚠️ 글이 1건뿐인 태그는 thin content·글 상세와의 카니발라이제이션 위험이 남는다 — 운영 중 색인 품질 관측 대상.
+- **태그는 선별 색인**(D-4″, 2026-08-15 확정): **카테고리 서브탭(큐레이션 태그, X-23)에 등록된 태그만 `index,follow`**, 나머지는 `noindex,follow`. 운영자가 카테고리 편집 화면에서 고른 태그(예: 지원 → 경기·서울·전국)가 곧 색인 대상이므로, 색인 범위를 코드 배포 없이 **관리자 UI로 조정**할 수 있다. 판정 집합은 `lib/seo/indexable-tags.ts` 단일 소스이며 `tag-sitemap.xml` 수록 기준과 공유한다. 페이지네이션 뷰(`?page=`)는 canonical 을 1페이지 URL 로 고정해 중복 색인을 막는다.
+  - 색인하지 않는 태그도 `follow` 는 유지해 글 상세로 크롤링 깊이가 이어지게 한다.
+  - ⚠️ 서브탭에 없는 태그는 글이 많아도 색인되지 않는다(예: 운영 중 `#주식` postCount 23). 색인시키려면 해당 카테고리 서브탭에 추가하면 된다.
 
 ### 3.2 OG / 트위터 카드 태그 (기사·리뷰 상세)
 
@@ -265,10 +267,23 @@ base_concept 8.3. 산출 방식은 Next.js App Router **파일 규약**(`sitemap
 
 ### 5.1 `sitemap.xml`
 
-- **대상**: 발행글(`status=PUBLISHED`) + 카테고리 + **리뷰 허브 `/reviews`(X-32)** + **태그**([D-4′](#9-미결-결정-open-questions) — 색인 허용 전환에 따라 포함) + 홈. **DRAFT·`/admin`·검색은 제외.**
-- **`lastmod`**: 글은 `post.updated_at`(없으면 `published_at`), 카테고리는 소속 글 최신 `updated_at`. 태그는 **생략**(목록 API가 태그별 최신 발행일을 제공하지 않음 — `lastmod`는 선택 필드).
-- **태그 수록 범위**: `GET /api/tags`가 비페이징 + `limit` 상한 50이라 **인기 상위 50개**만 싣는다. 나머지 태그도 글 상세·태그 클라우드 내부 링크로 발견되며 robots 상 색인 가능하다. 태그가 50개를 크게 넘어 sitemap 수록을 넓혀야 하면 백엔드 상한 완화가 선행돼야 한다.
-- **산출**: 초기엔 단일 `app/sitemap.ts`(URL 5만/50MB 한도 내). 콘텐츠 증가 시 **`generateSitemaps()`로 분할** → `/sitemap/0.xml`, `/sitemap/1.xml` … + Next.js가 사이트맵 인덱스 자동 생성.
+**M29 이후 구조 — 사이트맵 인덱스 + 유형별 분할.** `/sitemap.xml`은 **sitemapindex**이고, 실제 URL은 하위 4종이 나눠 담는다. 유형별로 나누면 Search Console에서 **글·카테고리·태그의 색인률을 분리 관측**할 수 있다(단일 sitemap일 땐 어느 유형이 색인 안 되는지 분간이 안 된다).
+
+| 사이트맵 | 대상 | `lastmod` | `priority` |
+| --- | --- | --- | --- |
+| `/sitemap.xml` | **인덱스**(하위 4종 참조) | 글 최신 `published_at`(post·category 항목) | — |
+| `/page-sitemap.xml` | 홈 `/` + 리뷰 허브 `/reviews`(X-32) | 생성 시각 | 1.0 / 0.8 |
+| `/post-sitemap.xml` | 발행글(`status=PUBLISHED`) + 커버 `<image:image>` | `published_at` | 0.8 |
+| `/category-sitemap.xml` | 전 카테고리 | 소속 글 최신 `published_at`(없으면 생략) | 0.7 |
+| `/tag-sitemap.xml` | **색인 대상 태그만**(D-4″ — 아래) | 생략(태그별 최신 발행일 API 없음) | 0.5 |
+
+- **제외**: DRAFT·`/admin`·`/search`. 법적/소개 페이지와 CMS `/p/{slug}`는 분할 전부터 미수록(확대는 별도 결정).
+- **`/news-sitemap.xml`은 인덱스에 넣지 않는다** — Google News 전용 채널(48시간 윈도우)이라 성격이 다르고 `robots.txt`가 별도 `Sitemap:` 라인으로 알린다.
+- **태그 수록 기준(D-4″)**: **카테고리 서브탭(큐레이션 태그, X-23)의 합집합**만 싣는다. 운영자가 고른 태그라 글이 충분히 쌓여 있고, `subTags`는 `GET /api/categories` 응답에 이미 실려 오므로 **`GET /api/tags`의 `limit` 상한 50과 무관**하다(백엔드 변경 불필요). 판정은 `lib/seo/indexable-tags.ts` 단일 소스이며 **`tag/[slug]`의 robots와 반드시 공유**한다 — 한쪽만 바꾸면 "sitemap엔 있는데 noindex"라는 색인 혼선이 된다.
+- **구현**: Next의 `sitemap.ts` 파일 규약은 단일 `urlset`만 표현할 수 있어(sitemapindex 불가) **전부 route handler**로 쓴다(`news-sitemap.xml`과 같은 패턴). 그래서 `app/sitemap.ts`는 삭제됐다 — 되살리면 `app/sitemap.xml/route.ts`와 충돌한다.
+- ⚠️ **`export const revalidate`는 리터럴이어야 한다.** Next 세그먼트 config는 빌드 타임에 정적 파싱되므로 상수를 import해 쓰면 `Invalid segment configuration export`로 빌드가 깨진다(M29에서 실제로 겪음). 각 route가 `3600`을 직접 선언한다.
+- **경로 유지**: 분할 후에도 `/sitemap.xml` 경로는 그대로라 `robots.txt` 라인과 **Search Console 제출분이 살아 있다 — 재제출 불필요**.
+- **한도**: `urlset` 1개당 URL 5만/50MB, 인덱스 1개당 sitemap 5만. 어느 유형이 5만을 넘기면 그 유형만 페이지 분할(`/post-sitemap-1.xml` …)하고 인덱스에 추가한다.
 
 ```ts
 // app/sitemap.ts (단일 → 추후 generateSitemaps로 분할)
@@ -514,14 +529,15 @@ base_concept 9.4·12.7·12.8. 홈은 `home_layout`(블록 배열)대로 ISR 렌�
 | D-2 | 리뷰 `itemReviewed.name` 출처 | (a) `post.title` 파싱 / (b) 전용 필드 추가 / (c) `quick_specs`에서 추출 | ✅ **확정 (b)** — `review_detail.subject_name` 추가 완료(data-model v0.3, X-5). 미입력 시 `title` 폴백 |
 | D-3 | `/search` robots | (a) noindex,follow / (b) 완전 차단(robots.txt Disallow) | **(b)** Disallow + noindex 이중(thin·무한 쿼리 조합 색인 방지) |
 | D-4 | 태그 페이지 sitemap 포함 | (a) 제외(noindex라) / (b) 포함하되 noindex | ~~**(a)**~~ → **D-4′ 로 대체**(아래) |
-| D-4′ | 태그 페이지 색인 정책 (2026-08-15 재정의) | (a) noindex + sitemap 제외(기존 D-4) / (b) **index + sitemap 포함** | **(b)** 태그를 유입 경로로 활용. `robots index,follow` + sitemap 수록(인기 상위 50). 트레이드오프: 글 1건뿐인 태그의 thin content·카니발라이제이션 위험을 감수하고 유입을 택함 |
+| D-4′ | 태그 페이지 색인 정책 (2026-08-15 재정의) | (a) noindex + sitemap 제외(기존 D-4) / (b) index + sitemap 포함(전량) | ~~(b)~~ → **D-4″ 로 대체**(전량 색인은 postCount=1 태그의 thin content 위험 + `GET /api/tags` limit 50 상한으로 전량 수록 자체가 불가) |
+| D-4″ | 태그 색인 범위 (2026-08-15 확정) | (a) 전량 index / (b) postCount 임계값 필터 / (c) **카테고리 서브탭 큐레이션 태그만** | **(c)** 운영자가 고른 태그만 색인 — 사람이 큐레이션해 글이 충분하고, 색인 범위를 관리자 UI 로 조정 가능. `subTags` 가 `GET /api/categories` 에 실려 와 **태그 API 의 limit 50 상한과 무관**(백엔드 변경 불필요). (b)는 임계값 경계에서 색인 상태가 흔들리고 운영자 의도를 반영 못 함 |
 | D-5 | Cloudflare purge 단위 | (a) URL 단위 / (b) Cache-Tag(Enterprise) | ✅ **확정 (a)** — Cloudflare **Free**, URL 단위 글 퍼지(X-12) |
 | D-6 | revalidate webhook 위치 | (a) Next.js route handler `/api/revalidate` / (b) 백엔드가 Next 내부 함수 직접 호출 | **(a)** 토큰 보호 route handler(프론트·백엔드 분리 토폴로지에 정합) |
 | D-7 | 예약 발행 경계 캐시 | (a) 시간기반 5~10분 / (b) 스케줄러가 정시 무효화 | **(b)** 예약 발행은 스케줄러(12.5)가 도래 시각에 9.2 무효화 — 분 단위 정확 |
 
 > ✅ **2026-06-12 일괄 확정**: D-1·D-3·D-4·D-6·D-7 권장안 확정(D-2=X-5, D-5=X-12). 변경 시 [README 결정 로그](./README.md#결정-로그-decision-log) 동기화.
 >
-> 🔄 **2026-08-15 D-4 번복(D-4′)**: Search Console 의 "'NOINDEX' 태그에 의해 제외됨" 리포트에 `/tag/*` 가 계속 잡히던 건(정상 동작이나 유효성 검사는 구조상 항상 실패) 확인 후, 태그를 **색인 허용**으로 전환하기로 결정. `app/(public)/tag/[slug]/page.tsx` robots + `app/sitemap.ts` 동시 반영.
+> 🔄 **2026-08-15 D-4 번복 → D-4″ 확정**: Search Console 의 "'NOINDEX' 태그에 의해 제외됨" 리포트에 `/tag/*` 가 계속 잡히던 건(정상 동작이나 유효성 검사는 구조상 항상 실패) 확인 후 태그 색인을 허용하되(D-4′), 운영 데이터상 태그 대다수가 `postCount=1` 이라 **전량이 아니라 카테고리 서브탭 큐레이션 태그만** 색인하는 D-4″ 로 확정. 같은 작업에서 사이트맵을 **인덱스 + 유형별 4종**으로 분할(§5.1) — `app/sitemap.ts` 는 삭제되고 `app/sitemap.xml/route.ts` 가 인덱스를 낸다.
 
 > 결정되면 본 문서 + base_concept(7·8·9장) + data-model.md 동기화.
 
@@ -535,7 +551,8 @@ base_concept 9.4·12.7·12.8. 홈은 `home_layout`(블록 배열)대로 ISR 렌�
 | 카테고리 | `app/(public)/category/[slug]/page.tsx` | ISR, `generateStaticParams`(카테고리), fetch 태그 `category:{slug}` |
 | 리뷰 허브 | `app/(public)/reviews/page.tsx` | ISR, fetch 태그 `posts`(type=REVIEW), X-32 |
 | 상세 | `app/(public)/posts/[slug]/page.tsx` | ISR, `generateMetadata` + JSON-LD, `<ViewCount>` 클라이언트 섬 |
-| 태그 | `app/(public)/tag/[slug]/page.tsx` | ISR, robots index,follow(D-4′) + sitemap 수록 |
+| 태그 | `app/(public)/tag/[slug]/page.tsx` | ISR, robots 는 큐레이션 태그만 index(D-4″) — `lib/seo/indexable-tags.ts` |
+| 사이트맵 | `app/sitemap.xml/route.ts`(인덱스) + `page`/`post`/`category`/`tag`-sitemap route | 전부 route handler, `revalidate=3600` 리터럴. `app/sitemap.ts` 는 삭제(충돌) |
 | 검색 | `app/(public)/search/page.tsx` | 동적(`dynamic = "force-dynamic"` 또는 `no-store`), noindex |
 | 관리자 | `app/(admin)/admin/**` | 동적, middleware 인증 가드, noindex |
 | sitemap | `app/sitemap.ts`(+`generateSitemaps()`) | 발행글+카테고리, lastmod |
