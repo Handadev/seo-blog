@@ -77,6 +77,8 @@ export function buildRobotsTxt(custom: string | null | undefined): string {
   const base = (custom ?? "").trim() || DEFAULT_ROBOTS_TXT;
   const lines = [base];
   // 일반 sitemap + 뉴스 sitemap 을 각각 보장(둘 다 색인 경로가 다름). 이미 명시된 URL 은 중복 추가하지 않는다.
+  // /sitemap.xml 은 M29 분할 이후 **사이트맵 인덱스**다 — 하위 4종(page/post/category/tag)은
+  // 인덱스가 참조하므로 robots 에 따로 적지 않는다. 경로가 그대로라 GSC 재제출도 필요 없다.
   if (!/^\s*sitemap:.*\/sitemap\.xml\s*$/im.test(base)) {
     lines.push(`Sitemap: ${SITE_URL}/sitemap.xml`);
   }

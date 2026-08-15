@@ -74,12 +74,15 @@ base_concept 8.1을 구체화. 각 페이지는 App Router의 `generateMetadata`
 | 리뷰 허브 `/reviews`(X-32) | `리뷰 — 사이트명` | 리뷰 소개 기본문 | `.../reviews`(`?category=` 필터 뷰도 동일) | index, follow | `website`, 기본 OG |
 | 기사 `/posts/[slug]`(ARTICLE) | `meta_title → title` | `meta_description → dek` | `canonical_url → 자기 URL` | `robots_index`(DRAFT=noindex) | `og:type=article` + article:* |
 | 리뷰 `/posts/[slug]`(REVIEW) | `meta_title → title` | `meta_description → dek` | `canonical_url → 자기 URL` | `robots_index` | `og:type=article` + article:* |
-| 태그 `/tag/[slug]` | `#태그명 — 사이트명` | —(또는 기본문) | `.../tag/[slug]` | **noindex, follow** | `website`, 기본 OG |
+| 태그 `/tag/[slug]` | `#태그명 — 사이트명` | —(또는 기본문) | `.../tag/[slug]`(`?page=` 뷰도 동일) | **큐레이션 태그면 index, 그 외 noindex** — 둘 다 follow(D-4″) | `website`, 기본 OG |
 | 검색 `/search` | `검색 — 사이트명` | — | `.../search` | **noindex, follow** | 기본 OG |
 | `/admin/*` | (관리자) | — | — | **noindex, nofollow** + robots.txt Disallow | — |
 
 - **robots 강제 규칙**(애플리케이션 레벨): `status=DRAFT`이면 `robots_index` 값과 무관하게 **noindex 강제**(data-model 4.3 발행 무결성). 프리뷰 라우트도 noindex.
-- **태그/검색 noindex + follow**: 색인은 막되 링크는 따라가게 해 크롤링 깊이는 유지(thin content 패널티 회피).
+- **검색 noindex + follow**: 색인은 막되 링크는 따라가게 해 크롤링 깊이는 유지(thin content 패널티 회피).
+- **태그는 선별 색인**(D-4″, 2026-08-15 확정): **카테고리 서브탭(큐레이션 태그, X-23)에 등록된 태그만 `index,follow`**, 나머지는 `noindex,follow`. 운영자가 카테고리 편집 화면에서 고른 태그(예: 지원 → 경기·서울·전국)가 곧 색인 대상이므로, 색인 범위를 코드 배포 없이 **관리자 UI로 조정**할 수 있다. 판정 집합은 `lib/seo/indexable-tags.ts` 단일 소스이며 `tag-sitemap.xml` 수록 기준과 공유한다. 페이지네이션 뷰(`?page=`)는 canonical 을 1페이지 URL 로 고정해 중복 색인을 막는다.
+  - 색인하지 않는 태그도 `follow` 는 유지해 글 상세로 크롤링 깊이가 이어지게 한다.
+  - ⚠️ 서브탭에 없는 태그는 글이 많아도 색인되지 않는다(예: 운영 중 `#주식` postCount 23). 색인시키려면 해당 카테고리 서브탭에 추가하면 된다.
 
 ### 3.2 OG / 트위터 카드 태그 (기사·리뷰 상세)
 
@@ -264,77 +267,151 @@ base_concept 8.3. 산출 방식은 Next.js App Router **파일 규약**(`sitemap
 
 ### 5.1 `sitemap.xml`
 
-- **대상**: 발행글(`status=PUBLISHED`) + 카테고리 + **리뷰 허브 `/reviews`(X-32)** + (정책상 태그는 noindex라 **제외 권장**, [D-4](#9-미결-결정-open-questions)) + 홈. **DRAFT·`/admin`·검색은 제외.**
-- **`lastmod`**: 글은 `post.updated_at`(없으면 `published_at`), 카테고리는 소속 글 최신 `updated_at`.
-- **산출**: 초기엔 단일 `app/sitemap.ts`(URL 5만/50MB 한도 내). 콘텐츠 증가 시 **`generateSitemaps()`로 분할** → `/sitemap/0.xml`, `/sitemap/1.xml` … + Next.js가 사이트맵 인덱스 자동 생성.
+**M29 이후 구조 — 사이트맵 인덱스 + 유형별 분할.** `/sitemap.xml`은 **sitemapindex**이고, 실제 URL은 하위 4종이 나눠 담는다. 유형별로 나누면 Search Console에서 **글·카테고리·태그의 색인률을 분리 관측**할 수 있다(단일 sitemap일 땐 어느 유형이 색인 안 되는지 분간이 안 된다).
+
+| 사이트맵 | 대상 | `lastmod` | `priority` |
+| --- | --- | --- | --- |
+| `/sitemap.xml` | **인덱스**(하위 4종 참조) | 글 최신 `published_at`(post·category 항목) | — |
+| `/page-sitemap.xml` | 홈 `/` + 리뷰 허브 `/reviews`(X-32) | 생성 시각 | 1.0 / 0.8 |
+| `/post-sitemap.xml` | 발행글(`status=PUBLISHED`) + 커버 `<image:image>` | `published_at` | 0.8 |
+| `/category-sitemap.xml` | 전 카테고리 | 소속 글 최신 `published_at`(없으면 생략) | 0.7 |
+| `/tag-sitemap.xml` | **색인 대상 태그만**(D-4″ — 아래) | 생략(태그별 최신 발행일 API 없음) | 0.5 |
+
+- **제외**: DRAFT·`/admin`·`/search`. 법적/소개 페이지와 CMS `/p/{slug}`는 분할 전부터 미수록(확대는 별도 결정).
+- **`/news-sitemap.xml`은 인덱스에 넣지 않는다** — Google News 전용 채널(48시간 윈도우)이라 성격이 다르고 `robots.txt`가 별도 `Sitemap:` 라인으로 알린다.
+- **태그 수록 기준(D-4″)**: **카테고리 서브탭(큐레이션 태그, X-23)의 합집합**만 싣는다. 운영자가 고른 태그라 글이 충분히 쌓여 있고, `subTags`는 `GET /api/categories` 응답에 이미 실려 오므로 **`GET /api/tags`의 `limit` 상한 50과 무관**하다(백엔드 변경 불필요). 판정은 `lib/seo/indexable-tags.ts` 단일 소스이며 **`tag/[slug]`의 robots와 반드시 공유**한다 — 한쪽만 바꾸면 "sitemap엔 있는데 noindex"라는 색인 혼선이 된다.
+- **구현**: Next의 `sitemap.ts` 파일 규약은 단일 `urlset`만 표현할 수 있어(sitemapindex 불가) **전부 route handler**로 쓴다(`news-sitemap.xml`과 같은 패턴). 그래서 `app/sitemap.ts`는 삭제됐다 — 되살리면 `app/sitemap.xml/route.ts`와 충돌한다.
+- ⚠️ **`export const revalidate`는 리터럴이어야 한다.** Next 세그먼트 config는 빌드 타임에 정적 파싱되므로 상수를 import해 쓰면 `Invalid segment configuration export`로 빌드가 깨진다(M29에서 실제로 겪음). 각 route가 `3600`을 직접 선언한다.
+- **경로 유지**: 분할 후에도 `/sitemap.xml` 경로는 그대로라 `robots.txt` 라인과 **Search Console 제출분이 살아 있다 — 재제출 불필요**.
+- **무효화 반영 경로**(운영자가 카테고리 서브탭을 고치면 사이트맵이 자동으로 따라오는 근거):
+  `PUT /api/admin/categories/{id}` → `CategoryAdminService.invalidateThen` → `CacheInvalidationService.onListMetaChanged` → webhook `tags:["posts","category:all","tag:all"]` → Next `revalidateTag("category:all","max")`. `tag-sitemap.xml`과 `tag/[slug]`의 robots가 **둘 다 `getCategories()`(태그 `category:all`)** 를 쓰므로 한 번의 무효화로 함께 갱신된다.
+  ⚠️ `"max"`는 stale-while-revalidate라 **무효화 직후 첫 요청은 옛 값**을 받고 백그라운드 갱신 → 두 번째 요청부터 새 값이다.
+- ⚠️ **사이트맵 응답에 긴 `max-age`를 주지 않는다.** 무효화는 Next의 서버 캐시에만 닿으므로, 브라우저·CDN에 1시간짜리 `max-age`를 주면 **엣지에 남은 옛 sitemap이 그대로 나가 무효화가 무의미해진다**. `public, max-age=0, must-revalidate`로 매 요청을 Next로 돌리고 응답은 ISR 캐시에서 낸다(요청 빈도가 낮아 성능 손해 없음). 운영 실측상 `/sitemap.xml`은 Cloudflare에서 `cf-cache-status: DYNAMIC`(엣지 미캐시)이다.
+- **한도**: `urlset` 1개당 URL 5만/50MB, 인덱스 1개당 sitemap 5만. 어느 유형이 5만을 넘기면 그 유형만 페이지 분할(`/post-sitemap-1.xml` …)하고 인덱스에 추가한다.
+
+#### 구현 노트 — 왜 파일 규약이 아니라 route handler인가 (M29)
+
+**사이트맵 XML에는 두 종류가 있다.** 확장자는 똑같이 `.xml`이지만 담는 내용이 다르고, 분할에는 후자가 반드시 필요하다.
+
+```xml
+<!-- ① urlset — 페이지 URL 목록 -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://wow-infos.com/posts/some-slug</loc></url>
+</urlset>
+
+<!-- ② sitemapindex — 사이트맵 파일 목록(URL이 아니라 다른 사이트맵을 가리킴) -->
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>https://wow-infos.com/post-sitemap.xml</loc></sitemap>
+  <sitemap><loc>https://wow-infos.com/tag-sitemap.xml</loc></sitemap>
+</sitemapindex>
+```
+
+**Next의 `app/sitemap.ts` 파일 규약은 ①만 만들 수 있다.** 반환 타입 `MetadataRoute.Sitemap`이 곧 *URL 객체의 배열*이라, 배열에 담을 수 있는 것이 URL뿐이다 — `<sitemapindex>`를 낼 방법이 타입 차원에서 없다.
+
+`generateSitemaps()`라는 분할 기능이 따로 있지만 **다른 문제를 푼다.**
+
+| | Next `generateSitemaps()` | M29에서 채택한 방식 |
+| --- | --- | --- |
+| 나누는 기준 | 개수(URL 5만 한도) | **유형**(글/카테고리/태그) |
+| 산출 URL | `/sitemap/0.xml`, `/sitemap/1.xml` | `/post-sitemap.xml`, `/tag-sitemap.xml` |
+| GSC에서 보이는 것 | "0번·1번 사이트맵" | "글·태그 사이트맵" |
+
+`/sitemap/0.xml`로는 **어느 유형이 색인 안 되는지 분간할 수 없어** 분할 목적(유형별 색인률 관측)을 이루지 못한다. 그래서 route handler로 XML을 직접 조립한다 — `news-sitemap.xml`이 이미 쓰던 패턴이다.
 
 ```ts
-// app/sitemap.ts (단일 → 추후 generateSitemaps로 분할)
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const posts = await getPublishedPosts();      // status=PUBLISHED만
-  const categories = await getCategories();
-  return [
-    { url: `${SITE_URL}/`, changeFrequency: "hourly", priority: 1 },
-    ...categories.map((c) => ({
-      url: `${SITE_URL}/category/${c.slug}`,
-      lastModified: c.lastModified,
-      changeFrequency: "daily" as const, priority: 0.7,
-    })),
-    ...posts.map((p) => ({
-      url: `${SITE_URL}/posts/${p.slug}`,
-      lastModified: p.updatedAt ?? p.publishedAt,
-      changeFrequency: "weekly" as const, priority: 0.8,
-    })),
-  ];
+// app/sitemap.xml/route.ts — 인덱스(하위 4종 참조)
+export const revalidate = 3600;              // ⚠️ 리터럴만 허용(상수 import 시 빌드 실패)
+
+export async function GET(): Promise<Response> {
+  const lastmod = await latestPublishedAt(); // 글 최신 1건만 가볍게 조회
+  return xmlResponse(renderSitemapIndex([
+    { loc: `${SITE_URL}/page-sitemap.xml` },
+    { loc: `${SITE_URL}/post-sitemap.xml`, lastmod },
+    { loc: `${SITE_URL}/category-sitemap.xml`, lastmod },
+    { loc: `${SITE_URL}/tag-sitemap.xml` },
+  ]));
 }
-// 분할 시:
-// export async function generateSitemaps() { return [{ id: 0 }, { id: 1 }, ...]; }
-// export default async function sitemap({ id }: { id: number }) { /* id*50000 슬라이스 */ }
 ```
+
+```ts
+// app/tag-sitemap.xml/route.ts — 하위 urlset. 색인 대상 판정은 robots와 같은 단일 소스.
+export const revalidate = 3600;
+
+export async function GET(): Promise<Response> {
+  const slugs = await getIndexableTagSlugs();  // 카테고리 subTags 합집합(D-4″)
+  return xmlResponse(renderUrlset([...slugs].map((slug) => ({
+    loc: `${SITE_URL}/tag/${encodeURIComponent(slug)}`,  // 한글 slug 퍼센트 인코딩
+    changefreq: "weekly", priority: 0.5,
+  }))));
+}
+```
+
+> ⚠️ **`app/sitemap.ts`는 반드시 삭제 상태로 둔다.** 되살리면 파일 규약과 `app/sitemap.xml/route.ts`가 **같은 `/sitemap.xml` 경로를 동시에 주장**한다. 파일 규약이 이기면 인덱스가 아니라 옛 `<urlset>`이 서빙된다.
+>
+> XML 조립·이스케이프·응답 헤더는 `lib/seo/sitemap-xml.ts`에 모아 5개 route가 공유한다(`escapeXml`·`renderUrlset`·`renderSitemapIndex`·`xmlResponse`).
 
 ### 5.2 `robots.txt`
 
+**운영자가 raw 본문을 편집한다.** `site_setting.robots_txt`에 저장한 전문을 `app/robots.txt/route.ts`가 그대로 서빙하므로, 크롤링 정책을 **코드 배포 없이** 바꿀 수 있다.
+
 ```ts
-// app/robots.ts
-export default function robots(): MetadataRoute.Robots {
-  return {
-    rules: [
-      { userAgent: "*", allow: "/", disallow: ["/admin", "/api/", "/search"] },
-    ],
-    sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
-  };
+// app/robots.txt/route.ts — metadata file(app/robots.ts)이 아니라 route handler
+export const revalidate = 300;  // getPublicSettings fetch revalidate·'settings' 태그 무효화와 정합
+
+export async function GET(): Promise<Response> {
+  const robotsTxt = await getPublicSettings()
+    .then((s) => s.robotsTxt)
+    .catch(() => null);          // graceful: 백엔드 down 이어도 기본 규칙으로 응답(NFR-8)
+
+  return new Response(buildRobotsTxt(robotsTxt), {
+    status: 200,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=300, stale-while-revalidate=1800",
+    },
+  });
 }
 ```
 
-- **`Disallow: /admin`**(관리자 크롤링 차단, 3장·8.3) + `/api/` + `/search`(thin). sitemap 위치 명시. `/admin`은 robots + 페이지 `noindex` **이중 차단**.
+- **왜 파일 규약(`app/robots.ts`)이 아닌가**: `MetadataRoute.Robots`는 `rules`/`sitemap`/`host`로 이뤄진 **객체 모델**이라 임의 지시문·주석·`Crawl-delay` 같은 raw 텍스트를 표현할 수 없다. 실제 운영 본문에 Daum 웹마스터 인증 주석(`#DaumWebMasterTool:…`)이 들어 있는데, 이런 줄이 객체 모델로는 불가능하다.
+- **미설정·공백이면 404가 아니라 기본 규칙으로 폴백**한다(`DEFAULT_ROBOTS_TXT`). `ads.txt`와 다른 지점이다 — robots.txt 부재는 크롤러에게 "전체 허용"으로 해석되어 `/admin`·`/api/`·`/search`가 열리기 때문이다.
+- **`buildRobotsTxt`가 `Sitemap:`·`Host:` 라인을 보장**한다(`lib/site.ts`). 운영자가 raw 편집하다 sitemap 줄을 빠뜨려 색인이 끊기는 실수를 막는 장치이고, 이미 같은 URL이 명시돼 있으면 중복 추가하지 않는다(대소문자 무시).
+- **기본 차단 대상**: `Disallow: /admin`(관리자, 3장·8.3) + `/api/` + `/search`(thin, D-3). `/admin`은 robots + 페이지 `noindex` **이중 차단**이다.
+- **보장되는 `Sitemap:` 2줄**: `/sitemap.xml`(M29 이후 **인덱스**)과 `/news-sitemap.xml`. 하위 4종은 인덱스가 참조하므로 robots에 따로 적지 않는다.
+
+운영 실측 산출(2026-08-15):
+
+```
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /search
+
+#DaumWebMasterTool:2bc53591…          ← raw 편집이라 가능한 줄(객체 모델로는 불가)
+Sitemap: https://wow-infos.com/sitemap.xml
+Sitemap: https://wow-infos.com/news-sitemap.xml
+Host: https://wow-infos.com
+```
 
 ### 5.3 RSS 피드
 
-- **대상**: 최신 발행글 N건(예: 20). route handler로 RSS 2.0 XML 생성.
-- **산출**: `app/rss.xml/route.ts`에서 `Content-Type: application/rss+xml` 응답. 시간기반 재생성 + 발행 webhook 시 Cloudflare purge 대상.
+- **대상**: 최신 발행글 20건. `app/rss.xml/route.ts`가 RSS 2.0 XML을 `Content-Type: application/rss+xml`로 응답한다.
+- **캐시**: `revalidate=1800`(30분) + 발행 webhook 시 Cloudflare purge(§6.2).
+- **확장 네임스페이스 5종**(피드 리더 정합): `content`·`dc`·`atom`·`media`·`sy`.
 
-```ts
-// app/rss.xml/route.ts
-export const revalidate = 1800; // 30분 시간기반
-export async function GET() {
-  const posts = await getLatestPublished(20);
-  const items = posts.map((p) => `
-    <item>
-      <title><![CDATA[${p.title}]]></title>
-      <link>${SITE_URL}/posts/${encodeURIComponent(p.slug)}</link>
-      <guid>${SITE_URL}/posts/${encodeURIComponent(p.slug)}</guid>
-      <pubDate>${new Date(p.publishedAt).toUTCString()}</pubDate>
-      <description><![CDATA[${p.dek ?? ""}]]></description>
-    </item>`).join("");
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel>
-  <title>와우인포</title><link>${SITE_URL}</link>
-  <description>자동차·IT 뉴스 + 리뷰</description>${items}
-</channel></rss>`;
-  return new Response(xml, { headers: { "Content-Type": "application/rss+xml; charset=utf-8" } });
-}
-```
+| 요소 | 값 | 비고 |
+| --- | --- | --- |
+| `atom:link rel="self"` | 피드 자기 URL | 리더의 피드 정규화 |
+| `generator`·`image`·`sy:*` | 생성기·채널 로고·갱신 주기 힌트 | 채널 메타 |
+| `dc:creator` | 글별 `authorName` → 없으면 `author.displayName` | 목록 DTO에 저자가 없어 **상세를 병렬 조회**해 조달. 실패 시 해당 item의 `dc:creator`만 생략 |
+| `media:content` | 커버 이미지 절대 URL | `medium="image"`, 커버 없으면 생략 |
+
+- **브랜드는 동적**이다 — 채널 `title`/`description`은 `getSiteName()`/`getSiteDescription()`과 **같은 규약을 브랜딩 1회 조회에서 파생**한다(M9·M16). 사이트명·설명을 하드코딩하지 않는다.
+- **본문 전문(`content:encoded`)은 스크래핑 방지를 위해 의도적으로 넣지 않고** 요약(`dek`)만 서빙한다.
+- **저자 상세 조회 비용**: 상세 `GET`은 조회수 증가 부작용이 없는 순수 조회이고(증가는 별도 `POST /{slug}/view`), 상세는 이미 캐시되며 피드는 30분당 1회만 재생성되므로 무시할 수준이다.
+- **형식 규약**: `title`/`description`/`creator`는 CDATA, `link`·`guid`는 절대 URL(한글 slug `encodeURIComponent`), `pubDate`는 RFC-822(`toUTCString`), `category`는 XML 이스케이프.
+- **graceful**: 백엔드 down 시 `getPosts` 실패해도 **빈 channel의 valid XML**을 반환한다(NFR-8).
 
 > **한글 slug 주의**: RSS/sitemap의 `<link>`/`<loc>`는 **퍼센트 인코딩**(`encodeURIComponent`) 필요(10.5). 화면 표시는 디코딩 상태지만 XML 출력은 인코딩.
 
@@ -511,12 +588,16 @@ base_concept 9.4·12.7·12.8. 홈은 `home_layout`(블록 배열)대로 ISR 렌�
 | D-1 | 기사 JSON-LD 타입 | (a) `Article` / (b) `NewsArticle` | **(b)** 매거진·뉴스성 — 단, 평가성 글은 (a) 허용 |
 | D-2 | 리뷰 `itemReviewed.name` 출처 | (a) `post.title` 파싱 / (b) 전용 필드 추가 / (c) `quick_specs`에서 추출 | ✅ **확정 (b)** — `review_detail.subject_name` 추가 완료(data-model v0.3, X-5). 미입력 시 `title` 폴백 |
 | D-3 | `/search` robots | (a) noindex,follow / (b) 완전 차단(robots.txt Disallow) | **(b)** Disallow + noindex 이중(thin·무한 쿼리 조합 색인 방지) |
-| D-4 | 태그 페이지 sitemap 포함 | (a) 제외(noindex라) / (b) 포함하되 noindex | **(a)** noindex 페이지를 sitemap에 넣지 않음(혼선 방지). 단 내부링크로 크롤링은 유지 |
+| D-4 | 태그 페이지 sitemap 포함 | (a) 제외(noindex라) / (b) 포함하되 noindex | ~~**(a)**~~ → **D-4′ 로 대체**(아래) |
+| D-4′ | 태그 페이지 색인 정책 (2026-08-15 재정의) | (a) noindex + sitemap 제외(기존 D-4) / (b) index + sitemap 포함(전량) | ~~(b)~~ → **D-4″ 로 대체**(전량 색인은 postCount=1 태그의 thin content 위험 + `GET /api/tags` limit 50 상한으로 전량 수록 자체가 불가) |
+| D-4″ | 태그 색인 범위 (2026-08-15 확정) | (a) 전량 index / (b) postCount 임계값 필터 / (c) **카테고리 서브탭 큐레이션 태그만** | **(c)** 운영자가 고른 태그만 색인 — 사람이 큐레이션해 글이 충분하고, 색인 범위를 관리자 UI 로 조정 가능. `subTags` 가 `GET /api/categories` 에 실려 와 **태그 API 의 limit 50 상한과 무관**(백엔드 변경 불필요). (b)는 임계값 경계에서 색인 상태가 흔들리고 운영자 의도를 반영 못 함 |
 | D-5 | Cloudflare purge 단위 | (a) URL 단위 / (b) Cache-Tag(Enterprise) | ✅ **확정 (a)** — Cloudflare **Free**, URL 단위 글 퍼지(X-12) |
 | D-6 | revalidate webhook 위치 | (a) Next.js route handler `/api/revalidate` / (b) 백엔드가 Next 내부 함수 직접 호출 | **(a)** 토큰 보호 route handler(프론트·백엔드 분리 토폴로지에 정합) |
 | D-7 | 예약 발행 경계 캐시 | (a) 시간기반 5~10분 / (b) 스케줄러가 정시 무효화 | **(b)** 예약 발행은 스케줄러(12.5)가 도래 시각에 9.2 무효화 — 분 단위 정확 |
 
 > ✅ **2026-06-12 일괄 확정**: D-1·D-3·D-4·D-6·D-7 권장안 확정(D-2=X-5, D-5=X-12). 변경 시 [README 결정 로그](./README.md#결정-로그-decision-log) 동기화.
+>
+> 🔄 **2026-08-15 D-4 번복 → D-4″ 확정**: Search Console 의 "'NOINDEX' 태그에 의해 제외됨" 리포트에 `/tag/*` 가 계속 잡히던 건(정상 동작이나 유효성 검사는 구조상 항상 실패) 확인 후 태그 색인을 허용하되(D-4′), 운영 데이터상 태그 대다수가 `postCount=1` 이라 **전량이 아니라 카테고리 서브탭 큐레이션 태그만** 색인하는 D-4″ 로 확정. 같은 작업에서 사이트맵을 **인덱스 + 유형별 4종**으로 분할(§5.1) — `app/sitemap.ts` 는 삭제되고 `app/sitemap.xml/route.ts` 가 인덱스를 낸다.
 
 > 결정되면 본 문서 + base_concept(7·8·9장) + data-model.md 동기화.
 
@@ -530,12 +611,13 @@ base_concept 9.4·12.7·12.8. 홈은 `home_layout`(블록 배열)대로 ISR 렌�
 | 카테고리 | `app/(public)/category/[slug]/page.tsx` | ISR, `generateStaticParams`(카테고리), fetch 태그 `category:{slug}` |
 | 리뷰 허브 | `app/(public)/reviews/page.tsx` | ISR, fetch 태그 `posts`(type=REVIEW), X-32 |
 | 상세 | `app/(public)/posts/[slug]/page.tsx` | ISR, `generateMetadata` + JSON-LD, `<ViewCount>` 클라이언트 섬 |
-| 태그 | `app/(public)/tag/[slug]/page.tsx` | ISR, robots noindex |
+| 태그 | `app/(public)/tag/[slug]/page.tsx` | ISR, robots 는 큐레이션 태그만 index(D-4″) — `lib/seo/indexable-tags.ts` |
+| 사이트맵 | `app/sitemap.xml/route.ts`(인덱스) + `page`/`post`/`category`/`tag`-sitemap route | 전부 route handler, `revalidate=3600` 리터럴. `app/sitemap.ts` 는 삭제(충돌) |
 | 검색 | `app/(public)/search/page.tsx` | 동적(`dynamic = "force-dynamic"` 또는 `no-store`), noindex |
 | 관리자 | `app/(admin)/admin/**` | 동적, middleware 인증 가드, noindex |
-| sitemap | `app/sitemap.ts`(+`generateSitemaps()`) | 발행글+카테고리, lastmod |
-| robots | `app/robots.ts` | Disallow /admin, sitemap URL |
-| rss | `app/rss.xml/route.ts` | `revalidate=1800`, RSS 2.0 |
+| robots | `app/robots.txt/route.ts` | **route handler**(운영자 raw 편집 — `site_setting.robots_txt`). `buildRobotsTxt`가 Sitemap·Host 보장, 미설정 시 기본 규칙 폴백 |
+| rss | `app/rss.xml/route.ts` | `revalidate=1800`, RSS 2.0 + content/dc/atom/media/sy 네임스페이스 |
+| news sitemap | `app/news-sitemap.xml/route.ts` | `revalidate=600`, 최근 48h·URL 1,000 상한. 사이트맵 인덱스 **밖** |
 | revalidate webhook | `app/api/revalidate/route.ts` | 시크릿 토큰, `revalidateTag`/`revalidatePath` |
 | 기본 OG 이미지 | `app/og-default.png`(또는 `opengraph-image`) | 1200×630 |
 | favicon 세트 | `app/favicon.ico`/`icon.png`/`apple-icon.png` | App Router 자동 link |

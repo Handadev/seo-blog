@@ -5,7 +5,9 @@
  * 정적 프리렌더되고, page 쿼리에 의존하는 그리드/페이지네이션만 <Suspense> 경계 안의
  * 자식(TagFeed)에서 searchParams 를 await 해 동적 처리한다(Next16: 기본 뷰 ISR 쉘 유지).
  * 모든 fetch 는 .catch 폴백 — 백엔드 down 에도 throw 금지(NFR-8).
- * noindex 메타는 M4 에서 처리(여기선 손대지 않음).
+ *
+ * robots(결정 D-4″): **카테고리 서브탭에 큐레이션된 태그만 index**, 나머지는 noindex,follow.
+ * 판정 집합은 lib/seo/indexable-tags 단일 소스이며 tag-sitemap 수록 기준과 공유한다.
  */
 import { Suspense } from "react";
 import type { Metadata } from "next";
@@ -15,6 +17,7 @@ import { rankingRefreshSeconds } from "@/lib/cache-config";
 import type { PageResponse, PostSummary } from "@/lib/types";
 import { SITE_URL, getSiteName } from "@/lib/site";
 import { buildListMetadata } from "@/lib/seo/metadata";
+import { getIndexableTagSlugs } from "@/lib/seo/indexable-tags";
 import { decodeSlugParam } from "@/lib/seo/slug";
 import {
   GCard,
@@ -35,8 +38,10 @@ const emptyPage: PageResponse<PostSummary> = {
 };
 
 /**
- * 태그 메타(§3.1) — title="#태그명 — 사이트명", **noindex,follow**(thin content,
- * 색인은 막되 링크는 따라가 크롤링 깊이 유지). canonical=/tag/[slug].
+ * 태그 메타(§3.1) — title="#태그명 — 사이트명".
+ * robots 는 **큐레이션 태그면 index, 아니면 noindex**(D-4″). follow 는 어느 쪽이든 유지해
+ * 색인하지 않는 태그에서도 글 상세로 크롤링 깊이가 이어지게 한다.
+ * canonical=/tag/[slug] — ?page= 뷰도 1페이지 기준 URL 로 고정해 페이지네이션 중복 색인을 막는다.
  */
 export async function generateMetadata({
   params,
@@ -45,12 +50,15 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug: rawSlug } = await params;
   const slug = decodeSlugParam(rawSlug);
-  const siteName = await getSiteName();
+  const [siteName, indexableTags] = await Promise.all([
+    getSiteName(),
+    getIndexableTagSlugs(),
+  ]);
   return buildListMetadata({
     title: `#${slug} — ${siteName}`,
     description: `'${slug}' 태그가 달린 글 모음입니다.`,
     canonical: `${SITE_URL}/tag/${encodeURIComponent(slug)}`,
-    index: false,
+    index: indexableTags.has(slug),
     follow: true,
     siteName,
   });

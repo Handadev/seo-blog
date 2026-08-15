@@ -392,7 +392,7 @@ GET/PUT             /api/admin/theme                테마 설정 저장(테마 
 
 ### 8.3 기타 SEO 산출물
 
-- `sitemap.xml` — 발행글 + 카테고리, `lastmod` 포함 / **태그·DRAFT·`/admin`·검색 제외**(태그·검색은 noindex라 sitemap 미포함 — 확정 D-4, 내부 링크로 크롤링은 유지)
+- `sitemap.xml` — **사이트맵 인덱스**(M29). 하위 4종: `page-sitemap`(홈·리뷰허브) / `post-sitemap`(발행글+커버 이미지) / `category-sitemap` / `tag-sitemap`(**카테고리 서브탭 큐레이션 태그만**). **DRAFT·`/admin`·검색 제외**(검색은 noindex라 미포함 — 확정 D-3). `news-sitemap`은 인덱스 밖 별도 채널. ※ 태그는 최초 D-4(noindex·제외)에서 **D-4″(큐레이션 태그만 index·수록)로 번복**(2026-08-15)
   - **초기엔 단일 사이트맵**으로 시작(URL 5만/50MB 제한 내). 콘텐츠 증가 시 **사이트맵 인덱스(`<sitemapindex>`)로 분할**(글/카테고리별) — Next.js `generateSitemaps()`로 `/sitemap/0.xml`… 자동 분할·인덱스 생성 지원
 - `robots.txt` — `Disallow: /admin`, `/api/`, `/search`(확정 D-3) + sitemap 위치 명시
 - **RSS 피드** — 최신 발행글
