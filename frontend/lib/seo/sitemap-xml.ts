@@ -100,12 +100,21 @@ ${body}
 </sitemapindex>`;
 }
 
-/** 사이트맵 응답 공통 헤더. s-maxage 는 route 별 revalidate 와 맞춘다. */
-export function xmlResponse(xml: string, maxAgeSeconds: number): Response {
+/**
+ * 사이트맵 응답 공통 헤더.
+ *
+ * ⚠️ `max-age` 를 길게 주지 않는다. 캐싱은 **Next 의 ISR 캐시가 담당**하고(각 route 의
+ * `revalidate=3600` + `revalidateTag` on-demand 무효화), 그 무효화는 서버 캐시에만 닿는다.
+ * 브라우저·CDN 에 긴 `max-age` 를 주면 운영자가 카테고리 서브탭을 고쳐 무효화가 돌아도
+ * **엣지에 남은 옛 sitemap 이 그대로 나가** 무효화가 무의미해진다. `max-age=0,
+ * must-revalidate` 로 매 요청을 Next 로 돌리고, 응답 자체는 ISR 캐시에서 즉시 나간다
+ * (sitemap 은 요청 빈도가 낮아 성능 손해가 사실상 없다).
+ */
+export function xmlResponse(xml: string): Response {
   return new Response(xml, {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Cache-Control": `public, max-age=${maxAgeSeconds}`,
+      "Cache-Control": "public, max-age=0, must-revalidate",
     },
   });
 }

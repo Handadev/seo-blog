@@ -32,5 +32,5 @@ export async function GET(): Promise<Response> {
     ...(p.coverImage ? { images: [absoluteImageUrl(p.coverImage)] } : {}),
   }));
 
-  return xmlResponse(renderUrlset(urls), revalidate);
+  return xmlResponse(renderUrlset(urls));
 }

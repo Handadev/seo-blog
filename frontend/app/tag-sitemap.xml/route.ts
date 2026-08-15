@@ -30,5 +30,5 @@ export async function GET(): Promise<Response> {
     priority: 0.5,
   }));
 
-  return xmlResponse(renderUrlset(urls), revalidate);
+  return xmlResponse(renderUrlset(urls));
 }

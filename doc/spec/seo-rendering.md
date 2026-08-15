@@ -283,6 +283,10 @@ base_concept 8.3. 산출 방식은 Next.js App Router **파일 규약**(`sitemap
 - **구현**: Next의 `sitemap.ts` 파일 규약은 단일 `urlset`만 표현할 수 있어(sitemapindex 불가) **전부 route handler**로 쓴다(`news-sitemap.xml`과 같은 패턴). 그래서 `app/sitemap.ts`는 삭제됐다 — 되살리면 `app/sitemap.xml/route.ts`와 충돌한다.
 - ⚠️ **`export const revalidate`는 리터럴이어야 한다.** Next 세그먼트 config는 빌드 타임에 정적 파싱되므로 상수를 import해 쓰면 `Invalid segment configuration export`로 빌드가 깨진다(M29에서 실제로 겪음). 각 route가 `3600`을 직접 선언한다.
 - **경로 유지**: 분할 후에도 `/sitemap.xml` 경로는 그대로라 `robots.txt` 라인과 **Search Console 제출분이 살아 있다 — 재제출 불필요**.
+- **무효화 반영 경로**(운영자가 카테고리 서브탭을 고치면 사이트맵이 자동으로 따라오는 근거):
+  `PUT /api/admin/categories/{id}` → `CategoryAdminService.invalidateThen` → `CacheInvalidationService.onListMetaChanged` → webhook `tags:["posts","category:all","tag:all"]` → Next `revalidateTag("category:all","max")`. `tag-sitemap.xml`과 `tag/[slug]`의 robots가 **둘 다 `getCategories()`(태그 `category:all`)** 를 쓰므로 한 번의 무효화로 함께 갱신된다.
+  ⚠️ `"max"`는 stale-while-revalidate라 **무효화 직후 첫 요청은 옛 값**을 받고 백그라운드 갱신 → 두 번째 요청부터 새 값이다.
+- ⚠️ **사이트맵 응답에 긴 `max-age`를 주지 않는다.** 무효화는 Next의 서버 캐시에만 닿으므로, 브라우저·CDN에 1시간짜리 `max-age`를 주면 **엣지에 남은 옛 sitemap이 그대로 나가 무효화가 무의미해진다**. `public, max-age=0, must-revalidate`로 매 요청을 Next로 돌리고 응답은 ISR 캐시에서 낸다(요청 빈도가 낮아 성능 손해 없음). 운영 실측상 `/sitemap.xml`은 Cloudflare에서 `cf-cache-status: DYNAMIC`(엣지 미캐시)이다.
 - **한도**: `urlset` 1개당 URL 5만/50MB, 인덱스 1개당 sitemap 5만. 어느 유형이 5만을 넘기면 그 유형만 페이지 분할(`/post-sitemap-1.xml` …)하고 인덱스에 추가한다.
 
 ```ts

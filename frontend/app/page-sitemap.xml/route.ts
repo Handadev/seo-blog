@@ -34,5 +34,5 @@ export async function GET(): Promise<Response> {
     },
   ];
 
-  return xmlResponse(renderUrlset(urls), revalidate);
+  return xmlResponse(renderUrlset(urls));
 }

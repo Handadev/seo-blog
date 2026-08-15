@@ -53,5 +53,5 @@ export async function GET(): Promise<Response> {
     { loc: `${SITE_URL}/tag-sitemap.xml` },
   ];
 
-  return xmlResponse(renderSitemapIndex(entries), revalidate);
+  return xmlResponse(renderSitemapIndex(entries));
 }
