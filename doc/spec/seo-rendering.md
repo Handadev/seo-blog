@@ -352,47 +352,66 @@ export async function GET(): Promise<Response> {
 
 ### 5.2 `robots.txt`
 
+**운영자가 raw 본문을 편집한다.** `site_setting.robots_txt`에 저장한 전문을 `app/robots.txt/route.ts`가 그대로 서빙하므로, 크롤링 정책을 **코드 배포 없이** 바꿀 수 있다.
+
 ```ts
-// app/robots.ts
-export default function robots(): MetadataRoute.Robots {
-  return {
-    rules: [
-      { userAgent: "*", allow: "/", disallow: ["/admin", "/api/", "/search"] },
-    ],
-    sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
-  };
+// app/robots.txt/route.ts — metadata file(app/robots.ts)이 아니라 route handler
+export const revalidate = 300;  // getPublicSettings fetch revalidate·'settings' 태그 무효화와 정합
+
+export async function GET(): Promise<Response> {
+  const robotsTxt = await getPublicSettings()
+    .then((s) => s.robotsTxt)
+    .catch(() => null);          // graceful: 백엔드 down 이어도 기본 규칙으로 응답(NFR-8)
+
+  return new Response(buildRobotsTxt(robotsTxt), {
+    status: 200,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=300, stale-while-revalidate=1800",
+    },
+  });
 }
 ```
 
-- **`Disallow: /admin`**(관리자 크롤링 차단, 3장·8.3) + `/api/` + `/search`(thin). sitemap 위치 명시. `/admin`은 robots + 페이지 `noindex` **이중 차단**.
+- **왜 파일 규약(`app/robots.ts`)이 아닌가**: `MetadataRoute.Robots`는 `rules`/`sitemap`/`host`로 이뤄진 **객체 모델**이라 임의 지시문·주석·`Crawl-delay` 같은 raw 텍스트를 표현할 수 없다. 실제 운영 본문에 Daum 웹마스터 인증 주석(`#DaumWebMasterTool:…`)이 들어 있는데, 이런 줄이 객체 모델로는 불가능하다.
+- **미설정·공백이면 404가 아니라 기본 규칙으로 폴백**한다(`DEFAULT_ROBOTS_TXT`). `ads.txt`와 다른 지점이다 — robots.txt 부재는 크롤러에게 "전체 허용"으로 해석되어 `/admin`·`/api/`·`/search`가 열리기 때문이다.
+- **`buildRobotsTxt`가 `Sitemap:`·`Host:` 라인을 보장**한다(`lib/site.ts`). 운영자가 raw 편집하다 sitemap 줄을 빠뜨려 색인이 끊기는 실수를 막는 장치이고, 이미 같은 URL이 명시돼 있으면 중복 추가하지 않는다(대소문자 무시).
+- **기본 차단 대상**: `Disallow: /admin`(관리자, 3장·8.3) + `/api/` + `/search`(thin, D-3). `/admin`은 robots + 페이지 `noindex` **이중 차단**이다.
+- **보장되는 `Sitemap:` 2줄**: `/sitemap.xml`(M29 이후 **인덱스**)과 `/news-sitemap.xml`. 하위 4종은 인덱스가 참조하므로 robots에 따로 적지 않는다.
+
+운영 실측 산출(2026-08-15):
+
+```
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /search
+
+#DaumWebMasterTool:2bc53591…          ← raw 편집이라 가능한 줄(객체 모델로는 불가)
+Sitemap: https://wow-infos.com/sitemap.xml
+Sitemap: https://wow-infos.com/news-sitemap.xml
+Host: https://wow-infos.com
+```
 
 ### 5.3 RSS 피드
 
-- **대상**: 최신 발행글 N건(예: 20). route handler로 RSS 2.0 XML 생성.
-- **산출**: `app/rss.xml/route.ts`에서 `Content-Type: application/rss+xml` 응답. 시간기반 재생성 + 발행 webhook 시 Cloudflare purge 대상.
+- **대상**: 최신 발행글 20건. `app/rss.xml/route.ts`가 RSS 2.0 XML을 `Content-Type: application/rss+xml`로 응답한다.
+- **캐시**: `revalidate=1800`(30분) + 발행 webhook 시 Cloudflare purge(§6.2).
+- **확장 네임스페이스 5종**(피드 리더 정합): `content`·`dc`·`atom`·`media`·`sy`.
 
-```ts
-// app/rss.xml/route.ts
-export const revalidate = 1800; // 30분 시간기반
-export async function GET() {
-  const posts = await getLatestPublished(20);
-  const items = posts.map((p) => `
-    <item>
-      <title><![CDATA[${p.title}]]></title>
-      <link>${SITE_URL}/posts/${encodeURIComponent(p.slug)}</link>
-      <guid>${SITE_URL}/posts/${encodeURIComponent(p.slug)}</guid>
-      <pubDate>${new Date(p.publishedAt).toUTCString()}</pubDate>
-      <description><![CDATA[${p.dek ?? ""}]]></description>
-    </item>`).join("");
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel>
-  <title>와우인포</title><link>${SITE_URL}</link>
-  <description>자동차·IT 뉴스 + 리뷰</description>${items}
-</channel></rss>`;
-  return new Response(xml, { headers: { "Content-Type": "application/rss+xml; charset=utf-8" } });
-}
-```
+| 요소 | 값 | 비고 |
+| --- | --- | --- |
+| `atom:link rel="self"` | 피드 자기 URL | 리더의 피드 정규화 |
+| `generator`·`image`·`sy:*` | 생성기·채널 로고·갱신 주기 힌트 | 채널 메타 |
+| `dc:creator` | 글별 `authorName` → 없으면 `author.displayName` | 목록 DTO에 저자가 없어 **상세를 병렬 조회**해 조달. 실패 시 해당 item의 `dc:creator`만 생략 |
+| `media:content` | 커버 이미지 절대 URL | `medium="image"`, 커버 없으면 생략 |
+
+- **브랜드는 동적**이다 — 채널 `title`/`description`은 `getSiteName()`/`getSiteDescription()`과 **같은 규약을 브랜딩 1회 조회에서 파생**한다(M9·M16). 사이트명·설명을 하드코딩하지 않는다.
+- **본문 전문(`content:encoded`)은 스크래핑 방지를 위해 의도적으로 넣지 않고** 요약(`dek`)만 서빙한다.
+- **저자 상세 조회 비용**: 상세 `GET`은 조회수 증가 부작용이 없는 순수 조회이고(증가는 별도 `POST /{slug}/view`), 상세는 이미 캐시되며 피드는 30분당 1회만 재생성되므로 무시할 수준이다.
+- **형식 규약**: `title`/`description`/`creator`는 CDATA, `link`·`guid`는 절대 URL(한글 slug `encodeURIComponent`), `pubDate`는 RFC-822(`toUTCString`), `category`는 XML 이스케이프.
+- **graceful**: 백엔드 down 시 `getPosts` 실패해도 **빈 channel의 valid XML**을 반환한다(NFR-8).
 
 > **한글 slug 주의**: RSS/sitemap의 `<link>`/`<loc>`는 **퍼센트 인코딩**(`encodeURIComponent`) 필요(10.5). 화면 표시는 디코딩 상태지만 XML 출력은 인코딩.
 
@@ -596,9 +615,9 @@ base_concept 9.4·12.7·12.8. 홈은 `home_layout`(블록 배열)대로 ISR 렌�
 | 사이트맵 | `app/sitemap.xml/route.ts`(인덱스) + `page`/`post`/`category`/`tag`-sitemap route | 전부 route handler, `revalidate=3600` 리터럴. `app/sitemap.ts` 는 삭제(충돌) |
 | 검색 | `app/(public)/search/page.tsx` | 동적(`dynamic = "force-dynamic"` 또는 `no-store`), noindex |
 | 관리자 | `app/(admin)/admin/**` | 동적, middleware 인증 가드, noindex |
-| sitemap | `app/sitemap.ts`(+`generateSitemaps()`) | 발행글+카테고리, lastmod |
-| robots | `app/robots.ts` | Disallow /admin, sitemap URL |
-| rss | `app/rss.xml/route.ts` | `revalidate=1800`, RSS 2.0 |
+| robots | `app/robots.txt/route.ts` | **route handler**(운영자 raw 편집 — `site_setting.robots_txt`). `buildRobotsTxt`가 Sitemap·Host 보장, 미설정 시 기본 규칙 폴백 |
+| rss | `app/rss.xml/route.ts` | `revalidate=1800`, RSS 2.0 + content/dc/atom/media/sy 네임스페이스 |
+| news sitemap | `app/news-sitemap.xml/route.ts` | `revalidate=600`, 최근 48h·URL 1,000 상한. 사이트맵 인덱스 **밖** |
 | revalidate webhook | `app/api/revalidate/route.ts` | 시크릿 토큰, `revalidateTag`/`revalidatePath` |
 | 기본 OG 이미지 | `app/og-default.png`(또는 `opengraph-image`) | 1200×630 |
 | favicon 세트 | `app/favicon.ico`/`icon.png`/`apple-icon.png` | App Router 자동 link |
