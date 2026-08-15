@@ -122,7 +122,7 @@ prd  ── 전체 범위·우선순위 (전 문서 상위)
 | data-model | D-2 태그병합 로그없음(MVP) · D-5 단일 인스턴스 유지 |
 | api-spec | Q-API-1 OTP는 첫 코드검증서 확정 · Q-API-2 토큰 프리뷰 · Q-API-3 ad 필터=프론트 · Q-API-4 목록 빈200/상세404 · Q-API-6 전용 순서 API · Q-API-7 PUT 재사용 |
 | security | S-1 강제 setup 분기 · S-3 하이브리드 검증(RS256/EdDSA 비대칭) · S-5 스크립트 검토+감사 · S-7 앱메모리 rate limit |
-| seo-rendering | D-1 NewsArticle(평가성=Article) · D-3 검색 Disallow+noindex · D-4 태그 sitemap 제외 · D-6 webhook=Next route handler · D-7 스케줄러 정시 무효화 |
+| seo-rendering | D-1 NewsArticle(평가성=Article) · D-3 검색 Disallow+noindex · ~~D-4 태그 sitemap 제외~~ → **D-4′ 태그 index+sitemap 포함(2026-08-15 번복)** · D-6 webhook=Next route handler · D-7 스케줄러 정시 무효화 |
 | screen | S-1 검색 noindex · S-2 slug-check 전용 API · S-3 대시보드 집계 API · S-5 모바일 광고레일 제거 · S-6 `/admin`+`/admin/login` |
 | prd | Q-1 발행생산성 수기(MVP) · Q-6 스니펫 미리보기 포함 · Q-7 법적페이지=AdSense 승인 전 필수 |
 

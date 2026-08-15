@@ -5,7 +5,9 @@
  * 정적 프리렌더되고, page 쿼리에 의존하는 그리드/페이지네이션만 <Suspense> 경계 안의
  * 자식(TagFeed)에서 searchParams 를 await 해 동적 처리한다(Next16: 기본 뷰 ISR 쉘 유지).
  * 모든 fetch 는 .catch 폴백 — 백엔드 down 에도 throw 금지(NFR-8).
- * noindex 메타는 M4 에서 처리(여기선 손대지 않음).
+ *
+ * robots: 최초 정책은 noindex,follow(thin content 회피, D-4)였으나 **D-4′ 로 색인 허용 전환**
+ * — 태그 페이지를 유입 경로로 활용한다. sitemap 포함도 함께 뒤집혔다(app/sitemap.ts).
  */
 import { Suspense } from "react";
 import type { Metadata } from "next";
@@ -35,8 +37,8 @@ const emptyPage: PageResponse<PostSummary> = {
 };
 
 /**
- * 태그 메타(§3.1) — title="#태그명 — 사이트명", **noindex,follow**(thin content,
- * 색인은 막되 링크는 따라가 크롤링 깊이 유지). canonical=/tag/[slug].
+ * 태그 메타(§3.1) — title="#태그명 — 사이트명", **index,follow**(D-4′ 전환).
+ * canonical=/tag/[slug] — ?page= 뷰도 1페이지 기준 URL 로 고정해 페이지네이션 중복 색인을 막는다.
  */
 export async function generateMetadata({
   params,
@@ -50,7 +52,7 @@ export async function generateMetadata({
     title: `#${slug} — ${siteName}`,
     description: `'${slug}' 태그가 달린 글 모음입니다.`,
     canonical: `${SITE_URL}/tag/${encodeURIComponent(slug)}`,
-    index: false,
+    index: true,
     follow: true,
     siteName,
   });
