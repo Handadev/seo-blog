@@ -289,29 +289,66 @@ base_concept 8.3. 산출 방식은 Next.js App Router **파일 규약**(`sitemap
 - ⚠️ **사이트맵 응답에 긴 `max-age`를 주지 않는다.** 무효화는 Next의 서버 캐시에만 닿으므로, 브라우저·CDN에 1시간짜리 `max-age`를 주면 **엣지에 남은 옛 sitemap이 그대로 나가 무효화가 무의미해진다**. `public, max-age=0, must-revalidate`로 매 요청을 Next로 돌리고 응답은 ISR 캐시에서 낸다(요청 빈도가 낮아 성능 손해 없음). 운영 실측상 `/sitemap.xml`은 Cloudflare에서 `cf-cache-status: DYNAMIC`(엣지 미캐시)이다.
 - **한도**: `urlset` 1개당 URL 5만/50MB, 인덱스 1개당 sitemap 5만. 어느 유형이 5만을 넘기면 그 유형만 페이지 분할(`/post-sitemap-1.xml` …)하고 인덱스에 추가한다.
 
-```ts
-// app/sitemap.ts (단일 → 추후 generateSitemaps로 분할)
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const posts = await getPublishedPosts();      // status=PUBLISHED만
-  const categories = await getCategories();
-  return [
-    { url: `${SITE_URL}/`, changeFrequency: "hourly", priority: 1 },
-    ...categories.map((c) => ({
-      url: `${SITE_URL}/category/${c.slug}`,
-      lastModified: c.lastModified,
-      changeFrequency: "daily" as const, priority: 0.7,
-    })),
-    ...posts.map((p) => ({
-      url: `${SITE_URL}/posts/${p.slug}`,
-      lastModified: p.updatedAt ?? p.publishedAt,
-      changeFrequency: "weekly" as const, priority: 0.8,
-    })),
-  ];
-}
-// 분할 시:
-// export async function generateSitemaps() { return [{ id: 0 }, { id: 1 }, ...]; }
-// export default async function sitemap({ id }: { id: number }) { /* id*50000 슬라이스 */ }
+#### 구현 노트 — 왜 파일 규약이 아니라 route handler인가 (M29)
+
+**사이트맵 XML에는 두 종류가 있다.** 확장자는 똑같이 `.xml`이지만 담는 내용이 다르고, 분할에는 후자가 반드시 필요하다.
+
+```xml
+<!-- ① urlset — 페이지 URL 목록 -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://wow-infos.com/posts/some-slug</loc></url>
+</urlset>
+
+<!-- ② sitemapindex — 사이트맵 파일 목록(URL이 아니라 다른 사이트맵을 가리킴) -->
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>https://wow-infos.com/post-sitemap.xml</loc></sitemap>
+  <sitemap><loc>https://wow-infos.com/tag-sitemap.xml</loc></sitemap>
+</sitemapindex>
 ```
+
+**Next의 `app/sitemap.ts` 파일 규약은 ①만 만들 수 있다.** 반환 타입 `MetadataRoute.Sitemap`이 곧 *URL 객체의 배열*이라, 배열에 담을 수 있는 것이 URL뿐이다 — `<sitemapindex>`를 낼 방법이 타입 차원에서 없다.
+
+`generateSitemaps()`라는 분할 기능이 따로 있지만 **다른 문제를 푼다.**
+
+| | Next `generateSitemaps()` | M29에서 채택한 방식 |
+| --- | --- | --- |
+| 나누는 기준 | 개수(URL 5만 한도) | **유형**(글/카테고리/태그) |
+| 산출 URL | `/sitemap/0.xml`, `/sitemap/1.xml` | `/post-sitemap.xml`, `/tag-sitemap.xml` |
+| GSC에서 보이는 것 | "0번·1번 사이트맵" | "글·태그 사이트맵" |
+
+`/sitemap/0.xml`로는 **어느 유형이 색인 안 되는지 분간할 수 없어** 분할 목적(유형별 색인률 관측)을 이루지 못한다. 그래서 route handler로 XML을 직접 조립한다 — `news-sitemap.xml`이 이미 쓰던 패턴이다.
+
+```ts
+// app/sitemap.xml/route.ts — 인덱스(하위 4종 참조)
+export const revalidate = 3600;              // ⚠️ 리터럴만 허용(상수 import 시 빌드 실패)
+
+export async function GET(): Promise<Response> {
+  const lastmod = await latestPublishedAt(); // 글 최신 1건만 가볍게 조회
+  return xmlResponse(renderSitemapIndex([
+    { loc: `${SITE_URL}/page-sitemap.xml` },
+    { loc: `${SITE_URL}/post-sitemap.xml`, lastmod },
+    { loc: `${SITE_URL}/category-sitemap.xml`, lastmod },
+    { loc: `${SITE_URL}/tag-sitemap.xml` },
+  ]));
+}
+```
+
+```ts
+// app/tag-sitemap.xml/route.ts — 하위 urlset. 색인 대상 판정은 robots와 같은 단일 소스.
+export const revalidate = 3600;
+
+export async function GET(): Promise<Response> {
+  const slugs = await getIndexableTagSlugs();  // 카테고리 subTags 합집합(D-4″)
+  return xmlResponse(renderUrlset([...slugs].map((slug) => ({
+    loc: `${SITE_URL}/tag/${encodeURIComponent(slug)}`,  // 한글 slug 퍼센트 인코딩
+    changefreq: "weekly", priority: 0.5,
+  }))));
+}
+```
+
+> ⚠️ **`app/sitemap.ts`는 반드시 삭제 상태로 둔다.** 되살리면 파일 규약과 `app/sitemap.xml/route.ts`가 **같은 `/sitemap.xml` 경로를 동시에 주장**한다. 파일 규약이 이기면 인덱스가 아니라 옛 `<urlset>`이 서빙된다.
+>
+> XML 조립·이스케이프·응답 헤더는 `lib/seo/sitemap-xml.ts`에 모아 5개 route가 공유한다(`escapeXml`·`renderUrlset`·`renderSitemapIndex`·`xmlResponse`).
 
 ### 5.2 `robots.txt`
 
